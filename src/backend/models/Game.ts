@@ -1,4 +1,3 @@
-
 import mongoose, { Schema, model, models } from "mongoose";
 
 import type {
@@ -97,6 +96,16 @@ const gameSchema = new Schema<ChessGame>(
         forwardNodeIds: {
             type: [String],
             default: [],
+        },
+        source: {
+            type: String,
+            enum: ["manual", "pgn"],
+            default: "manual",
+            required: true,
+        },
+        metadata: {
+            type: Schema.Types.Mixed,
+            default: {},
         },
         schemaVersion: {
             type: Number,

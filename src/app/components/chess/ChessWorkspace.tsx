@@ -106,10 +106,12 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
-        <div className="min-w-0 rounded-2xl border border-border bg-surface p-3 sm:p-5">
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="font-semibold text-foreground">Chessboard</h2>
+            <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+                <div className="min-w-0 rounded-2xl border border-border bg-surface p-3 sm:p-5">
+                    <div className="mb-4 flex items-center justify-between">
+                        <h2 className="font-semibold text-foreground">
+                            Chessboard
+                        </h2>
 
             <span className="rounded-md bg-background px-3 py-1 text-xs text-muted">
               {turn === "w" ? "White to move" : "Black to move"}
@@ -123,9 +125,11 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
           />
         </div>
 
-        <aside className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-surface">
-          <div className="flex items-center justify-between border-b border-border px-4 py-3">
-            <h2 className="font-semibold text-foreground">Game History</h2>
+                <aside className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-surface">
+                    <div className="flex items-center justify-between border-b border-border px-4 py-3">
+                        <h2 className="font-semibold text-foreground">
+                            Game History
+                        </h2>
 
             <button
               type="button"
