@@ -1,22 +1,15 @@
-
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
 import type { CSSProperties } from "react";
 import { Chess, type Square } from "chess.js";
-import {
-  Chessboard,
-  type PieceDropHandlerArgs,
-} from "react-chessboard";
+import { Chessboard, type PieceDropHandlerArgs } from "react-chessboard";
 
 interface ChessBoardProps {
   position?: string;
   boardOrientation?: "white" | "black";
   isDraggable?: boolean;
-  onPieceDrop?: (
-    sourceSquare: string,
-    targetSquare: string
-  ) => boolean;
+  onPieceDrop?: (sourceSquare: string, targetSquare: string) => boolean;
 }
 
 const INITIAL_POSITION =
@@ -28,8 +21,7 @@ export default function ChessBoard({
   isDraggable = true,
   onPieceDrop,
 }: ChessBoardProps) {
-  const [selectedSquare, setSelectedSquare] =
-    useState<Square | null>(null);
+  const [selectedSquare, setSelectedSquare] = useState<Square | null>(null);
 
   // Calculate legal moves for the selected piece.
   const legalMoves = useMemo(() => {
@@ -62,16 +54,16 @@ export default function ChessBoard({
     // Highlight legal destination squares.
     for (const move of legalMoves) {
       if (move.captured) {
-        // Capture: green circular border.
+        // Capture: smooth circular border.
         styles[move.to] = {
           background:
-            "radial-gradient(transparent 55%, rgba(34, 197, 94, 0.8) 56%)",
+            "radial-gradient(transparent 58%, rgba(0, 0, 0, 0.45) 90%)",
         };
       } else {
-        // Empty destination: green dot.
+        // Empty destination: smooth circular dot.
         styles[move.to] = {
           background:
-            "radial-gradient(rgba(0, 0, 0, 0.4) 22%, transparent 5%)",
+            "radial-gradient(rgba(0, 0, 0, 0.4) 20%, transparent 22%)",
         };
       }
     }
@@ -89,10 +81,7 @@ export default function ChessBoard({
 
       // Nothing selected: select a friendly piece.
       if (!selectedSquare) {
-        if (
-          clickedPiece &&
-          clickedPiece.color === chess.turn()
-        ) {
+        if (clickedPiece && clickedPiece.color === chess.turn()) {
           setSelectedSquare(clickedSquare);
         }
 
@@ -106,23 +95,16 @@ export default function ChessBoard({
       }
 
       // Clicking another friendly piece changes selection.
-      if (
-        clickedPiece &&
-        clickedPiece.color === chess.turn()
-      ) {
+      if (clickedPiece && clickedPiece.color === chess.turn()) {
         setSelectedSquare(clickedSquare);
         return;
       }
 
       // Check whether the destination is legal.
-      const isLegalMove = legalMoves.some(
-        (move) => move.to === clickedSquare
-      );
+      const isLegalMove = legalMoves.some((move) => move.to === clickedSquare);
 
       if (isLegalMove) {
-        const accepted =
-          onPieceDrop?.(selectedSquare, clickedSquare) ??
-          false;
+        const accepted = onPieceDrop?.(selectedSquare, clickedSquare) ?? false;
 
         if (accepted) {
           setSelectedSquare(null);
@@ -134,15 +116,12 @@ export default function ChessBoard({
       // Invalid square: clear selection.
       setSelectedSquare(null);
     },
-    [position, selectedSquare, legalMoves, onPieceDrop]
+    [position, selectedSquare, legalMoves, onPieceDrop],
   );
 
   // Preserve drag-and-drop.
   const handlePieceDrop = useCallback(
-    ({
-      sourceSquare,
-      targetSquare,
-    }: PieceDropHandlerArgs) => {
+    ({ sourceSquare, targetSquare }: PieceDropHandlerArgs) => {
       setSelectedSquare(null);
 
       if (!onPieceDrop || !targetSquare) {
@@ -151,7 +130,7 @@ export default function ChessBoard({
 
       return onPieceDrop(sourceSquare, targetSquare);
     },
-    [onPieceDrop]
+    [onPieceDrop],
   );
 
   // Chessboard configuration.
@@ -190,7 +169,7 @@ export default function ChessBoard({
       handlePieceDrop,
       handleSquareClick,
       squareStyles,
-    ]
+    ],
   );
 
   return (
