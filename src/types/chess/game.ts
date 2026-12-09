@@ -1,0 +1,46 @@
+
+export interface ChessMoveData {
+    color: "w" | "b";
+    from: string;
+    to: string;
+    piece: string;
+    captured?: string;
+    promotion?: string;
+    flags: string;
+    san: string;
+    lan: string;
+    before: string;
+    after: string;
+}
+
+export interface VariationNode {
+    id: string;
+    parentId: string | null;
+    move: ChessMoveData | null;
+    fen: string;
+
+    childrenIds: string[];
+
+    mainChildId: string | null;
+    lastVisitedChildId: string | null;
+}
+
+export interface VariationTree {
+    [nodeId: string]: VariationNode;
+}
+
+export interface ChessGame {
+    _id?: string;
+    userId?: string | null;
+
+    title: string;
+    nodes: VariationTree;
+
+    currentNodeId: string;
+    forwardNodeIds: string[];
+
+    schemaVersion: number;
+
+    createdAt?: Date;
+    updatedAt?: Date;
+}
