@@ -28,10 +28,14 @@ export default function AppHeader() {
           className="flex shrink-0 items-center gap-2.5"
           aria-label="Chessmind home"
         >
-          <div className="flex size-9 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-            <span className="text-2xl leading-none" aria-hidden="true">
-              ♞
-            </span>
+          <div className="flex size-9 items-center justify-center rounded-xl bg-primary-foreground text-primary-foreground">
+            <img
+              src="/favicon.svg"
+              alt=""
+              width={28}
+              height={28}
+              className="size-10"
+            />
           </div>
 
           <span className="text-xl font-bold tracking-tight text-foreground">
