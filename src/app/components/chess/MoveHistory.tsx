@@ -269,17 +269,17 @@ export default function MoveHistory({
     }
 
     return (
-        <section className="flex min-h-100 flex-col overflow-hidden rounded-xl bg-[#252523] text-white">
+        <section className="flex h-full min-h-0 flex-1 flex-col overflow-hidden rounded-xl bg-[#252523] text-white">
 
             {/* Opening title */}
-            <header className="border-b border-[#393834] px-4 py-3">
+            <header className="shrink-0 border-b border-[#393834] px-4 py-3">
                 <h2 className="truncate text-sm font-medium text-[#e5e5e5]">
                     {openingName}
                 </h2>
             </header>
 
             {/* Move list */}
-            <div className="min-h-0 flex-1 overflow-y-auto py-2">
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-2">
 
                 {orderedRows.length === 0 ? (
                     <div className="flex min-h-48 items-center justify-center px-4 text-center text-sm text-[#999999]">
@@ -332,7 +332,7 @@ export default function MoveHistory({
             </div>
 
             {/* Navigation */}
-            <footer className="border-t border-[#393834] bg-[#252523] p-3">
+            <footer className="shrink-0 border-t border-[#393834] bg-[#252523] p-3">
                 <div className="grid grid-cols-5 gap-2">
 
                     <button

@@ -9,6 +9,7 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@echecs/pgn": "^5.0.0",
     "argon2": "^0.45.2",
     "axios": "^1.22.0",
     "chess.js": "^1.4.0",

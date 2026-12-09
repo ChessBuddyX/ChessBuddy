@@ -1,4 +1,3 @@
-
 export interface ChessMoveData {
     color: "w" | "b";
     from: string;
@@ -29,6 +28,20 @@ export interface VariationTree {
     [nodeId: string]: VariationNode;
 }
 
+export interface GameMetadata {
+    event?: string;
+    site?: string;
+    date?: string;
+    round?: string;
+    white?: string;
+    black?: string;
+    result?: string;
+    eco?: string;
+    opening?: string;
+}
+
+export type GameSource = "manual" | "pgn";
+
 export interface ChessGame {
     _id?: string;
     userId?: string | null;
@@ -38,6 +51,9 @@ export interface ChessGame {
 
     currentNodeId: string;
     forwardNodeIds: string[];
+
+    source: GameSource;
+    metadata?: GameMetadata;
 
     schemaVersion: number;
 

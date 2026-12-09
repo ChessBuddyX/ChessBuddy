@@ -1,4 +1,3 @@
-
 import { z } from "zod";
 
 const moveSchema = z.object({
@@ -25,11 +24,29 @@ const variationNodeSchema = z.object({
     lastVisitedChildId: z.string().nullable(),
 });
 
+const gameMetadataSchema = z.object({
+    event: z.string().optional(),
+    site: z.string().optional(),
+    date: z.string().optional(),
+    round: z.string().optional(),
+    white: z.string().optional(),
+    black: z.string().optional(),
+    result: z.string().optional(),
+    eco: z.string().optional(),
+    opening: z.string().optional(),
+});
+
 export const updateGameSchema = z.object({
     title: z.string().trim().min(1).max(100).optional(),
+
     nodes: z.record(z.string(), variationNodeSchema),
+
     currentNodeId: z.string().min(1),
     forwardNodeIds: z.array(z.string()),
+
+    source: z.enum(["manual", "pgn"]).optional(),
+    metadata: gameMetadataSchema.optional(),
+
     __v: z.number().int().nonnegative(),
 });
 

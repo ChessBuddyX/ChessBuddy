@@ -107,7 +107,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
                 </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+            <div className="grid min-h-0 grid-cols-1 gap-6 xl:h-[calc(100dvh-13rem)] xl:min-h-130 xl:grid-cols-[minmax(0,1fr)_360px]">
                 <div className="min-w-0 rounded-2xl border border-border bg-surface p-3 sm:p-5">
                     <div className="mb-4 flex items-center justify-between">
                         <h2 className="font-semibold text-foreground">
@@ -125,7 +125,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
                     />
                 </div>
 
-                <aside className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-surface">
+                <aside className="flex h-140 min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-surface xl:h-full">
                     <div className="flex items-center justify-between border-b border-border px-4 py-3">
                         <h2 className="font-semibold text-foreground">
                             Game History
