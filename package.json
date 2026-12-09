@@ -32,5 +32,8 @@
     "tailwindcss": "4.3.3",
     "typescript": "^5"
   },
-  "packageManager": "pnpm@12.16.1"
+  "packageManager": "pnpm@12.16.1",
+  "allowScripts": {
+    "argon2@0.45.2": true
+  }
 }
