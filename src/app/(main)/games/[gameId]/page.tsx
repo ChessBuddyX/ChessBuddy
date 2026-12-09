@@ -1,3 +1,6 @@
+
+import { Suspense } from "react";
+
 import AppHeader from "@/app/components/layout/AppHeader";
 import AppSidebar from "@/app/components/layout/AppSidebar";
 import ChessWorkspace from "@/app/components/chess/ChessWorkspace";
@@ -8,9 +11,7 @@ interface GamePageProps {
     }>;
 }
 
-export default async function GamePage({
-    params,
-}: GamePageProps) {
+async function GameContent({ params }: GamePageProps) {
     const { gameId } = await params;
 
     return (
@@ -27,5 +28,19 @@ export default async function GamePage({
                 </main>
             </div>
         </>
+    );
+}
+
+export default function GamePage({ params }: GamePageProps) {
+    return (
+        <Suspense
+            fallback={
+                <main className="flex min-h-screen items-center justify-center bg-background">
+                    <p className="text-muted">Loading chess workspace...</p>
+                </main>
+            }
+        >
+            <GameContent params={params} />
+        </Suspense>
     );
 }

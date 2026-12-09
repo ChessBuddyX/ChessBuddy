@@ -22,6 +22,17 @@ const features = [
     },
 ];
 
+const pieces: Record<number, string> = {
+    0: "♜", 1: "♞", 2: "♝", 3: "♛",
+    4: "♚", 5: "♝", 6: "♞", 7: "♜",
+    8: "♟", 9: "♟", 10: "♟", 11: "♟",
+    12: "♟", 13: "♟", 14: "♟", 15: "♟",
+    48: "♙", 49: "♙", 50: "♙", 51: "♙",
+    52: "♙", 53: "♙", 54: "♙", 55: "♙",
+    56: "♖", 57: "♘", 58: "♗", 59: "♕",
+    60: "♔", 61: "♗", 62: "♘", 63: "♖",
+};
+
 export default function Home() {
     return (
         <main className="min-h-screen bg-background text-foreground">
@@ -29,12 +40,12 @@ export default function Home() {
             <header className="border-b border-border">
                 <div className="mx-auto flex h-20 max-w-7xl items-center justify-between px-6 lg:px-8">
                     <Link href="/" className="text-2xl font-bold tracking-tight">
-                        Chess<span className="text-purple-500">mind</span>
+                        Chess<span className="text-primary">mind</span>
                     </Link>
 
                     <Link
                         href="/games"
-                        className="rounded-xl bg-purple-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-purple-700"
+                        className="rounded-xl bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition hover:opacity-90"
                     >
                         My Games
                     </Link>
@@ -44,7 +55,7 @@ export default function Home() {
             {/* Hero */}
             <section className="mx-auto grid max-w-7xl items-center gap-12 px-6 py-24 lg:grid-cols-2 lg:px-8 lg:py-32">
                 <div>
-                    <span className="inline-flex rounded-full border border-purple-500/30 bg-purple-500/10 px-4 py-2 text-sm font-medium text-purple-400">
+                    <span className="inline-flex rounded-full border border-primary/30 bg-accent px-4 py-2 text-sm font-medium text-accent-foreground">
                         Your personal chess workspace
                     </span>
 
@@ -53,7 +64,7 @@ export default function Home() {
                         <br />
                         Play smarter.
                         <br />
-                        <span className="text-purple-500">
+                        <span className="text-primary">
                             Master chess.
                         </span>
                     </h1>
@@ -67,21 +78,21 @@ export default function Home() {
                     <div className="mt-9 flex flex-wrap gap-4">
                         <Link
                             href="/games"
-                            className="rounded-xl bg-purple-600 px-7 py-3.5 font-semibold text-white transition hover:bg-purple-700"
+                            className="rounded-xl bg-primary px-7 py-3.5 font-semibold text-primary-foreground transition hover:opacity-90"
                         >
                             Start Playing →
                         </Link>
 
                         <Link
                             href="/games"
-                            className="rounded-xl border border-border px-7 py-3.5 font-semibold transition hover:bg-surface"
+                            className="rounded-xl border border-border px-7 py-3.5 font-semibold transition hover:bg-secondary"
                         >
                             Explore My Games
                         </Link>
                     </div>
                 </div>
 
-                {/* Chessboard-inspired visual */}
+                {/* Chessboard */}
                 <div className="mx-auto w-full max-w-md rounded-3xl border border-border bg-surface p-5 shadow-2xl">
                     <div className="mb-5 flex items-center justify-between">
                         <div>
@@ -90,7 +101,8 @@ export default function Home() {
                                 Every move has a possibility.
                             </p>
                         </div>
-                        <span className="rounded-lg bg-purple-500/10 px-3 py-1 text-xs text-purple-400">
+
+                        <span className="rounded-lg bg-accent px-3 py-1 text-xs text-accent-foreground">
                             Analysis
                         </span>
                     </div>
@@ -101,24 +113,13 @@ export default function Home() {
                             const col = index % 8;
                             const light = (row + col) % 2 === 0;
 
-                            const pieces: Record<number, string> = {
-                                0: "♜", 1: "♞", 2: "♝", 3: "♛",
-                                4: "♚", 5: "♝", 6: "♞", 7: "♜",
-                                8: "♟", 9: "♟", 10: "♟", 11: "♟",
-                                12: "♟", 13: "♟", 14: "♟", 15: "♟",
-                                48: "♙", 49: "♙", 50: "♙", 51: "♙",
-                                52: "♙", 53: "♙", 54: "♙", 55: "♙",
-                                56: "♖", 57: "♘", 58: "♗", 59: "♕",
-                                60: "♔", 61: "♗", 62: "♘", 63: "♖",
-                            };
-
                             return (
                                 <div
                                     key={index}
                                     className={`flex aspect-square items-center justify-center text-2xl sm:text-3xl ${
                                         light
-                                            ? "bg-[#eee4ce] text-[#333333]"
-                                            : "bg-[#9b7653] text-white"
+                                            ? "bg-[#F0D9B5] text-[#333333]"
+                                            : "bg-[#B58863] text-white"
                                     }`}
                                 >
                                     {pieces[index] ?? ""}
@@ -129,7 +130,7 @@ export default function Home() {
 
                     <div className="mt-5 flex items-center justify-between text-sm">
                         <span className="text-muted">White to move</span>
-                        <span className="font-medium text-purple-400">
+                        <span className="font-medium text-primary">
                             Ready to play
                         </span>
                     </div>
@@ -143,6 +144,7 @@ export default function Home() {
                         <h2 className="text-3xl font-bold">
                             Everything you need to study chess
                         </h2>
+
                         <p className="mt-4 text-muted">
                             A workspace designed to help you understand
                             positions and explore your ideas.
@@ -153,14 +155,16 @@ export default function Home() {
                         {features.map((feature) => (
                             <article
                                 key={feature.title}
-                                className="rounded-2xl border border-border bg-surface p-7 transition hover:border-purple-500/50"
+                                className="rounded-2xl border border-border bg-surface p-7 transition hover:border-primary/50"
                             >
                                 <div className="text-3xl">
                                     {feature.icon}
                                 </div>
+
                                 <h3 className="mt-5 text-lg font-semibold">
                                     {feature.title}
                                 </h3>
+
                                 <p className="mt-3 text-sm leading-6 text-muted">
                                     {feature.description}
                                 </p>
@@ -173,7 +177,7 @@ export default function Home() {
             {/* Footer */}
             <footer className="border-t border-border">
                 <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 px-6 py-8 text-sm text-muted sm:flex-row lg:px-8">
-                    <p>© {new Date().getFullYear()} Chessmind</p>
+                    <p>© 2026 Chessmind</p>
                     <p>Think deeper. Play smarter.</p>
                 </div>
             </footer>
