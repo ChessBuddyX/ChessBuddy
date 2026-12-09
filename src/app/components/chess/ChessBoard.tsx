@@ -82,7 +82,7 @@ export default function ChessBoard({
     }
 
     return styles;
-  }, [selectedSquare, legalMoves, lastMove?.from, lastMove?.to]);
+  }, [selectedSquare, lastMove, legalMoves]);
 
   // Handle clicking a square.
   const handleSquareClick = useCallback(

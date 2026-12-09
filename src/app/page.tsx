@@ -257,8 +257,6 @@ export default function Home() {
 
   const piecesOpacity = 1 - clamp(disappearanceProgress / 0.18);
 
-  const darkSquareProgress = clamp((disappearanceProgress - 0.25) / 0.25);
-
   const darkSquareOpacity = 1 - clamp((disappearanceProgress - 0.48) / 0.2);
 
   const lightSquareOpacity = 1 - clamp((disappearanceProgress - 0.76) / 0.24);
