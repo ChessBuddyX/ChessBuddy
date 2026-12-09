@@ -73,7 +73,7 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000) in your browser.
 
-## 🗺️ Vision
+## 🗺️ Vision 1
 
 ChessBuddy aims to bridge the gap between engine-level analysis and human chess understanding.
 
