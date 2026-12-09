@@ -7,6 +7,7 @@ import { Chessboard, type PieceDropHandlerArgs } from "react-chessboard";
 
 interface ChessBoardProps {
   position?: string;
+  lastMove?: { from: string; to: string } | null;
   boardOrientation?: "white" | "black";
   isDraggable?: boolean;
   onPieceDrop?: (sourceSquare: string, targetSquare: string) => boolean;
@@ -17,6 +18,7 @@ const INITIAL_POSITION =
 
 export default function ChessBoard({
   position = INITIAL_POSITION,
+  lastMove,
   boardOrientation = "white",
   isDraggable = true,
   onPieceDrop,
@@ -68,8 +70,19 @@ export default function ChessBoard({
       }
     }
 
+    if (lastMove) {
+      for (const square of [lastMove.from, lastMove.to]) {
+        styles[square] = {
+          ...styles[square],
+          backgroundColor:
+            "color-mix(in srgb, var(--primary) 25%, transparent)",
+          boxShadow: "inset 0 0 0 3px var(--primary)",
+        };
+      }
+    }
+
     return styles;
-  }, [selectedSquare, legalMoves]);
+  }, [selectedSquare, legalMoves, lastMove?.from, lastMove?.to]);
 
   // Handle clicking a square.
   const handleSquareClick = useCallback(
@@ -155,11 +168,11 @@ export default function ChessBoard({
       },
 
       darkSquareStyle: {
-        backgroundColor: "#F0D9B5",
+        backgroundColor: "#B58863",
       },
 
       lightSquareStyle: {
-        backgroundColor: "#B58863",
+        backgroundColor: "#F0D9B5",
       },
     }),
     [
