@@ -2,36 +2,51 @@
 "use client";
 
 import { useCallback, useMemo, useRef, useState } from "react";
-import { Chess, type Move, type Square } from "chess.js";
+import { Chess, type Square } from "chess.js";
 
 const INITIAL_FEN =
     "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
+export interface ChessMoveData {
+    color: "w" | "b";
+    from: string;
+    to: string;
+    piece: string;
+    captured?: string;
+    promotion?: string;
+    flags: string;
+    san: string;
+    lan: string;
+    before: string;
+    after: string;
+}    
 export interface VariationNode {
     id: string;
     parentId: string | null;
-    move: Move | null;
+    move: ChessMoveData  | null;
     fen: string;
     childrenIds: string[];
-
-    // Determines the main line displayed in PGN.
     mainChildId: string | null;
-
-    // Remembers the last continuation visited from this position.
     lastVisitedChildId: string | null;
 }
 
-type VariationTree = Record<string, VariationNode>;
+export type VariationTree = Record<string, VariationNode>;
 
 interface ChessGameState {
     nodes: VariationTree;
     currentNodeId: string;
-
-    // Stores nodes to revisit when pressing Next after Previous.
-    // The last array element is the next node to revisit.
     forwardNodeIds: string[];
 }
 
+export interface SavedGameData {
+    nodes: VariationTree;
+    currentNodeId: string;
+    forwardNodeIds?: string[];
+}
+
+/**
+ * Creates the starting position node.
+ */
 function createRootNode(): VariationNode {
     return {
         id: "root",
@@ -44,6 +59,9 @@ function createRootNode(): VariationNode {
     };
 }
 
+/**
+ * Creates an empty chess game.
+ */
 function createInitialState(): ChessGameState {
     return {
         nodes: {
@@ -55,16 +73,40 @@ function createInitialState(): ChessGameState {
 }
 
 /**
- * Returns the path from root to the selected node.
+ * Finds the next available node ID.
+ *
+ * Example:
+ * Existing IDs: node-1, node-2, node-5
+ * Next ID: node-6
+ */
+function getNextNodeNumber(nodes: VariationTree): number {
+    let maxNumber = 0;
+
+    for (const nodeId of Object.keys(nodes)) {
+        const match = nodeId.match(/^node-(\d+)$/);
+
+        if (match) {
+            maxNumber = Math.max(maxNumber, Number(match[1]));
+        }
+    }
+
+    return maxNumber + 1;
+}
+
+/**
+ * Gets the path from root to a selected node.
  */
 function getNodePath(
     nodes: VariationTree,
     nodeId: string
 ): VariationNode[] {
     const path: VariationNode[] = [];
+    const visited = new Set<string>();
+
     let current = nodes[nodeId];
 
-    while (current) {
+    while (current && !visited.has(current.id)) {
+        visited.add(current.id);
         path.unshift(current);
 
         if (!current.parentId) {
@@ -79,7 +121,7 @@ function getNodePath(
 
 /**
  * Reconstructs a complete game from a selected variation.
- * Used when the full move sequence is required, such as PGN.
+ * Used when a complete move sequence is required, such as PGN.
  */
 function createGameFromPath(path: VariationNode[]): Chess {
     const game = new Chess(INITIAL_FEN);
@@ -97,14 +139,26 @@ function createGameFromPath(path: VariationNode[]): Chess {
     return game;
 }
 
-export function useChessGame() {
-    const [gameState, setGameState] =
-        useState<ChessGameState>(createInitialState);
+export function useChessGame(initialGame?: SavedGameData) {
+    const [gameState, setGameState] = useState<ChessGameState>(() => {
+        if (!initialGame) {
+            return createInitialState();
+        }
+
+        return {
+            nodes: initialGame.nodes,
+            currentNodeId: initialGame.currentNodeId,
+            forwardNodeIds: initialGame.forwardNodeIds ?? [],
+        };
+    });
 
     const { nodes, currentNodeId } = gameState;
 
-    // Generates unique IDs for newly created nodes.
-    const nextNodeId = useRef(1);
+    const nextNodeId = useRef(
+        initialGame
+            ? getNextNodeNumber(initialGame.nodes)
+            : 1
+    );
 
     // Current selected node.
     const currentNode = nodes[currentNodeId];
@@ -115,13 +169,61 @@ export function useChessGame() {
         [nodes, currentNodeId]
     );
 
-    // Restore the current game directly from its stored FEN.
+    // Restore the current position directly from its FEN.
     const currentGame = useMemo(
         () => new Chess(currentNode.fen),
         [currentNode.fen]
     );
 
     const fen = currentNode.fen;
+
+    /**
+     * Restore a saved game from the backend.
+     *
+     * This replaces the current local game state with the
+     * complete saved variation tree.
+     */
+    const loadGame = useCallback((savedGame: SavedGameData) => {
+        const savedNodes = savedGame.nodes;
+
+        if (
+            !savedNodes ||
+            typeof savedNodes !== "object" ||
+            !savedNodes.root
+        ) {
+            throw new Error("Invalid saved game: root node is missing");
+        }
+
+        if (!savedNodes[savedGame.currentNodeId]) {
+            throw new Error("Invalid saved game: current node is missing");
+        }
+
+        // Clone the tree so local state does not share mutable
+        // references with the API response.
+        const restoredNodes: VariationTree = {};
+
+        for (const [nodeId, node] of Object.entries(savedNodes)) {
+            restoredNodes[nodeId] = {
+                ...node,
+                childrenIds: [...(node.childrenIds ?? [])],
+                move: node.move ? { ...node.move } : null,
+            };
+        }
+
+        // Keep only valid node IDs in the forward stack.
+        const restoredForwardNodeIds = (
+            savedGame.forwardNodeIds ?? []
+        ).filter((nodeId) => Boolean(restoredNodes[nodeId]));
+
+        // Avoid collisions when creating new variations.
+        nextNodeId.current = getNextNodeNumber(restoredNodes);
+
+        setGameState({
+            nodes: restoredNodes,
+            currentNodeId: savedGame.currentNodeId,
+            forwardNodeIds: restoredForwardNodeIds,
+        });
+    }, []);
 
     /**
      * Play a move from the current position.
@@ -136,7 +238,6 @@ export function useChessGame() {
                     return false;
                 }
 
-                // chess.js validates and applies the move.
                 const move = game.move({
                     from: sourceSquare as Square,
                     to: targetSquare as Square,
@@ -148,9 +249,9 @@ export function useChessGame() {
                     .map((id) => nodes[id])
                     .find(
                         (child) =>
-                            child.move?.from === move.from &&
-                            child.move?.to === move.to &&
-                            child.move?.promotion === move.promotion
+                            child?.move?.from === move.from &&
+                            child?.move?.to === move.to &&
+                            child?.move?.promotion === move.promotion
                     );
 
                 // Reuse an existing variation.
@@ -163,10 +264,7 @@ export function useChessGame() {
                         return {
                             ...previous,
                             currentNodeId: existingChild.id,
-
-                            // Playing a move starts a new navigation path.
                             forwardNodeIds: [],
-
                             nodes: {
                                 ...previous.nodes,
                                 [parent.id]: {
@@ -193,7 +291,6 @@ export function useChessGame() {
                     lastVisitedChildId: null,
                 };
 
-                // Update the tree and current position together.
                 setGameState((previous) => {
                     const parent = previous.nodes[currentNodeId];
 
@@ -204,35 +301,25 @@ export function useChessGame() {
                     return {
                         nodes: {
                             ...previous.nodes,
-
                             [currentNodeId]: {
                                 ...parent,
                                 childrenIds: [
                                     ...parent.childrenIds,
                                     newNodeId,
                                 ],
-
-                                // First continuation becomes the main line.
                                 mainChildId:
                                     parent.mainChildId ?? newNodeId,
-
-                                // Remember the continuation we just entered.
                                 lastVisitedChildId: newNodeId,
                             },
-
                             [newNodeId]: newNode,
                         },
-
                         currentNodeId: newNodeId,
-
-                        // New move means a new navigation path.
                         forwardNodeIds: [],
                     };
                 });
 
                 return true;
             } catch {
-                // Illegal moves are rejected.
                 return false;
             }
         },
@@ -241,7 +328,6 @@ export function useChessGame() {
 
     /**
      * Navigate directly to any existing node.
-     * Clears the old forward-navigation history.
      */
     const goToNode = useCallback((nodeId: string) => {
         setGameState((previous) => {
@@ -254,8 +340,6 @@ export function useChessGame() {
             const path = getNodePath(previous.nodes, nodeId);
             const updatedNodes = { ...previous.nodes };
 
-            // Remember the selected continuation at every
-            // position along the path.
             for (let i = 1; i < path.length; i++) {
                 const parent = path[i - 1];
                 const child = path[i];
@@ -277,8 +361,7 @@ export function useChessGame() {
 
     /**
      * Navigate to the parent position.
-     *
-     * Push the node we are leaving onto the forward stack.
+     * Push the current node onto the forward stack.
      */
     const goToPreviousMove = useCallback(() => {
         setGameState((previous) => {
@@ -297,13 +380,10 @@ export function useChessGame() {
             return {
                 ...previous,
                 currentNodeId: parent.id,
-
-                // Push the node we just left.
                 forwardNodeIds: [
                     ...previous.forwardNodeIds,
                     current.id,
                 ],
-
                 nodes: {
                     ...previous.nodes,
                     [parent.id]: {
@@ -320,7 +400,7 @@ export function useChessGame() {
      *
      * Priority:
      * 1. Explicitly selected child.
-     * 2. Last node in the forward-navigation stack.
+     * 2. Forward-navigation stack.
      * 3. Last visited continuation.
      * 4. Main-line continuation.
      * 5. First available continuation.
@@ -336,7 +416,7 @@ export function useChessGame() {
 
                 const stackTop =
                     previous.forwardNodeIds[
-                        previous.forwardNodeIds.length - 1
+                    previous.forwardNodeIds.length - 1
                     ];
 
                 const isExplicitSelection =
@@ -349,13 +429,13 @@ export function useChessGame() {
 
                 const rememberedChild =
                     parent.lastVisitedChildId &&
-                    parent.childrenIds.includes(parent.lastVisitedChildId)
+                        parent.childrenIds.includes(parent.lastVisitedChildId)
                         ? parent.lastVisitedChildId
                         : null;
 
                 const mainChild =
                     parent.mainChildId &&
-                    parent.childrenIds.includes(parent.mainChildId)
+                        parent.childrenIds.includes(parent.mainChildId)
                         ? parent.mainChildId
                         : null;
 
@@ -363,13 +443,14 @@ export function useChessGame() {
                     ? childNodeId
                     : canRetrace
                         ? stackTop
-                        : rememberedChild ?? mainChild ?? parent.childrenIds[0];
+                        : rememberedChild ??
+                        mainChild ??
+                        parent.childrenIds[0];
 
                 if (!targetId) {
                     return previous;
                 }
 
-                // Only pop when we are retracing the stack.
                 const isRetracing =
                     !isExplicitSelection &&
                     canRetrace &&
@@ -378,13 +459,11 @@ export function useChessGame() {
                 return {
                     ...previous,
                     currentNodeId: targetId,
-
                     forwardNodeIds: isRetracing
                         ? previous.forwardNodeIds.slice(0, -1)
                         : isExplicitSelection
                             ? []
                             : previous.forwardNodeIds,
-
                     nodes: {
                         ...previous.nodes,
                         [parent.id]: {
@@ -400,7 +479,6 @@ export function useChessGame() {
 
     /**
      * Promote a variation to become the main line.
-     * This does not change navigation history.
      */
     const promoteVariation = useCallback(
         (parentNodeId: string, childNodeId: string) => {
@@ -441,19 +519,22 @@ export function useChessGame() {
     }, []);
 
     /**
-     * Follow the main continuation until reaching its last node.
+     * Follow the main continuation to its final node.
      */
     const goToLastMove = useCallback(() => {
         setGameState((previous) => {
             let nodeId = previous.currentNodeId;
+            const visited = new Set<string>();
 
-            while (previous.nodes[nodeId]) {
+            while (previous.nodes[nodeId] && !visited.has(nodeId)) {
+                visited.add(nodeId);
+
                 const node = previous.nodes[nodeId];
 
                 const nextId =
                     node.mainChildId ?? node.childrenIds[0];
 
-                if (!nextId) break;
+                if (!nextId || !previous.nodes[nextId]) break;
 
                 nodeId = nextId;
             }
@@ -467,7 +548,7 @@ export function useChessGame() {
     }, []);
 
     /**
-     * Start a completely new game.
+     * Start a fresh local game.
      */
     const resetGame = useCallback(() => {
         nextNodeId.current = 1;
@@ -480,7 +561,7 @@ export function useChessGame() {
             currentPath
                 .slice(1)
                 .map((node) => node.move)
-                .filter((move): move is Move => move !== null),
+                .filter((move): move is ChessMoveData => move !== null),
         [currentPath]
     );
 
@@ -492,12 +573,12 @@ export function useChessGame() {
 
     // All existing continuations from the current position.
     const availableVariations = useMemo(
-        () =>
-            currentNode.childrenIds.map((id) => nodes[id]),
+        () => currentNode.childrenIds
+            .map((id) => nodes[id])
+            .filter((node): node is VariationNode => Boolean(node)),
         [currentNode, nodes]
     );
 
-    // Check whether a valid continuation exists.
     const canGoForward = availableVariations.length > 0;
 
     return {
@@ -519,6 +600,7 @@ export function useChessGame() {
         availableVariations,
 
         // Navigation state
+        forwardNodeIds: gameState.forwardNodeIds,
         currentMoveIndex: currentPath.length - 1,
         canGoBack: currentNode.parentId !== null,
         canGoForward,
@@ -526,6 +608,7 @@ export function useChessGame() {
 
         // Actions
         handlePieceDrop,
+        loadGame,
         goToNode,
         goToPreviousMove,
         goToNextMove,
