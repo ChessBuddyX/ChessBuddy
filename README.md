@@ -1,1 +1,1 @@
-# ChessMind
+# ChessBuddy
