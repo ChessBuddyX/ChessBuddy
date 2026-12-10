@@ -13,6 +13,7 @@ import {
 } from "@/app/hooks/chess/useChessGame";
 
 import { useGameAutosave } from "@/app/hooks/chess/useGameAutosave";
+import PgnTextImport from "./PgnTextImport";
 
 interface ChessWorkspaceProps {
     gameId: string;
@@ -29,6 +30,10 @@ interface WorkspaceGameProps {
 }
 
 function WorkspaceGame({ game }: WorkspaceGameProps) {
+    const [boardOrientation, setBoardOrientation] = useState<
+        "white" | "black"
+    >("white");
+
     const {
         fen,
         turn,
@@ -51,25 +56,35 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
         promoteVariation,
     } = useChessGame(game);
 
-    const { status, retrySave, canRetry } = useGameAutosave({
+    const {
+        status,
+        saveNow,
+        retrySave,
+        canRetry,
+    } = useGameAutosave({
         gameId: game._id,
         initialVersion: game.__v,
         nodes,
         currentNodeId,
         forwardNodeIds,
         title: game.title,
+        autoSave: false,
     });
 
     const saveStatus = {
         initializing: "Loading game...",
+        unsaved: "Unsaved changes",
         saving: "Saving...",
         saved: "All changes saved",
         error: "Save failed",
         conflict: "Save conflict. Reload the latest game.",
     }[status];
 
+    const canSave =
+        status === "unsaved" || status === "error";
+
     return (
-        <section className="w-full">
+        <section className="w-full pb-12">
             <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h1 className="text-2xl font-bold text-foreground sm:text-3xl">
@@ -81,27 +96,41 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
                     </p>
                 </div>
 
-                <div className="flex items-center gap-2 text-sm">
-                    <span
-                        className={`h-2 w-2 rounded-full ${
-                            status === "saved"
-                                ? "bg-green-500"
-                                : status === "error" ||
-                                    status === "conflict"
-                                  ? "bg-red-500"
-                                  : "bg-yellow-500"
-                        }`}
-                    />
+                <div className="flex flex-wrap items-center gap-3">
+                    <div className="flex items-center gap-2 text-sm">
+                        <span
+                            className={`h-2 w-2 rounded-full ${status === "saved"
+                                    ? "bg-green-500"
+                                    : status === "error" ||
+                                        status === "conflict"
+                                        ? "bg-red-500"
+                                        : "bg-yellow-500"
+                                }`}
+                        />
 
-                    <span className="text-muted">{saveStatus}</span>
+                        <span className="text-muted">
+                            {saveStatus}
+                        </span>
+                    </div>
 
-                    {status === "error" && canRetry && (
+                    {status === "error" && canRetry ? (
                         <button
                             type="button"
                             onClick={retrySave}
-                            className="cursor-pointer font-medium text-primary hover:underline"
+                            className="cursor-pointer rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90"
                         >
-                            Retry
+                            Retry Save
+                        </button>
+                    ) : (
+                        <button
+                            type="button"
+                            onClick={() => void saveNow()}
+                            disabled={!canSave}
+                            className="cursor-pointer rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                            {status === "saving"
+                                ? "Saving..."
+                                : "Save Game"}
                         </button>
                     )}
                 </div>
@@ -114,15 +143,40 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
                             Chessboard
                         </h2>
 
-                        <span className="rounded-md bg-background px-3 py-1 text-xs text-muted">
-                            {turn === "w" ? "White to move" : "Black to move"}
-                        </span>
+                        <div className="flex items-center gap-2">
+                            <span className="rounded-md bg-background px-3 py-1 text-xs text-muted">
+                                {turn === "w"
+                                    ? "White to move"
+                                    : "Black to move"}
+                            </span>
+
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    setBoardOrientation((current) =>
+                                        current === "white"
+                                            ? "black"
+                                            : "white"
+                                    )
+                                }
+                                className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                                title="Flip board"
+                                aria-label="Flip board"
+                            >
+                                ⇅
+                            </button>
+                        </div>
                     </div>
 
                     <ChessBoard
                         position={fen}
-                        lastMove={currentNodeId ? nodes[currentNodeId].move : null}
+                        lastMove={
+                            currentNodeId
+                                ? nodes[currentNodeId].move
+                                : null
+                        }
                         onPieceDrop={handlePieceDrop}
+                        boardOrientation={boardOrientation}
                     />
                 </div>
 
@@ -140,6 +194,8 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
                             Reset Position
                         </button>
                     </div>
+
+                    <PgnTextImport />
 
                     <MoveHistory
                         nodes={nodes}
@@ -207,7 +263,7 @@ export default function ChessWorkspace({
                 if (axios.isAxiosError(err)) {
                     setError(
                         err.response?.data?.message ??
-                            "Unable to load this game."
+                        "Unable to load this game."
                     );
                 } else {
                     setError(

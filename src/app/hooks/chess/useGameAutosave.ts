@@ -10,6 +10,7 @@ const AUTOSAVE_DELAY = 800;
 
 type SaveStatus =
     | "initializing"
+    | "unsaved"
     | "saved"
     | "saving"
     | "error"
@@ -33,6 +34,7 @@ interface UseGameAutosaveOptions {
     currentNodeId: string;
     forwardNodeIds: string[];
     title?: string;
+    autoSave?: boolean;
 }
 
 function extractGame(data: unknown): ServerGame {
@@ -62,6 +64,7 @@ export function useGameAutosave({
     currentNodeId,
     forwardNodeIds,
     title = "Untitled game",
+    autoSave = true,
 }: UseGameAutosaveOptions) {
     const [status, setStatus] = useState<SaveStatus>("saved");
 
@@ -147,19 +150,21 @@ export function useGameAutosave({
                 }
             );
 
-            const game = extractGame(response.data);
+            const savedGame = extractGame(response.data);
 
-            if (typeof game.__v !== "number") {
+            if (typeof savedGame.__v !== "number") {
                 throw new Error(
                     "The server did not return the updated game version"
                 );
             }
 
-            versionRef.current = game.__v;
-
+            versionRef.current = savedGame.__v;
             lastSavedSnapshotRef.current = serializedSnapshot;
 
-            setStatus("saved");
+            const hasNewerChanges =
+                latestSnapshotStringRef.current !== serializedSnapshot;
+
+            setStatus(hasNewerChanges ? "unsaved" : "saved");
         } catch (error) {
             const isConflict =
                 axios.isAxiosError(error) &&
@@ -169,36 +174,54 @@ export function useGameAutosave({
         } finally {
             inFlightRef.current = false;
 
-            // If changes happened during the request,
-            // save the newest snapshot next.
+            // Only autosave mode automatically saves changes
+            // that were made while another request was running.
             if (
-                queuedRef.current ||
-                latestSnapshotStringRef.current !==
-                    lastSavedSnapshotRef.current
+                autoSave &&
+                (
+                    queuedRef.current ||
+                    latestSnapshotStringRef.current !==
+                        lastSavedSnapshotRef.current
+                )
             ) {
                 queuedRef.current = false;
                 scheduleSave(0);
+            } else {
+                queuedRef.current = false;
             }
         }
-    }, [gameId, scheduleSave]);
+    }, [gameId, autoSave, scheduleSave]);
 
     useEffect(() => {
         flushRef.current = flush;
     }, [flush]);
 
-    // Schedule a save whenever the game state changes.
+    // Detect changes. Only schedule a request in autosave mode.
     useEffect(() => {
-        if (snapshotString === lastSavedSnapshotRef.current) {
+    if (snapshotString === lastSavedSnapshotRef.current) {
+        return;
+    }
+
+    if (!autoSave) {
+        // Don't replace "saving" while a manual save is in progress.
+        if (!inFlightRef.current) {
+            setStatus("unsaved");
+        }
+
+        return;
+    }
+
+    scheduleSave();
+
+    return clearTimer;
+}, [snapshotString, autoSave, scheduleSave, clearTimer]);
+
+    // Automatic page-hide saving is also limited to autosave mode.
+    useEffect(() => {
+        if (!autoSave) {
             return;
         }
 
-        scheduleSave();
-
-        return clearTimer;
-    }, [snapshotString, scheduleSave, clearTimer]);
-
-    // Best-effort save when the page is being hidden.
-    useEffect(() => {
         const flushPending = () => {
             if (document.visibilityState === "hidden") {
                 clearTimer();
@@ -215,25 +238,26 @@ export function useGameAutosave({
         window.addEventListener("pagehide", handlePageHide);
 
         return () => {
-            document.removeEventListener(
-                "visibilitychange",
-                flushPending
-            );
-
+            document.removeEventListener("visibilitychange", flushPending);
             window.removeEventListener("pagehide", handlePageHide);
-
             clearTimer();
         };
+    }, [autoSave, clearTimer]);
+
+    // Explicitly save the latest snapshot.
+    const saveNow = useCallback(async () => {
+        clearTimer();
+        await flushRef.current();
     }, [clearTimer]);
 
     const retrySave = useCallback(() => {
         if (status !== "error") return;
-
-        scheduleSave(0);
-    }, [status, scheduleSave]);
+        void saveNow();
+    }, [status, saveNow]);
 
     return {
         status,
+        saveNow,
         retrySave,
         canRetry: status === "error",
     };

@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
@@ -22,9 +23,7 @@ interface ApiGame {
 }
 
 function extractGames(data: unknown): ApiGame[] {
-  if (!data || typeof data !== "object") {
-    return [];
-  }
+  if (!data || typeof data !== "object") return [];
 
   const response = data as Record<string, unknown>;
   const nestedData = response.data;
@@ -39,11 +38,7 @@ function extractGames(data: unknown): ApiGame[] {
 
   const games = candidates.find(Array.isArray);
 
-  if (!Array.isArray(games)) {
-    return [];
-  }
-
-  return games as ApiGame[];
+  return Array.isArray(games) ? (games as ApiGame[]) : [];
 }
 
 function extractGame(data: unknown): ApiGame {
@@ -96,6 +91,12 @@ export default function GamesPage() {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // Rename state
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingTitle, setEditingTitle] = useState("");
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameError, setRenameError] = useState<string | null>(null);
+
   // Fetch all games belonging to the authenticated user.
   const fetchGames = useCallback(async (isActive = () => true) => {
     try {
@@ -110,8 +111,7 @@ export default function GamesPage() {
         },
       });
 
-      const data = response.data;
-      const apiGames = extractGames(data);
+      const apiGames = extractGames(response.data);
 
       const normalizedGames = apiGames
         .map((game): GameSummary | null => {
@@ -145,7 +145,7 @@ export default function GamesPage() {
     }
   }, []);
 
-  useEffect(() => {
+   useEffect(() => {
     let active = true;
 
     const loadGames = async () => {
@@ -163,6 +163,7 @@ export default function GamesPage() {
     };
   }, [fetchGames]);
 
+
   // Create a new database game.
   const handleCreateGame = async () => {
     try {
@@ -173,9 +174,7 @@ export default function GamesPage() {
         title: "Untitled game",
       });
 
-      const data = response.data;
-      const game = extractGame(data);
-
+      const game = extractGame(response.data);
       const gameId = game._id ?? game.id;
 
       if (!gameId) {
@@ -189,6 +188,77 @@ export default function GamesPage() {
       );
     } finally {
       setCreating(false);
+    }
+  };
+
+  // Start editing a game's title.
+  const handleStartRename = (game: GameSummary) => {
+    setEditingId(game.id);
+    setEditingTitle(game.title);
+    setRenameError(null);
+  };
+
+  // Cancel title editing.
+  const handleCancelRename = () => {
+    if (renamingId) return;
+
+    setEditingId(null);
+    setEditingTitle("");
+    setRenameError(null);
+  };
+
+  // Save the new title.
+  const handleRenameGame = async (game: GameSummary) => {
+    const title = editingTitle.trim();
+
+    if (!title) {
+      setRenameError("Game name cannot be empty.");
+      return;
+    }
+
+    if (title.length > 100) {
+      setRenameError("Game name cannot exceed 100 characters.");
+      return;
+    }
+
+    if (title === game.title) {
+      handleCancelRename();
+      return;
+    }
+
+    try {
+      setRenamingId(game.id);
+      setRenameError(null);
+
+      const response = await axios.patch(
+        `/api/games/${game.id}/rename`,
+        { title },
+      );
+
+      const updatedGame = extractGame(response.data);
+
+      const savedTitle = updatedGame.title || title;
+
+      setGames((previous) =>
+        previous.map((item) =>
+          item.id === game.id
+            ? { ...item, title: savedTitle }
+            : item,
+        ),
+      );
+
+      setEditingId(null);
+      setEditingTitle("");
+    } catch (error) {
+      setRenameError(
+        axios.isAxiosError(error)
+          ? error.response?.data?.message || "Unable to rename game."
+          : error instanceof Error
+            ? error.message
+            : "Unable to rename game.",
+      );
+    } finally {
+      setRenamingId(null);
     }
   };
 
@@ -206,7 +276,9 @@ export default function GamesPage() {
 
       await axios.delete(`/api/games/${game.id}`);
 
-      setGames((previous) => previous.filter((item) => item.id !== game.id));
+      setGames((previous) =>
+        previous.filter((item) => item.id !== game.id),
+      );
     } catch (error) {
       setError(
         error instanceof Error ? error.message : "Unable to delete game",
@@ -306,55 +378,150 @@ export default function GamesPage() {
           </div>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {games.map((game) => (
-              <article
-                key={game.id}
-                className="flex flex-col rounded-2xl border border-border bg-surface p-5 transition-colors hover:border-primary/50"
-              >
-                <div className="mb-5 flex items-start justify-between gap-3">
-                  <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-2xl text-primary">
-                    ♟
+            {games.map((game) => {
+              const isEditing = editingId === game.id;
+              const isRenaming = renamingId === game.id;
+
+              return (
+                <article
+                  key={game.id}
+                  className="flex flex-col rounded-2xl border border-border bg-surface p-5 transition-colors hover:border-primary/50"
+                >
+                  <div className="mb-5 flex items-start justify-between gap-3">
+                    <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-2xl text-primary">
+                      ♟
+                    </div>
+
+                    <span className="rounded-md bg-background px-2.5 py-1 text-xs text-muted">
+                      {game.currentNodeId === "root"
+                        ? "Not started"
+                        : "In progress"}
+                    </span>
                   </div>
 
-                  <span className="rounded-md bg-background px-2.5 py-1 text-xs text-muted">
-                    {game.currentNodeId === "root"
-                      ? "Not started"
-                      : "In progress"}
-                  </span>
-                </div>
+                  {/* Game title and pencil action */}
+                  {isEditing ? (
+                    <form
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        void handleRenameGame(game);
+                      }}
+                    >
+                      <label
+                        htmlFor={`game-title-${game.id}`}
+                        className="sr-only"
+                      >
+                        Game name
+                      </label>
 
-                <h3 className="truncate font-semibold text-foreground">
-                  {game.title}
-                </h3>
+                      <input
+                        id={`game-title-${game.id}`}
+                        autoFocus
+                        maxLength={100}
+                        value={editingTitle}
+                        onChange={(event) =>
+                          setEditingTitle(event.target.value)
+                        }
+                        onKeyDown={(event) => {
+                          if (event.key === "Escape") {
+                            handleCancelRename();
+                          }
+                        }}
+                        disabled={isRenaming}
+                        className="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm font-semibold text-foreground outline-none focus:border-primary disabled:opacity-60"
+                        placeholder="Enter game name"
+                      />
 
-                <p className="mt-2 text-xs text-muted">Last updated</p>
+                      {renameError && (
+                        <p
+                          role="alert"
+                          className="mt-2 text-xs text-destructive"
+                        >
+                          {renameError}
+                        </p>
+                      )}
 
-                <p className="mt-1 text-sm text-muted">
-                  {formatDate(game.updatedAt)}
-                </p>
+                      <div className="mt-3 flex items-center gap-2">
+                        <button
+                          type="submit"
+                          disabled={isRenaming}
+                          className="cursor-pointer rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          {isRenaming ? "Saving..." : "Save"}
+                        </button>
 
-                <div className="mt-6 flex items-center gap-2 border-t border-border pt-4">
-                  <button
-                    type="button"
-                    onClick={() => router.push(`/games/${game.id}`)}
-                    className="flex-1 cursor-pointer rounded-lg bg-primary px-3 py-2.5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90"
-                  >
-                    Open Game
-                  </button>
+                        <button
+                          type="button"
+                          onClick={handleCancelRename}
+                          disabled={isRenaming}
+                          className="cursor-pointer rounded-lg border border-border px-3 py-1.5 text-xs font-medium text-muted hover:bg-background disabled:cursor-not-allowed disabled:opacity-60"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
+                    <div className="group flex min-w-0 items-center gap-2">
+                      <h3 className="min-w-0 flex-1 truncate font-semibold text-foreground">
+                        {game.title}
+                      </h3>
 
-                  <button
-                    type="button"
-                    onClick={() => void handleDeleteGame(game)}
-                    disabled={deletingId === game.id}
-                    aria-label={`Delete ${game.title}`}
-                    title="Delete game"
-                    className="cursor-pointer rounded-lg border border-border px-3 py-2.5 text-sm text-destructive transition-colors hover:bg-destructive/10 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {deletingId === game.id ? "..." : "Delete"}
-                  </button>
-                </div>
-              </article>
-            ))}
+                      <button
+                        type="button"
+                        onClick={() => handleStartRename(game)}
+                        aria-label={`Rename ${game.title}`}
+                        title="Rename game"
+                        className="shrink-0 cursor-pointer rounded-md p-1.5 text-muted opacity-100 transition-colors hover:bg-primary/10 hover:text-primary sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
+                      >
+                        <svg
+                          xmlns="http://www.w3.org/2000/svg"
+                          width="16"
+                          height="16"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M12 20h9" />
+                          <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L8 18l-4 1 1-4Z" />
+                        </svg>
+                      </button>
+                    </div>
+                  )}
+
+                  <p className="mt-2 text-xs text-muted">Last updated</p>
+
+                  <p className="mt-1 text-sm text-muted">
+                    {formatDate(game.updatedAt)}
+                  </p>
+
+                  <div className="mt-6 flex items-center gap-2 border-t border-border pt-4">
+                    <button
+                      type="button"
+                      onClick={() => router.push(`/games/${game.id}`)}
+                      disabled={isEditing}
+                      className="flex-1 cursor-pointer rounded-lg bg-primary px-3 py-2.5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Open Game
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteGame(game)}
+                      disabled={deletingId === game.id || isEditing}
+                      aria-label={`Delete ${game.title}`}
+                      title="Delete game"
+                      className="cursor-pointer rounded-lg border border-border px-3 py-2.5 text-sm text-destructive transition-colors hover:bg-destructive/10 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {deletingId === game.id ? "..." : "Delete"}
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         </>
       )}
