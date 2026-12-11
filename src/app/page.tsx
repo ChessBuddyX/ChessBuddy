@@ -527,7 +527,7 @@ const gameTextProgress = smoothStep(
           />
 
           Chess
-          <span className="ml-1 bg-primary p-1 text-black">
+          <span className="ml-1 bg-primary p-1 text-black!">
             Buddy
           </span>
         </Link>
