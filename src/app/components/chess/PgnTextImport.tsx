@@ -30,12 +30,8 @@ export default function PgnTextImport() {
             );
 
             const data = response.data;
-
             const importedGame =
-                data.game ??
-                data.data?.game ??
-                data.data ??
-                data;
+                data.game ?? data.data?.game ?? data.data ?? data;
 
             const gameId = importedGame?._id ?? importedGame?.id;
 
@@ -65,38 +61,35 @@ export default function PgnTextImport() {
     }
 
     return (
-        <div className="shrink-0 border-b border-[#393834] p-3">
-            <label
-                htmlFor="pgn-input"
-                className="mb-2 block text-sm font-semibold text-[#e5e5e5]"
-            >
-                Import PGN
-            </label>
+        <div className="shrink-0 border-b border-[#393834] px-3 py-2">
+            <div className="flex items-center gap-2">
+                
 
-            <textarea
-                id="pgn-input"
-                value={pgn}
-                onChange={(event) => setPgn(event.target.value)}
-                placeholder={`Paste your PGN here...\n\nExample:\n1. e4 e5 2. Nf3 Nc6 3. Bb5 a6`}
-                rows={5}
-                disabled={loading}
-                className="w-full resize-y rounded-lg border border-[#45443f] bg-[#1e1e1c] p-3 text-xs leading-relaxed text-[#e5e5e5] outline-none placeholder:text-[#77766f] focus:border-primary disabled:opacity-60"
-            />
+                <textarea
+                    id="pgn-input"
+                    value={pgn}
+                    onChange={(event) => setPgn(event.target.value)}
+                    placeholder="Paste PGN here..."
+                    rows={1}
+                    disabled={loading}
+                    className="min-h-9 flex-1 resize-y rounded-md border border-[#45443f] bg-[#1e1e1c] px-2 py-2 text-xs leading-relaxed text-[#e5e5e5] outline-none placeholder:text-[#77766f] focus:border-primary disabled:opacity-60"
+                />
+
+                <button
+                    type="button"
+                    onClick={handleImport}
+                    disabled={loading || !pgn.trim()}
+                    className="shrink-0 cursor-pointer rounded-md bg-primary px-3 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                    {loading ? "Importing..." : "Import"}
+                </button>
+            </div>
 
             {error && (
-                <p className="mt-2 text-xs text-red-400">
+                <p className="mt-1 text-xs text-red-400">
                     {error}
                 </p>
             )}
-
-            <button
-                type="button"
-                onClick={handleImport}
-                disabled={loading || !pgn.trim()}
-                className="mt-2 w-full cursor-pointer rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-                {loading ? "Importing PGN..." : "Import Game"}
-            </button>
         </div>
     );
 }

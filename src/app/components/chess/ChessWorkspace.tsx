@@ -13,7 +13,7 @@ import {
 } from "@/app/hooks/chess/useChessGame";
 
 import { useGameAutosave } from "@/app/hooks/chess/useGameAutosave";
-import PgnTextImport from "./PgnTextImport";
+
 
 interface ChessWorkspaceProps {
     gameId: string;
@@ -195,7 +195,6 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
                         </button>
                     </div>
 
-                    <PgnTextImport />
 
                     <MoveHistory
                         nodes={nodes}
@@ -207,7 +206,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
                         goToLastMove={goToLastMove}
                         canGoBack={canGoBack}
                         canGoForward={canGoForward}
-                        openingName="Chessmind Analysis"
+                        openingName="ChessBuddy Analysis"
                         promoteVariation={promoteVariation}
                     />
                 </aside>
