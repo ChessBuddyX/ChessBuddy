@@ -1,6 +1,7 @@
 
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -26,10 +27,10 @@ export default function AppHeader() {
           href="/"
           onClick={closeMenu}
           className="flex shrink-0 items-center gap-2.5"
-          aria-label="Chessmind home"
+          aria-label="ChessBuddy home"
         >
           <div className="flex size-9 items-center justify-center rounded-xl bg-primary-foreground text-primary-foreground">
-            <img
+            <Image
               src="/favicon.svg"
               alt=""
               width={28}
@@ -39,7 +40,7 @@ export default function AppHeader() {
           </div>
 
           <span className="text-xl font-bold tracking-tight text-foreground">
-            Chessmind
+            ChessBuddy
           </span>
         </Link>
 

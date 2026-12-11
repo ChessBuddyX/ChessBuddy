@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import axios from "axios";
+import PgnTextImport from "@/app/components/chess/PgnTextImport";
 
 interface GameSummary {
   id: string;
@@ -298,7 +299,7 @@ export default function GamesPage() {
           </h1>
 
           <p className="mt-2 text-sm text-muted">
-            Manage your saved chess games and analysis.
+            Manage your chess games and import your PGN files.
           </p>
         </div>
 
@@ -311,6 +312,7 @@ export default function GamesPage() {
           <span className="text-lg leading-none">+</span>
           {creating ? "Creating..." : "New Game"}
         </button>
+        <PgnTextImport />
       </div>
 
       {/* Error message */}
