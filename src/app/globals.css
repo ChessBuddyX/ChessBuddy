@@ -274,6 +274,12 @@ body {
   isolation: isolate;
 
   background: #090710;
+
+  /* 3D scene perspective */
+
+  perspective: 1600px;
+  perspective-origin: 50% 48%;
+  transform-style: preserve-3d;
 }
 
 .chess-scene-background {
@@ -435,43 +441,130 @@ body {
 }
 
 /* =========================================
-   8. FLOATING CHESSBOARD
-   Original scroll animation preserved
+   8. FIXED 3D SCREEN FRAME
+========================================= */
+
+.chess-screen-shell {
+  position: absolute;
+  z-index: 9;
+
+  left: 50%;
+  top: 49%;
+
+  width: min(52vw, 620px, calc(100svh - 190px));
+  aspect-ratio: 1 / 1;
+
+  transform: translate3d(-50%, -50%, 0);
+
+  border: 14px solid rgba(65, 49, 82, .96);
+  border-radius: 28px;
+
+  background: transparent;
+
+  box-shadow:
+    0 55px 110px rgba(0, 0, 0, .72),
+    0 15px 40px rgba(0, 0, 0, .5),
+    0 0 0 1px rgba(214, 188, 255, .4),
+    0 0 55px rgba(185, 155, 255, .13),
+    inset 0 0 0 1px rgba(255, 255, 255, .12);
+
+  pointer-events: none;
+
+  
+  will-change: opacity;
+  transform-style: preserve-3d;
+
+  box-shadow:
+    0 65px 120px rgba(0, 0, 0, .8),
+    0 20px 45px rgba(0, 0, 0, .6),
+    0 0 0 1px rgba(214, 188, 255, .45),
+    0 0 65px rgba(185, 155, 255, .16),
+    inset 0 0 0 2px rgba(255, 255, 255, .13);
+}
+
+.chess-screen-shell::before {
+  content: "";
+
+  position: absolute;
+  inset: -5px;
+
+  border: 1px solid rgba(220, 200, 255, .3);
+  border-radius: 18px;
+
+  pointer-events: none;
+}
+
+.screen-power-indicator {
+  position: absolute;
+
+  bottom: -9px;
+  left: 50%;
+
+  width: 24px;
+  height: 3px;
+
+  transform: translateX(-50%);
+
+  border-radius: 10px;
+
+  background: var(--gold);
+
+  box-shadow:
+    0 0 7px rgba(250, 204, 21, .9),
+    0 0 16px rgba(250, 204, 21, .5);
+}
+
+/* =========================================
+   9. FLOATING CHESSBOARD
+   Scroll-driven 3D depth
 ========================================= */
 
 .animated-board-container {
   position: absolute;
   z-index: 10;
 
-  width: min(47vw, 540px, calc(100svh - 190px));
+  width: min(
+    calc(52vw - 52px),
+    540px,
+    calc(100svh - 292px)
+  );
 
   left: 50%;
-  top: 49%;
+  top: 35%;
 
   transform-origin: center center;
   translate: -50% -50%;
 
   padding: 18px;
 
-  border: 1px solid rgba(214, 188, 255, .28);
+  border: 1px solid rgba(185, 155, 255, .16);
   border-radius: 18px;
 
   background: linear-gradient(
     145deg,
-    rgba(34, 24, 51, .92),
-    rgba(12, 9, 21, .97)
+    rgba(25, 18, 39, .82),
+    rgba(9, 7, 16, .94)
   );
 
   box-shadow:
-    0 55px 110px rgba(0, 0, 0, .75),
-    0 20px 45px rgba(0, 0, 0, .45),
-    0 0 60px rgba(151, 108, 213, .09),
-    inset 0 1px 0 rgba(255, 255, 255, .14);
+    0 20px 45px rgba(0, 0, 0, .55),
+    0 0 35px rgba(151, 108, 213, .08),
+    inset 0 1px 0 rgba(255, 255, 255, .08);
 
   transform-style: preserve-3d;
+  backface-visibility: hidden;
+
   will-change: transform, opacity;
 
-  backdrop-filter: blur(20px);
+  backdrop-filter: blur(12px);
+  cursor: pointer;
+}
+
+.animated-board-container:hover {
+  box-shadow:
+    0 35px 65px rgba(0, 0, 0, .65),
+    0 0 45px rgba(185, 155, 255, .14),
+    inset 0 1px 0 rgba(255, 255, 255, .12);
 }
 
 .board-heading {
@@ -520,7 +613,7 @@ body {
 }
 
 /* =========================================
-   9. CHESSBOARD
+   10. CHESSBOARD
 ========================================= */
 
 .board-3d-frame {
@@ -568,7 +661,7 @@ body {
 }
 
 /* =========================================
-   10. CHESS PIECES
+   11. CHESS PIECES
 ========================================= */
 
 .board-piece {
@@ -623,7 +716,7 @@ body {
 }
 
 /* =========================================
-   11. BOARD COORDINATES
+   12. BOARD COORDINATES
 ========================================= */
 
 .board-coordinates {
@@ -657,7 +750,7 @@ body {
 }
 
 /* =========================================
-   12. BOARD FOOTER
+   13. BOARD FOOTER
 ========================================= */
 
 .board-footer {
@@ -701,7 +794,7 @@ body {
 }
 
 /* =========================================
-   13. GAME INFORMATION
+   14. GAME INFORMATION
 ========================================= */
 
 .scroll-indicator {
@@ -778,7 +871,7 @@ body {
 }
 
 /* =========================================
-   14. FEATURES SECTION
+   15. FEATURES SECTION
 ========================================= */
 
 .chess-features {
@@ -890,7 +983,7 @@ body {
 }
 
 /* =========================================
-   15. FEATURE CARDS
+   16. FEATURE CARDS
 ========================================= */
 
 .feature-grid {
@@ -1100,7 +1193,7 @@ body {
 }
 
 /* =========================================
-   16. FINAL CTA
+   17. FINAL CTA
 ========================================= */
 
 .final-cta {
@@ -1218,7 +1311,7 @@ body {
 }
 
 /* =========================================
-   17. FOOTER
+   18. FOOTER
 ========================================= */
 
 .chess-footer {
@@ -1247,7 +1340,7 @@ body {
 }
 
 /* =========================================
-   18. SECTION SCROLL REVEALS
+   19. SECTION SCROLL REVEALS
 ========================================= */
 
 @media (prefers-reduced-motion: no-preference) {
@@ -1285,7 +1378,7 @@ body {
 }
 
 /* =========================================
-   19. SCROLL-TRIGGERED REVEAL
+   20. SCROLL-TRIGGERED REVEAL
 ========================================= */
 
 .chessmind-page [data-scroll-reveal] {
@@ -1305,7 +1398,7 @@ body {
 }
 
 /* =========================================
-   20. FINAL CTA AND FOOTER REVEAL
+   21. FINAL CTA AND FOOTER REVEAL
 ========================================= */
 
 .chessmind-page .below-reveal {
@@ -1329,7 +1422,7 @@ body {
 }
 
 /* =========================================
-   21. LOGO TO HERO — SYNCHRONIZED INTRO
+   22. LOGO TO HERO — SYNCHRONIZED INTRO
 ========================================= */
 
 .chessmind-page .hero-intro {
@@ -1347,10 +1440,6 @@ body {
   opacity: 1;
   visibility: visible;
 
-  /*
-    Overlay disappears together with the logo.
-    No extra waiting time after the logo.
-  */
   animation: introOverlayFade 0.25s linear 1.4s forwards;
 }
 
@@ -1384,7 +1473,7 @@ body {
 }
 
 /* =========================================
-   22. SMOOTH CLOCKWISE LOGO EDGE LIGHT
+   23. SMOOTH CLOCKWISE LOGO EDGE LIGHT
 ========================================= */
 
 .chessmind-page .logo-edge-light {
@@ -1408,10 +1497,6 @@ body {
   stroke-linecap: round;
   stroke-linejoin: round;
 
-  /*
-    Slightly longer light segment for a smoother,
-    more continuous-looking sweep.
-  */
   stroke-dasharray: 0.10 0.90;
   stroke-dashoffset: 0;
 
@@ -1422,14 +1507,8 @@ body {
     drop-shadow(0 0 9px #b99bff)
     drop-shadow(0 0 18px #b99bff);
 
-  /*
-    One continuous sweep.
-    Linear motion keeps the speed consistent.
-  */
   animation: clockwiseLogoSweep 1.6s linear 1 forwards;
 }
-
-/* Path starts at bottom-left and travels clockwise */
 
 @keyframes clockwiseLogoSweep {
   0% {
@@ -1451,8 +1530,6 @@ body {
     opacity: 0;
   }
 }
-
-/* Logo stays visible until the light is nearly finished */
 
 @keyframes logoGrowAndDissolve {
   0%, 85% {
@@ -1477,8 +1554,6 @@ body {
     opacity: 0;
   }
 }
-
-/* Overlay fades at the same time as the logo */
 
 @keyframes introOverlayFade {
   0% {
@@ -1506,7 +1581,7 @@ body {
 }
 
 /* =========================================
-   23. SYNCHRONIZED HERO SCATTER
+   24. SYNCHRONIZED HERO SCATTER
 ========================================= */
 
 @keyframes scatterAssemble {
@@ -1548,20 +1623,14 @@ body {
 .chessmind-page .hero-scatter {
   opacity: 1;
 
-  /*
-    Scatter starts as the logo begins fading.
-    No blank purple screen between the two.
-  */
   animation:
-  scatterAssemble 1.3s
-  cubic-bezier(.22, 1, .36, 1)
-  var(--scatter-delay, 1.4s)
-  backwards;
+    scatterAssemble 1.3s
+    cubic-bezier(.22, 1, .36, 1)
+    var(--scatter-delay, 1.4s)
+    backwards;
 
   will-change: transform, opacity, filter;
 }
-
-/* Eyebrow */
 
 .chessmind-page .scatter-1 {
   --scatter-x: -110px;
@@ -1570,8 +1639,6 @@ body {
   --scatter-delay: 1.15s;
 }
 
-/* Main heading */
-
 .chessmind-page .scatter-2 {
   --scatter-x: 140px;
   --scatter-y: -100px;
@@ -1579,16 +1646,12 @@ body {
   --scatter-delay: 1.17s;
 }
 
-/* Description */
-
 .chessmind-page .scatter-3 {
   --scatter-x: -120px;
   --scatter-y: 100px;
   --scatter-rotate: -8deg;
   --scatter-delay: 1.19s;
 }
-
-/* Corner specifications */
 
 .chessmind-page .scatter-4 {
   --scatter-x: -150px;
@@ -1619,7 +1682,7 @@ body {
 }
 
 /* =========================================
-   24. RESPONSIVE — TABLET
+   25. RESPONSIVE — TABLET
 ========================================= */
 
 @media (max-width: 1024px) {
@@ -1632,12 +1695,20 @@ body {
   }
 
   .animated-board-container {
-    width: min(58vw, 540px, calc(100svh - 190px));
+    width: min(
+      calc(52vw - 52px),
+      540px,
+      calc(100svh - 292px)
+    );
+  }
+
+  .chess-screen-shell {
+    width: min(58vw, 620px, calc(100svh - 190px));
   }
 }
 
 /* =========================================
-   25. RESPONSIVE — MOBILE
+   26. RESPONSIVE — MOBILE
 ========================================= */
 
 @media (max-width: 767px) {
@@ -1668,6 +1739,9 @@ body {
     top: 68px;
     height: calc(100svh - 68px);
     min-height: 540px;
+
+    perspective: 1200px;
+    perspective-origin: 50% 50%;
   }
 
   .hero-content {
@@ -1698,8 +1772,28 @@ body {
     display: none;
   }
 
+  /* Mobile screen */
+
+  .chess-screen-shell {
+    width: min(94vw, 440px, calc(100svh - 220px));
+
+    aspect-ratio: 1 / 1;
+
+    top: 56%;
+
+    border-width: 11px;
+    border-radius: 20px;
+  }
+
+  /* Mobile board */
+
   .animated-board-container {
-    width: min(90vw, 440px);
+    width: min(
+      calc(94vw - 24px),
+      440px,
+      calc(100svh - 244px)
+    );
+
     top: 56%;
 
     padding: 11px;
@@ -1801,8 +1895,6 @@ body {
     --scatter-y: 55px;
   }
 
-  /* Smaller intro logo */
-
   .chessmind-page .hero-intro-reveal {
     width: 85px;
     height: 85px;
@@ -1810,7 +1902,7 @@ body {
 }
 
 /* =========================================
-   26. SMALL MOBILE
+   27. SMALL MOBILE
 ========================================= */
 
 @media (max-width: 380px) {
@@ -1821,10 +1913,6 @@ body {
   .hero-eyebrow {
     font-size: 7px;
     letter-spacing: .12em;
-  }
-
-  .animated-board-container {
-    width: 92vw;
   }
 
   .board-heading h2 {
@@ -1842,7 +1930,7 @@ body {
 }
 
 /* =========================================
-   27. ACCESSIBILITY
+   28. ACCESSIBILITY
 ========================================= */
 
 @media (prefers-reduced-motion: reduce) {

@@ -2,10 +2,12 @@
 "use client";
 
 import { Chess } from "chess.js";
-import Link from "next/link";
-import type { CSSProperties } from "react";
-import { useEffect, useRef, useState } from "react";
+import Lenis from "lenis";
 import Image from "next/image";
+import Link from "next/link";
+import type { CSSProperties, PointerEvent } from "react";
+import { useEffect, useRef, useState } from "react";
+
 /* ---------------------------------
    FEATURES
 --------------------------------- */
@@ -141,17 +143,62 @@ function squareFor(index: number) {
 export default function Home() {
   const experienceRef = useRef<HTMLElement>(null);
 
-
   const [scrollProgress, setScrollProgress] = useState(0);
   const [viewportWidth, setViewportWidth] = useState(0);
+
+
+  /* ---------------------------------
+     LENIS SMOOTH SCROLL
+  --------------------------------- */
+
   useEffect(() => {
+    const previousScrollRestoration =
+      window.history.scrollRestoration;
+
     window.history.scrollRestoration = "manual";
 
-    window.scrollTo({
-      top: 0,
-      left: 0,
-      behavior: "instant",
+    const mediaQuery = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    );
+
+    const handleReducedMotion = () => {
+      if (mediaQuery.matches) {
+        window.scrollTo({
+          top: 0,
+          left: 0,
+          behavior: "instant",
+        });
+      }
+    };
+
+    if (mediaQuery.matches) {
+      handleReducedMotion();
+
+      return () => {
+        window.history.scrollRestoration =
+          previousScrollRestoration;
+      };
+    }
+
+    const lenis = new Lenis({
+      autoRaf: true,
+      lerp: 0.085,
+      smoothWheel: true,
+      wheelMultiplier: 0.9,
+      touchMultiplier: 1,
+      anchors: true,
     });
+
+    lenis.scrollTo(0, {
+      immediate: true,
+    });
+
+    return () => {
+      lenis.destroy();
+
+      window.history.scrollRestoration =
+        previousScrollRestoration;
+    };
   }, []);
 
   /* ---------------------------------
@@ -159,73 +206,95 @@ export default function Home() {
   --------------------------------- */
 
   useEffect(() => {
-    let frame = 0;
+  let frame = 0;
 
-    const update = () => {
-      cancelAnimationFrame(frame);
+  const update = () => {
+    cancelAnimationFrame(frame);
 
-      frame = requestAnimationFrame(() => {
-        setViewportWidth(window.innerWidth);
+    frame = requestAnimationFrame(() => {
+      const section = experienceRef.current;
 
-        const section = experienceRef.current;
-        if (!section) return;
+      if (!section) return;
 
-        const stickyTop = window.innerWidth < 768 ? 68 : 80;
-        const stickyHeight = window.innerHeight - stickyTop;
+      const stickyTop =
+        window.innerWidth < 768 ? 68 : 80;
 
-        const distance = Math.max(
-          1,
-          section.offsetHeight - stickyHeight,
-        );
+      const stickyHeight =
+        window.innerHeight - stickyTop;
 
-        const sectionTop =
-          section.getBoundingClientRect().top - stickyTop;
+      const distance = Math.max(
+        1,
+        section.offsetHeight - stickyHeight
+      );
 
-        setScrollProgress(clamp(-sectionTop / distance));
-      });
-    };
+      const sectionTop =
+        section.getBoundingClientRect().top - stickyTop;
 
-    update();
+      const progress = clamp(-sectionTop / distance);
 
-    window.addEventListener("scroll", update, {
-      passive: true,
+      setScrollProgress((previous) =>
+        Math.abs(previous - progress) >= 0.001
+          ? progress
+          : previous
+      );
     });
+  };
 
-    window.addEventListener("resize", update);
+  const handleResize = () => {
+    setViewportWidth(window.innerWidth);
+    update();
+  };
 
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("scroll", update);
-      window.removeEventListener("resize", update);
-    };
-  }, []);
+  window.addEventListener("scroll", update, {
+    passive: true,
+  });
+
+  window.addEventListener("resize", handleResize);
+
+  // Initial viewport width is read during the first resize event.
+  // No synchronous state update inside the effect.
+  handleResize();
+
+  return () => {
+    cancelAnimationFrame(frame);
+
+    window.removeEventListener("scroll", update);
+    window.removeEventListener("resize", handleResize);
+  };
+}, []);
 
   /* ---------------------------------
      SECTION REVEAL ANIMATION
   --------------------------------- */
-
-
 
   useEffect(() => {
     const elements = document.querySelectorAll<HTMLElement>(
       ".chessmind-page [data-scroll-reveal]"
     );
 
+    if (!("IntersectionObserver" in window)) {
+      elements.forEach((element) => {
+        element.classList.add("is-visible");
+      });
+
+      return;
+    }
+
     const observer = new IntersectionObserver(
       (entries) => {
         entries.forEach((entry) => {
-          const element = entry.target as HTMLElement;
-
           if (entry.isIntersecting) {
+            const element = entry.target as HTMLElement;
+
             element.classList.add("is-visible");
-          } else {
-            element.classList.remove("is-visible");
+
+            observer.unobserve(element);
           }
         });
       },
       {
-        threshold: 0.05,
-        rootMargin: "0px 0px -5% 0px",
+        threshold: 0.08,
+        rootMargin: "0px 0px -6% 0px",
       }
     );
 
@@ -244,17 +313,33 @@ export default function Home() {
 
   const heroProgress = clamp(scrollProgress / 0.13);
 
-  const boardProgress = clamp(
-    (scrollProgress - 0.10) / 0.18,
-  );
+  // Keep the existing game playback timing.
+  const smoothStep = (value: number) =>
+    value * value * (3 - 2 * value);
+  // Board emergence starts immediately when scrolling begins.
+  const rawEmergeProgress = clamp(scrollProgress / 0.18);
+  const emergeProgress = smoothStep(rawEmergeProgress);
+
+
+  const rawBoardProgress = clamp((scrollProgress - 0.10) / 0.18);
+  const boardProgress = smoothStep(rawBoardProgress);
 
   const gameProgress = clamp(
-    (scrollProgress - 0.23) / 0.59,
+    (scrollProgress - 0.23) / 0.59
   );
+  // Text appears as the board emerges.
+const analysisTextProgress = smoothStep(
+  clamp((scrollProgress - 0.17) / 0.10)
+);
+
+// Game information appears when playback begins.
+const gameTextProgress = smoothStep(
+  clamp((scrollProgress - 0.23) / 0.08)
+);
 
   const currentPly = Math.min(
     GAME_MOVES.length,
-    Math.floor(gameProgress * GAME_MOVES.length),
+    Math.floor(gameProgress * GAME_MOVES.length)
   );
 
   const currentState = GAME_STATES[currentPly];
@@ -269,22 +354,28 @@ export default function Home() {
   const isWhiteMove = currentPly % 2 === 1;
 
   const exitProgress = clamp(
-    (scrollProgress - 0.84) / 0.12,
+    (scrollProgress - 0.84) / 0.12
   );
 
   /* ---------------------------------
      BOARD TRANSFORMATIONS
   --------------------------------- */
 
-  const boardScale = isMobile
-    ? 0.94 + boardProgress * 0.04
-    : 0.78 + boardProgress * 0.22;
+  const boardScale = isMobile ? 0.92 : 0.88;
 
   const boardOpacity =
-    clamp((scrollProgress - 0.09) / 0.09) *
+    (0.62 + boardProgress * 0.38) *
     (1 - exitProgress);
 
-  const boardRotation = (1 - boardProgress) * 9;
+  // Initially recessed and tilted backward.
+  // Gradually straightens as the board emerges.
+  const boardRotation = (1 - emergeProgress) * 48;
+
+  // Negative depth places the board behind its initial plane.
+  // Scrolling brings it forward.
+  const boardDepth = isMobile
+    ? -180 + emergeProgress * 180
+    : -420 + emergeProgress * 420;
 
   const isBrilliantMove =
     currentPly >= 75 && currentPly <= 77;
@@ -293,13 +384,17 @@ export default function Home() {
     transform: `
       perspective(1400px)
       rotateX(${boardRotation}deg)
-      rotateZ(-2deg)
+      rotateZ(0deg)
+      translateZ(${boardDepth}px)
       scale(${boardScale})
     `,
     opacity: boardOpacity,
+    zIndex: 10,
   };
 
   const showHero = 1 - heroProgress;
+
+
 
   /* ---------------------------------
      HERO POSITION
@@ -318,82 +413,123 @@ export default function Home() {
   };
 
   /* ---------------------------------
+     FEATURE CARD INTERACTIONS
+  --------------------------------- */
+
+  const handleFeaturePointerMove = (
+    event: PointerEvent<HTMLElement>
+  ) => {
+    if (event.pointerType !== "mouse") return;
+
+    const rect = event.currentTarget.getBoundingClientRect();
+
+    if (!rect.width || !rect.height) return;
+
+    const x = (event.clientX - rect.left) / rect.width;
+    const y = (event.clientY - rect.top) / rect.height;
+
+    const rotateY = (x - 0.5) * 10;
+    const rotateX = (0.5 - y) * 10;
+
+    event.currentTarget.style.setProperty(
+      "--tilt-x",
+      `${rotateX}deg`
+    );
+
+    event.currentTarget.style.setProperty(
+      "--tilt-y",
+      `${rotateY}deg`
+    );
+  };
+
+  const handleFeaturePointerLeave = (
+    event: PointerEvent<HTMLElement>
+  ) => {
+    event.currentTarget.style.setProperty("--tilt-x", "0deg");
+    event.currentTarget.style.setProperty("--tilt-y", "0deg");
+  };
+
+  /* ---------------------------------
      RENDER
   --------------------------------- */
 
   return (
     <main className="chessmind-page">
+
       {/* EXPANDING LOGO INTRO */}
 
-      
+      <div className="hero-intro" aria-hidden="true">
+        <div className="hero-intro-reveal">
+          <Image
+            src="/favicon.svg"
+            alt=""
+            width={110}
+            height={110}
+            priority
+            className="hero-intro-logo-image"
+          />
 
-<div className="hero-intro" aria-hidden="true">
-  <div className="hero-intro-reveal">
-    <Image
-      src="/favicon.svg"
-      alt=""
-      width={110}
-      height={110}
-      priority
-      className="hero-intro-logo-image"
-    />
-
-    <svg
-      className="logo-edge-light"
-      viewBox="0 0 900 900"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-hidden="true"
-    >
-      <path
-        pathLength="1"
-        d="
-          M 205 884
-          L 205 852 218 840 253 833 259 810
-          304 743 303 731 288 726 288 704
-          311 700 320 690 350 604 362 544
-          370 550 374 532 388 551 380 526
-          380 499 390 470 412 447 434 438
-          464 437 490 445 479 436 441 431
-          417 436 390 462 388 449 378 458
-          385 383 384 294 377 287 327 286
-          319 270 327 277 326 259 368 251
-          346 186 351 185 352 147 363 134
-          356 127 367 123 395 77 399 86
-          402 72 429 58 422 36 432 26
-          432 4 455 0 475 15 470 58
-          508 82 525 114 557 147 557 171
-          531 250 569 257 580 271 569 287
-          524 287 511 297 518 458 504 458
-          513 470 521 489 523 525 572 682
-          585 700 607 702 614 712 609 727
-          592 734 592 744 631 800 644 834
-          677 841 694 862 687 887 672 898
-          584 897 574 870 574 842 559 827
-          527 827 497 790 484 760 482 617
-          422 616 420 757 406 790 376 827
-          340 827 326 841 326 868 316 899
-          217 896 Z
-        "
-      />
-    </svg>
-  </div>
-</div>
-
-
+          <svg
+            className="logo-edge-light"
+            viewBox="0 0 900 900"
+            xmlns="http://www.w3.org/2000/svg"
+            aria-hidden="true"
+          >
+            <path
+              pathLength="1"
+              d="
+                M 205 884
+                L 205 852 218 840 253 833 259 810
+                304 743 303 731 288 726 288 704
+                311 700 320 690 350 604 362 544
+                370 550 374 532 388 551 380 526
+                380 499 390 470 412 447 434 438
+                464 437 490 445 479 436 441 431
+                417 436 390 462 388 449 378 458
+                385 383 384 294 377 287 327 286
+                319 270 327 277 326 259 368 251
+                346 186 351 185 352 147 363 134
+                356 127 367 123 395 77 399 86
+                402 72 429 58 422 36 432 26
+                432 4 455 0 475 15 470 58
+                508 82 525 114 557 147 557 171
+                531 250 569 257 580 271 569 287
+                524 287 511 297 518 458 504 458
+                513 470 521 489 523 525 572 682
+                585 700 607 702 614 712 609 727
+                592 734 592 744 631 800 644 834
+                677 841 694 862 687 887 672 898
+                584 897 574 870 574 842 559 827
+                527 827 497 790 484 760 482 617
+                422 616 420 757 406 790 376 827
+                340 827 326 841 326 868 316 899
+                217 896 Z
+              "
+            />
+          </svg>
+        </div>
+      </div>
 
       {/* NAVIGATION */}
 
       <header className="chess-nav">
-        <Link href="/" className="chess-logo">
+        <Link
+          href="/"
+          className="chess-logo"
+          aria-label="ChessBuddy home"
+        >
           <Image
             src="/favicon.svg"
-            alt="ChessBuddy logo"
+            alt=""
             width={32}
             height={32}
             className="h-8 w-8 object-contain"
           />
 
-          Chess<span>Buddy</span>
+          Chess
+          <span className="ml-1 bg-primary p-1 text-black">
+            Buddy
+          </span>
         </Link>
 
         <div className="nav-right">
@@ -413,6 +549,7 @@ export default function Home() {
       <section
         ref={experienceRef}
         className="cinematic-experience"
+        aria-label="ChessBuddy cinematic introduction"
         style={{
           height: isMobile ? "650vh" : "850vh",
         }}
@@ -482,34 +619,45 @@ export default function Home() {
             <strong>Starts here.</strong>
           </div>
 
-          {/* INTERACTIVE CHESSBOARD */}
+
+
+          {/* EXISTING CHESSBOARD — SCROLL-DRIVEN DEPTH */}
 
           <div
-            className="animated-board-container "
+            className="animated-board-container"
             style={boardStyle}
+            role="group"
           >
-            <div className="board-heading">
-              <div>
-                <span className="board-overline">
-                  LIVE GAME ANALYSIS
-                </span>
+            <div
+  className="board-heading"
+  style={{
+    opacity: analysisTextProgress,
+    transform: `translateY(${(1 - analysisTextProgress) * 12}px)`,
+  }}
+>
+  <div>
+    <span className="board-overline">
+      LIVE GAME ANALYSIS
+    </span>
 
-                <h2>
-                  {isBrilliantMove
-                    ? "The exchange sacrifice"
-                    : "A game in motion"}
-                </h2>
-              </div>
+    <h2>
+      {isBrilliantMove
+        ? "The exchange sacrifice"
+        : "A game in motion"}
+    </h2>
+  </div>
 
-              <span className="analysis-pill">
-                <span className="status-dot" />
-                {isBrilliantMove ? "KEY MOVE" : "ANALYZING"}
-              </span>
-            </div>
+  <span className="analysis-pill">
+    <span className="status-dot" />
+    {isBrilliantMove ? "KEY MOVE" : "ANALYZING"}
+  </span>
+</div>
 
             <div className="board-3d-frame">
-              <div className="actual-chessboard">
-
+              <div
+                className="actual-chessboard"
+                aria-label={`Chess position after ${currentPly} half-moves`}
+              >
                 {/* BOARD SQUARES */}
 
                 {board.map((piece, index) => {
@@ -531,6 +679,7 @@ export default function Home() {
                         ${isLight ? "light-square" : "dark-square"}
                         ${highlighted ? "last-move-square" : ""}
                       `}
+                      aria-hidden="true"
                     />
                   );
                 })}
@@ -574,6 +723,7 @@ export default function Home() {
                         ${isMoving ? "moving-piece" : ""}
                       `}
                       style={pieceStyle}
+                      aria-hidden="true"
                     >
                       {PIECES[piece]}
                     </div>
@@ -593,25 +743,30 @@ export default function Home() {
                     <span key={rank}>{rank}</span>
                   ))}
                 </div>
-
               </div>
             </div>
 
             {/* BOARD FOOTER */}
 
-            <div className="board-footer">
-              <span>
-                {currentPly === 0
-                  ? "White to move"
-                  : `Move ${moveNumber} · ${isWhiteMove ? "White" : "Black"}`}
-              </span>
+            <div
+  className="board-footer"
+  style={{
+    opacity: gameTextProgress,
+    transform: `translateY(${(1 - gameTextProgress) * 10}px)`,
+  }}
+>
+  <span>
+    {currentPly === 0
+      ? "White to move"
+      : `Move ${moveNumber} · ${isWhiteMove ? "White" : "Black"}`}
+  </span>
 
-              <strong>
-                {isBrilliantMove
-                  ? "38. Rxf6!"
-                  : currentMove || "Starting position"}
-              </strong>
-            </div>
+  <strong>
+    {isBrilliantMove
+      ? "38. Rxf6!"
+      : currentMove || "Starting position"}
+  </strong>
+</div>
 
             {isBrilliantMove && (
               <div className="brilliant-label">
@@ -622,7 +777,10 @@ export default function Home() {
 
           {/* SCROLL INDICATOR */}
 
-          <div className="scroll-indicator" style={{ opacity: showHero }}>
+          <div
+            className="scroll-indicator"
+            style={{ opacity: showHero }}
+          >
             <span>SCROLL TO EXPLORE</span>
             <div className="scroll-line" />
           </div>
@@ -632,8 +790,9 @@ export default function Home() {
           <div
             className="game-caption"
             style={{
-              opacity: boardProgress * (1 - exitProgress),
+              opacity: gameTextProgress * (1 - exitProgress),
             }}
+            aria-live="off"
           >
             <span>WORLD CHAMPIONSHIP · 1972</span>
 
@@ -648,7 +807,14 @@ export default function Home() {
 
           {/* SCROLL PROGRESS */}
 
-          <div className="game-progress">
+          <div
+            className="game-progress"
+            role="progressbar"
+            aria-label="Chess game playback progress"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(gameProgress * 100)}
+          >
             <div
               className="game-progress-fill"
               style={{
@@ -662,7 +828,10 @@ export default function Home() {
 
       {/* FEATURES */}
 
-      <section className="chess-features">
+      <section
+        className="chess-features"
+        aria-label="ChessBuddy features"
+      >
         <div
           className="features-inner"
           data-scroll-reveal
@@ -684,44 +853,19 @@ export default function Home() {
             </p>
           </div>
 
-
           <div className="feature-grid">
             {features.map((feature, index) => (
               <article
                 key={feature.title}
                 className="feature-item"
-                onPointerMove={(event) => {
-                  const rect = event.currentTarget.getBoundingClientRect();
-
-                  const x =
-                    (event.clientX - rect.left) / rect.width;
-
-                  const y =
-                    (event.clientY - rect.top) / rect.height;
-
-                  const rotateY = (x - 0.5) * 12;
-                  const rotateX = (0.5 - y) * 12;
-
-                  event.currentTarget.style.setProperty(
-                    "--tilt-x",
-                    `${rotateX}deg`
-                  );
-
-                  event.currentTarget.style.setProperty(
-                    "--tilt-y",
-                    `${rotateY}deg`
-                  );
-                }}
-                onPointerLeave={(event) => {
-                  event.currentTarget.style.setProperty("--tilt-x", "0deg");
-                  event.currentTarget.style.setProperty("--tilt-y", "0deg");
-                }}
+                onPointerMove={handleFeaturePointerMove}
+                onPointerLeave={handleFeaturePointerLeave}
               >
                 <span className="feature-number">
                   0{index + 1}
                 </span>
 
-                <span className="feature-icon">
+                <span className="feature-icon" aria-hidden="true">
                   {feature.icon}
                 </span>
 
@@ -729,14 +873,14 @@ export default function Home() {
 
                 <p>{feature.description}</p>
 
-                <span className="feature-arrow">↗</span>
+                <span className="feature-arrow" aria-hidden="true">
+                  ↗
+                </span>
               </article>
             ))}
           </div>
-
         </div>
       </section>
-
 
       {/* FINAL CTA */}
 
@@ -762,15 +906,17 @@ export default function Home() {
         </Link>
       </section>
 
-
-
       {/* FOOTER */}
 
       <footer
         className="chess-footer below-reveal"
         data-scroll-reveal
       >
-        <Link href="/" className="chess-logo">
+        <Link
+          href="/"
+          className="chess-logo"
+          aria-label="ChessBuddy home"
+        >
           Chess<span>Buddy</span>
         </Link>
 
@@ -778,7 +924,6 @@ export default function Home() {
 
         <span>© 2026 ChessBuddy</span>
       </footer>
-
 
     </main>
   );
