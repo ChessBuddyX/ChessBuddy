@@ -1,24 +1,20 @@
-
 import AppSidebar from "@/app/components/layout/AppSidebar";
 
 interface MainLayoutProps {
     children: React.ReactNode;
 }
 
-
 export default function MainLayout({
     children,
 }: MainLayoutProps) {
     return (
-        <div className="min-h-screen bg-background">
+        <div className="flex min-h-dvh w-full flex-1 bg-background">
             {/* Sidebar + current page */}
-            <div className="flex min-h-screen">
-                <AppSidebar />
+            <AppSidebar />
 
-                <main className="min-w-0 flex-1 pt-20 md:pt-0">
-                    {children}
-                </main>
-            </div>
+            <main className="min-w-0 flex-1 overflow-x-clip pt-16 md:pt-0">
+                {children}
+            </main>
         </div>
     );
 }

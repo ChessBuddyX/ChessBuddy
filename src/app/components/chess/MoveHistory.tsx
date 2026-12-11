@@ -1,4 +1,3 @@
-
 "use client";
 
 import type { VariationNode } from "@/app/hooks/chess/useChessGame";
@@ -43,7 +42,6 @@ export default function MoveHistory({
     canGoForward,
     openingName = "Untitled Game",
 }: MoveHistoryProps) {
-
     /**
      * Get the full move number from the position
      * before this move was played.
@@ -126,13 +124,20 @@ export default function MoveHistory({
                 onClick={() => goToNode(node.id)}
                 aria-current={isActive ? "step" : undefined}
                 title={`Go to ${moveLabel} ${node.move?.san}`}
-                className={`inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-1 text-sm font-semibold transition-colors ${isActive
-                    ? "bg-[#55544e] text-white"
-                    : "text-[#d6d5d0] hover:bg-[#3c3b37]"
-                    }`}
+                className={`inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-sm font-semibold transition-all ${
+                    isActive
+                        ? "bg-primary text-primary-foreground shadow-[0_2px_10px_color-mix(in_srgb,var(--gold)_25%,transparent)]"
+                        : "text-cream hover:bg-surface-elevated hover:text-foreground"
+                }`}
             >
                 {showNumber && (
-                    <span className="font-normal text-[#999891]">
+                    <span
+                        className={`font-mono text-xs font-normal ${
+                            isActive
+                                ? "text-primary-foreground/75"
+                                : "text-muted"
+                        }`}
+                    >
                         {moveLabel}
                     </span>
                 )}
@@ -161,7 +166,7 @@ export default function MoveHistory({
         return (
             <div
                 key={`variation-${startNodeId}`}
-                className="border-l-2 border-[#575650] py-1 pl-2"
+                className="border-l-2 border-purple/35 py-1 pl-2.5"
                 style={{ marginLeft: `${depth * 10}px` }}
             >
                 <div className="flex flex-wrap items-center gap-x-1 gap-y-1">
@@ -201,8 +206,8 @@ export default function MoveHistory({
      */
     const mainLine = getMainLine(
         nodes.root?.mainChildId ??
-        nodes.root?.childrenIds[0] ??
-        ""
+            nodes.root?.childrenIds[0] ??
+            ""
     );
 
     const rows = new Map<number, MoveRow>();
@@ -241,10 +246,10 @@ export default function MoveHistory({
             return alternatives.map((alternative) => (
                 <div
                     key={alternative.id}
-                    className="bg-[#222220]/60 py-1.5"
+                    className="border-y border-border/60 bg-background/55 py-1.5"
                 >
                     <div className="mb-1 flex items-center justify-between px-3">
-                        <span className="text-[10px] uppercase tracking-wider text-[#85847d]">
+                        <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-purple/80">
                             Variation
                         </span>
 
@@ -256,7 +261,7 @@ export default function MoveHistory({
                                     alternative.id
                                 )
                             }
-                            className="cursor-pointer text-[10px] text-[#a8a79f] hover:text-white"
+                            className="cursor-pointer text-[10px] text-muted hover:text-foreground"
                         >
                             Make main line
                         </button> */}
@@ -268,31 +273,42 @@ export default function MoveHistory({
         });
     }
 
-    return (
-        <section className="flex h-full min-h-0 flex-1 flex-col overflow-hidden rounded-xl bg-[#252523] text-white">
+    const navButtonClass =
+        "flex h-11 cursor-pointer items-center justify-center rounded-xl border border-border bg-surface-elevated text-base text-cream transition-all hover:border-purple/40 hover:text-gold active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:border-border disabled:hover:text-cream";
 
+    return (
+        <section className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-surface text-foreground">
             {/* Opening title */}
-            <header className="shrink-0 border-b border-[#393834] px-4 py-3">
-                <h2 className="truncate text-sm font-medium text-[#e5e5e5]">
+            <header className="flex shrink-0 items-center gap-2.5 border-b border-border bg-background/45 px-4 py-2.5">
+                <span
+                    aria-hidden="true"
+                    className="size-1.5 shrink-0 rounded-full bg-purple shadow-[0_0_8px_var(--purple)]"
+                />
+                <h2 className="truncate text-xs font-semibold tracking-wide text-cream">
                     {openingName}
                 </h2>
             </header>
 
             {/* Move list */}
-            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-2">
-
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-1.5">
                 {orderedRows.length === 0 ? (
-                    <div className="flex min-h-48 items-center justify-center px-4 text-center text-sm text-[#999999]">
-                        Make your first move to start the game.
+                    <div className="flex min-h-48 flex-col items-center justify-center gap-2.5 px-4 text-center">
+                        <span
+                            aria-hidden="true"
+                            className="flex size-10 items-center justify-center rounded-xl border border-border bg-surface-elevated text-xl text-purple/80"
+                        >
+                            ♟
+                        </span>
+                        <p className="text-sm text-muted">
+                            Make your first move to start the game.
+                        </p>
                     </div>
                 ) : (
                     orderedRows.map((row) => (
                         <div key={row.number}>
-
                             {/* Main line row */}
-                            <div className="grid grid-cols-[42px_minmax(0,1fr)_minmax(0,1fr)] items-center gap-1 px-3 py-1.5 even:bg-[#2b2a28]">
-
-                                <span className="text-sm text-[#999891]">
+                            <div className="grid grid-cols-[44px_minmax(0,1fr)_minmax(0,1fr)] items-center gap-1 px-3 py-1 even:bg-surface-elevated/45">
+                                <span className="font-mono text-xs text-muted tabular-nums">
                                     {row.number}.
                                 </span>
 
@@ -302,45 +318,27 @@ export default function MoveHistory({
                                 </div>
 
                                 <div className="min-w-0">
-                                    {row.black && (
-                                        <button
-                                            type="button"
-                                            onClick={() => goToNode(row.black!.id)}
-                                            aria-current={
-                                                currentNodeId === row.black.id
-                                                    ? "step"
-                                                    : undefined
-                                            }
-                                            className={`inline-flex cursor-pointer rounded px-1.5 py-1 text-sm font-semibold transition-colors ${currentNodeId === row.black.id
-                                                ? "bg-[#55544e] text-white"
-                                                : "text-[#d6d5d0] hover:bg-[#3c3b37]"
-                                                }`}
-                                        >
-                                            {row.black.move?.san}
-                                        </button>
-                                    )}
+                                    {row.black &&
+                                        renderMoveButton(row.black, false)}
                                 </div>
                             </div>
 
                             {/* Alternative continuations */}
                             {renderRowVariations(row)}
-
                         </div>
                     ))
                 )}
-
             </div>
 
             {/* Navigation */}
-            <footer className="shrink-0 border-t border-[#393834] bg-[#252523] p-3">
+            <footer className="shrink-0 border-t border-border bg-background/60 p-3">
                 <div className="grid grid-cols-5 gap-2">
-
                     <button
                         type="button"
                         onClick={goToFirstMove}
                         disabled={!canGoBack}
                         aria-label="Starting position"
-                        className="flex h-12 cursor-pointer items-center justify-center rounded-xl bg-[#393834] text-xl hover:bg-[#4a4944] disabled:opacity-40"
+                        className={navButtonClass}
                     >
                         |◀
                     </button>
@@ -350,7 +348,7 @@ export default function MoveHistory({
                         onClick={goToPreviousMove}
                         disabled={!canGoBack}
                         aria-label="Previous move"
-                        className="flex h-12 cursor-pointer items-center justify-center rounded-xl bg-[#393834] text-xl hover:bg-[#4a4944] disabled:opacity-40"
+                        className={navButtonClass}
                     >
                         ◀
                     </button>
@@ -360,7 +358,7 @@ export default function MoveHistory({
                         onClick={goToNextMove}
                         disabled={!canGoForward}
                         aria-label="Next main-line move"
-                        className="flex h-12 cursor-pointer items-center justify-center rounded-xl bg-[#393834] text-xl hover:bg-[#4a4944] disabled:opacity-40"
+                        className={navButtonClass}
                     >
                         ▶
                     </button>
@@ -370,7 +368,7 @@ export default function MoveHistory({
                         onClick={goToLastMove}
                         disabled={!canGoForward}
                         aria-label="End of main line"
-                        className="flex h-12 cursor-pointer items-center justify-center rounded-xl bg-[#393834] text-xl hover:bg-[#4a4944] disabled:opacity-40"
+                        className={navButtonClass}
                     >
                         ▶▶
                     </button>
@@ -380,11 +378,10 @@ export default function MoveHistory({
                         onClick={goToNextMove}
                         disabled={!canGoForward}
                         aria-label="Next continuation"
-                        className="flex h-12 cursor-pointer items-center justify-center rounded-xl bg-[#393834] text-xl hover:bg-[#4a4944] disabled:opacity-40"
+                        className={navButtonClass}
                     >
                         ↪
                     </button>
-
                 </div>
             </footer>
         </section>

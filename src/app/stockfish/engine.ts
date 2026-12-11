@@ -22,6 +22,7 @@ type EngineMessage = {
   pv?: string;
   /** number of halfmoves the engine looks ahead */
   depth?: number;
+  multipv?: number;
 };
 
 export default class Engine {
@@ -30,6 +31,8 @@ export default class Engine {
   isReady: boolean;
   private listeners = new Set<(messageData: EngineMessage) => void>();
   private pendingPosition?: { fen: string; depth: number };
+  private activeSearch = false;
+  private stopRequested = false;
 
   constructor() {
     this.isReady = false;
@@ -38,11 +41,28 @@ export default class Engine {
       return () => this.listeners.delete(callback);
     };
 
-    if (typeof Worker !== 'undefined') {
-      this.stockfish = new Worker('/stockfish.wasm.js');
-      this.stockfish.addEventListener('message', (e) => {
+    if (typeof Worker !== "undefined") {
+      this.stockfish = new Worker("/stockfish-19-lite-single.js");
+      this.stockfish.addEventListener("message", (e) => {
         const message = this.transformSFMessageData(e);
-        this.listeners.forEach((callback) => callback(message));
+
+        if (!(this.stopRequested && message.uciMessage.startsWith("info "))) {
+          this.listeners.forEach((callback) => callback(message));
+        }
+
+        if (message.bestMove) {
+          this.activeSearch = false;
+
+          if (this.stopRequested) {
+            this.stopRequested = false;
+            const pendingPosition = this.pendingPosition;
+            this.pendingPosition = undefined;
+
+            if (pendingPosition) {
+              this.sendPosition(pendingPosition.fen, pendingPosition.depth);
+            }
+          }
+        }
       });
       this.init();
     }
@@ -59,14 +79,15 @@ export default class Engine {
       possibleMate: uciMessage.match(/mate\s+(\S+)/)?.[1],
       pv: uciMessage.match(/ pv\s+(.*)/)?.[1],
       depth: Number(uciMessage.match(/ depth\s+(\S+)/)?.[1] ?? 0),
+      multipv: Number(uciMessage.match(/ multipv\s+(\S+)/)?.[1] ?? 0),
     };
   }
 
   init() {
-    this.stockfish?.postMessage('uci');
-    this.stockfish?.postMessage('isready');
+    this.stockfish?.postMessage("uci");
+    this.stockfish?.postMessage("isready");
     this.onMessage(({ uciMessage }) => {
-      if (uciMessage === 'readyok') {
+      if (uciMessage === "readyok") {
         this.isReady = true;
         if (this.pendingPosition) {
           const { fen, depth } = this.pendingPosition;
@@ -79,7 +100,7 @@ export default class Engine {
 
   onReady(callback: () => void) {
     this.onMessage(({ uciMessage }) => {
-      if (uciMessage === 'readyok') {
+      if (uciMessage === "readyok") {
         callback();
       }
     });
@@ -90,7 +111,18 @@ export default class Engine {
 
     if (!this.isReady) {
       this.pendingPosition = { fen, depth };
-      this.stockfish?.postMessage('isready');
+      this.stockfish?.postMessage("isready");
+      return;
+    }
+
+    if (this.activeSearch) {
+      this.pendingPosition = { fen, depth };
+
+      if (!this.stopRequested) {
+        this.stopRequested = true;
+        this.stockfish?.postMessage("stop");
+      }
+
       return;
     }
 
@@ -98,18 +130,28 @@ export default class Engine {
   }
 
   private sendPosition(fen: string, depth: number) {
+    this.activeSearch = true;
+    this.stockfish?.postMessage("setoption name MultiPV value 5");
     this.stockfish?.postMessage(`position fen ${fen}`);
     this.stockfish?.postMessage(`go depth ${depth}`);
   }
 
   stop() {
-    this.stockfish?.postMessage('stop');
+    this.pendingPosition = undefined;
+
+    if (this.activeSearch && !this.stopRequested) {
+      this.stopRequested = true;
+      this.stockfish?.postMessage("stop");
+    }
   }
 
   terminate() {
     this.isReady = false;
+    this.activeSearch = false;
+    this.stopRequested = false;
+    this.pendingPosition = undefined;
     this.listeners.clear();
-    this.stockfish?.postMessage('quit');
+    this.stockfish?.postMessage("quit");
     this.stockfish?.terminate();
     this.stockfish = undefined;
   }
