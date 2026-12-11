@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useState } from "react";
 import type { CSSProperties } from "react";
 import { Chess, type Square } from "chess.js";
-import { Chessboard, type PieceDropHandlerArgs } from "react-chessboard";
+import { Chessboard, defaultDropSquareStyle, type PieceDropHandlerArgs } from "react-chessboard";
 
 interface ChessBoardProps {
   position?: string;
@@ -151,6 +151,9 @@ export default function ChessBoard({
   // Chessboard configuration.
   const chessboardOptions = useMemo(
     () => ({
+      dropSquareStyle:{
+        boxShadow: "inset 0 0 0 3px var(--primary)"
+      },
       position,
       boardOrientation,
       allowDragging: isDraggable,
@@ -167,7 +170,7 @@ export default function ChessBoard({
             {
               startSquare: bestMove.substring(0, 2) as Square,
               endSquare: bestMove.substring(2, 4) as Square,
-              color: "var(--purple)",
+              color: "var(--blue)",
             },
           ]
         : undefined,

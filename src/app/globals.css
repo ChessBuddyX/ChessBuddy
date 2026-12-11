@@ -27,6 +27,7 @@
 
   --cream: #f0e8d9;
   --purple: #b99bff;
+  --blue: #49a4e5;
   --gold: #facc15;
   --gold-soft: #f5df91;
   --green: #a3e6a4;
@@ -955,7 +956,7 @@ body {
 }
 
 .section-label::after {
-  content: "✦";
+  content: "";
   font-size: 12px;
   color: var(--purple);
 }
@@ -1079,7 +1080,7 @@ body {
 }
 
 .feature-item::before {
-  content: "✦";
+  content: "";
 
   position: absolute;
   right: 22px;
