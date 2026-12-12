@@ -1,3 +1,4 @@
+
 "use client";
 
 import axios from "axios";
@@ -6,15 +7,19 @@ import { useEffect, useState } from "react";
 import ChessBoard from "@/app/components/chess/ChessBoard";
 import MoveHistory from "@/app/components/chess/MoveHistory";
 import OpeningInfo from "./OpeningInfo";
+import OpeningExplorer from "./OpeningExplorer";
 import {
   useChessGame,
   type SavedGameData,
 } from "@/app/hooks/chess/useChessGame";
 
 import { useGameAutosave } from "@/app/hooks/chess/useGameAutosave";
-import EngineLines from "./EngineLines";
-import EvalBar from "./EvalBar";
+import EngineLines from "../Engine/EngineLines";
+import EvalBar from "../Engine/EvalBar";
 import useChessEngine from "@/app/hooks/chess/useChessEngine";
+
+import requestMoveExplanation from "@/backend/ai/requestMoveExplanation";
+import type { MoveExplanation } from "@/backend/ai/moveExplanation-validation";
 
 interface ChessWorkspaceProps {
   gameId: string;
@@ -28,6 +33,55 @@ interface LoadedGame extends SavedGameData {
 
 interface WorkspaceGameProps {
   game: LoadedGame;
+}
+interface CollapsibleSectionProps {
+  title: string;
+  children: React.ReactNode;
+  defaultOpen?: boolean;
+}
+
+function CollapsibleSection({
+  title,
+  children,
+  defaultOpen = true,
+}: CollapsibleSectionProps) {
+  const [isOpen, setIsOpen] = useState(defaultOpen);
+
+  return (
+    <section className="shrink-0 border-b border-border">
+      <button
+        type="button"
+        onClick={() => setIsOpen((current) => !current)}
+        aria-expanded={isOpen}
+        className="flex w-full cursor-pointer items-center justify-between px-4 py-3 text-left transition-colors hover:bg-background/60"
+      >
+        <span className="text-sm font-semibold text-foreground">
+          {title}
+        </span>
+
+        <span
+          className={`text-muted transition-transform duration-200 ${
+            isOpen ? "rotate-180" : ""
+          }`}
+        >
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        </span>
+      </button>
+
+      {isOpen && <div>{children}</div>}
+    </section>
+  );
 }
 
 function WorkspaceGame({ game }: WorkspaceGameProps) {
@@ -43,6 +97,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
 
     nodes,
     currentNodeId,
+    currentNode,
     forwardNodeIds,
 
     goToNode,
@@ -68,12 +123,74 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
     autoSave: false,
   });
 
-  const { positionEvaluation, possibleMate, topMoves } = useChessEngine({
+  const {
+    positionEvaluation,
+    possibleMate,
+    topMoves,
+    depth,
+    bestLine,
+  } = useChessEngine({
     fen,
     turn,
   });
 
+  // AI explanation state
+  const [explanation, setExplanation] =
+    useState<MoveExplanation | null>(null);
+
+  const [explaining, setExplaining] = useState(false);
+  const [explanationError, setExplanationError] =
+    useState<string | null>(null);
+
   const bestMove = topMoves[0]?.move;
+
+  // Find the position before the selected move.
+  const parentNode = currentNode.parentId
+    ? nodes[currentNode.parentId]
+    : null;
+
+  // Prepare current Stockfish analysis.
+  const engineAnalysis = {
+    fen,
+    positionEvaluation,
+    possibleMate,
+    depth,
+    bestLine,
+    topMoves,
+  };
+
+  // Request AI explanation.
+  const handleExplainMove = async () => {
+    if (!parentNode || !currentNode.move) return;
+
+    try {
+      setExplaining(true);
+      setExplanationError(null);
+      setExplanation(null);
+
+      const result = await requestMoveExplanation({
+        node: currentNode,
+        parentNode,
+        analysis: engineAnalysis,
+      });
+
+      setExplanation(result);
+    } catch (error) {
+      setExplanationError(
+        error instanceof Error
+          ? error.message
+          : "Unable to generate the explanation.",
+      );
+    } finally {
+      setExplaining(false);
+    }
+  };
+
+  // Clear the previous explanation when a different move is selected.
+  useEffect(() => {
+    setExplanation(null);
+    setExplanationError(null);
+  }, [currentNodeId]);
 
   const saveStatus = {
     initializing: "Loading game...",
@@ -136,6 +253,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
       </div>
 
       <div className="grid min-h-0 grid-cols-1 gap-5 xl:h-[calc(100dvh-11.5rem)] xl:min-h-140 xl:grid-cols-[minmax(0,1fr)_360px] xl:gap-6">
+        {/* Chess board */}
         <div className="flex min-w-0 flex-col rounded-2xl border border-border bg-surface p-3.5 sm:p-5">
           <div className="mb-3 flex items-center justify-between gap-3 sm:mb-4">
             <span className="rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-muted">
@@ -163,7 +281,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
                 <ChessBoard
                   position={fen}
                   bestMove={bestMove}
-                  lastMove={currentNodeId ? nodes[currentNodeId].move : null}
+                  lastMove={currentNode.move}
                   onPieceDrop={handlePieceDrop}
                   boardOrientation={boardOrientation}
                 />
@@ -179,29 +297,171 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
           </div>
         </div>
 
-        <aside className="flex h-136 min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-surface sm:h-152 xl:h-full">
-          <div className="flex shrink-0 items-center justify-between border-b border-border px-4 py-3">
-            <h2 className="font-semibold text-foreground">Analysis</h2>
+        {/* Analysis sidebar */}
+<aside className="flex h-[min(80dvh,48rem)] min-h-0 min-w-0 flex-col rounded-2xl border border-border bg-surface xl:h-full">
+
+  {/* Sidebar header */}
+  <div className="sticky top-0 z-10 flex shrink-0 items-center justify-between border-b border-border bg-surface px-4 py-3">
+    <h2 className="font-semibold text-foreground">Analysis</h2>
+
+    <button
+      type="button"
+      onClick={resetGame}
+      className="cursor-pointer rounded-md border border-border px-3 py-1.5 text-xs font-medium text-muted transition-colors hover:bg-background hover:text-foreground"
+    >
+      Reset
+    </button>
+  </div>
+
+  {/* Everything below this point scrolls */}
+  <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+
+    {/* Opening information */}
+    <CollapsibleSection title="Opening Information">
+      <div className="px-4 pb-4">
+        <OpeningInfo opening={opening} />
+      </div>
+    </CollapsibleSection>
+
+    {/* Opening explorer */}
+    <CollapsibleSection title="Opening Explorer">
+      <div className="px-4 pb-4">
+        <OpeningExplorer
+          fen={fen}
+          onPlayMove={(uci) => {
+            const from = uci.slice(0, 2);
+            const to = uci.slice(2, 4);
+
+            const promotion = uci[4] as
+              | "q"
+              | "r"
+              | "b"
+              | "n"
+              | undefined;
+
+            handlePieceDrop(from, to, promotion ?? "q");
+          }}
+        />
+      </div>
+    </CollapsibleSection>
+
+    {/* Engine lines */}
+    <CollapsibleSection title="Engine Suggestions">
+      <div className="px-4 pb-4">
+        <EngineLines
+          lines={topMoves}
+          className="border-0 bg-transparent"
+        />
+      </div>
+    </CollapsibleSection>
+
+    {/* AI explanation */}
+    <CollapsibleSection title="AI Move Explanation" defaultOpen={true}>
+      <div className="space-y-3 p-4">
+
+        <p className="text-xs leading-relaxed text-muted">
+          Understand why the selected move was good or bad.
+        </p>
+
+        <button
+          type="button"
+          onClick={handleExplainMove}
+          disabled={
+            !parentNode ||
+            !currentNode.move ||
+            explaining ||
+            depth < 10 ||
+            !topMoves.some((line) => line.multipv === 1)
+          }
+          className="w-full cursor-pointer rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {explaining ? "Analyzing move..." : "Explain Selected Move"}
+        </button>
+
+        {!currentNode.move && (
+          <p className="text-xs text-muted">
+            Select a move from the game history first.
+          </p>
+        )}
+
+        {explaining && (
+          <p className="text-sm text-muted">
+            Your AI chess coach is analyzing this move...
+          </p>
+        )}
+
+        {explanationError && (
+          <p className="rounded-lg bg-red-500/10 p-3 text-sm text-red-500">
+            {explanationError}
+          </p>
+        )}
+
+        {explanation && (
+          <div className="space-y-4 border-t border-border pt-4">
+            <div>
+              <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-gold">
+                Move insight
+              </p>
+              <p className="text-sm font-semibold text-foreground">
+                {explanation.verdict}
+              </p>
+            </div>
+
+            {explanation.points.map((point, index) => (
+              <div key={`${point.category}-${index}`}>
+                <h4 className="mb-1 text-sm font-semibold text-foreground">
+                  {point.title}
+                </h4>
+                <p className="text-sm leading-relaxed text-muted">
+                  {point.explanation}
+                </p>
+              </div>
+            ))}
+
+            <div>
+              <h4 className="mb-1 text-sm font-semibold text-foreground">
+                Long-term impact
+              </h4>
+              <p className="text-sm leading-relaxed text-muted">
+                {explanation.longTermImpact}
+              </p>
+            </div>
+
+            <div>
+              <h4 className="mb-1 text-sm font-semibold text-foreground">
+                Opponent&apos;s response
+              </h4>
+              <p className="text-sm leading-relaxed text-muted">
+                {explanation.opponentResponse}
+              </p>
+            </div>
+
+            <div className="rounded-lg bg-background p-3">
+              <h4 className="mb-1 text-sm font-semibold text-gold">
+                Learning takeaway
+              </h4>
+              <p className="text-sm leading-relaxed text-muted">
+                {explanation.takeaway}
+              </p>
+            </div>
 
             <button
               type="button"
-              onClick={resetGame}
-              className="cursor-pointer rounded-md border border-transparent px-2.5 py-1 text-xs font-medium text-muted transition-colors hover:border-border hover:bg-background hover:text-foreground"
+              onClick={handleExplainMove}
+              disabled={explaining}
+              className="w-full rounded-lg border border-border px-3 py-2 text-xs font-medium text-muted transition-colors hover:bg-background hover:text-foreground disabled:opacity-50"
             >
-              Reset
+              Regenerate explanation
             </button>
           </div>
+        )}
+      </div>
+    </CollapsibleSection>
 
-  {/* Opening information */}
-  <OpeningInfo opening={opening} />
-
-          <EngineLines
-            lines={topMoves}
-            className="shrink-0 border-b border-border bg-surface"
-          />
-          
-
-          <MoveHistory
+    {/* Game history */}
+    <CollapsibleSection title="Game History">
+    <div className="h-[min(55dvh,34rem)] min-h-75 overflow-hidden">
+        <MoveHistory
             nodes={nodes}
             currentNodeId={currentNodeId}
             goToNode={goToNode}
@@ -213,8 +473,12 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
             canGoForward={canGoForward}
             openingName="Game History"
             promoteVariation={promoteVariation}
-          />
-        </aside>
+        />
+    </div>
+</CollapsibleSection>
+
+  </div>
+</aside>
       </div>
     </section>
   );
@@ -292,7 +556,9 @@ export default function ChessWorkspace({ gameId }: ChessWorkspaceProps) {
   if (error || !game) {
     return (
       <div className="rounded-xl border border-border bg-surface p-6 text-center">
-        <p className="font-medium text-red-500">{error ?? "Game not found."}</p>
+        <p className="font-medium text-red-500">
+          {error ?? "Game not found."}
+        </p>
       </div>
     );
   }
