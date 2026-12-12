@@ -2,28 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Engine from "../../stockfish/engine";
+import {EngineAnalysisState, EngineLine, UseChessEngineProps} from "@/types/engine";
 
-interface UseChessEngineProps {
-  fen: string;
-  turn: "w" | "b";
-}
-
-export interface EngineLine {
-  multipv: number;
-  move: string;
-  pv: string;
-  evaluation: number;
-  mate?: number | null;
-}
-
-interface EngineAnalysisState {
-  fen: string;
-  positionEvaluation: number;
-  depth: number;
-  bestLine: string;
-  possibleMate: string;
-  topMoves: EngineLine[];
-}
 
 export default function useChessEngine({ fen, turn }: UseChessEngineProps) {
   const engine = useMemo(() => new Engine(), []);

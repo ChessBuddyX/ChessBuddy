@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 
 import ChessBoard from "@/app/components/chess/ChessBoard";
 import MoveHistory from "@/app/components/chess/MoveHistory";
-
+import OpeningInfo from "./OpeningInfo";
 import {
   useChessGame,
   type SavedGameData,
@@ -38,6 +38,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
   const {
     fen,
     turn,
+    opening,
     handlePieceDrop,
 
     nodes,
@@ -191,10 +192,14 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
             </button>
           </div>
 
+  {/* Opening information */}
+  <OpeningInfo opening={opening} />
+
           <EngineLines
             lines={topMoves}
             className="shrink-0 border-b border-border bg-surface"
           />
+          
 
           <MoveHistory
             nodes={nodes}
