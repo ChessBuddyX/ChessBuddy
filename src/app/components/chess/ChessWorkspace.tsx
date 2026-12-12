@@ -17,6 +17,10 @@ import { useGameAutosave } from "@/app/hooks/chess/useGameAutosave";
 import EngineLines from "../Engine/EngineLines";
 import EvalBar from "../Engine/EvalBar";
 import useChessEngine from "@/app/hooks/chess/useChessEngine";
+import {
+  useMoveClassification,
+  type Classification,
+} from "@/app/hooks/chess/useMoveClassification";
 
 import requestMoveExplanation from "@/backend/ai/requestMoveExplanation";
 import type { MoveExplanation } from "@/backend/ai/moveExplanation-validation";
@@ -34,6 +38,16 @@ interface LoadedGame extends SavedGameData {
 interface WorkspaceGameProps {
   game: LoadedGame;
 }
+
+const ACCURACY_LABELS: Record<Classification, "Brilliant" | "Great" | "Best" | "Good" | "Inaccuracy" | "Mistake" | "Blunder"> = {
+  brilliant: "Brilliant",
+  great: "Great",
+  best: "Best",
+  good: "Good",
+  inaccuracy: "Inaccuracy",
+  mistake: "Mistake",
+  blunder: "Blunder",
+};
 interface CollapsibleSectionProps {
   title: string;
   children: React.ReactNode;
@@ -88,6 +102,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
   const [boardOrientation, setBoardOrientation] = useState<"white" | "black">(
     "white",
   );
+  const [showAnalysis, setShowAnalysis] = useState(false);
 
   const {
     fen,
@@ -192,6 +207,93 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
     setExplanationError(null);
   }, [currentNodeId]);
 
+  // Find the position before the selected move.
+  const parentNode = currentNode.parentId
+    ? nodes[currentNode.parentId]
+    : null;
+
+  // Prepare current Stockfish analysis.
+  const engineAnalysis = {
+    fen,
+    positionEvaluation,
+    possibleMate,
+    depth,
+    bestLine,
+    topMoves,
+  };
+
+  // Request AI explanation.
+  const handleExplainMove = async () => {
+    if (!parentNode || !currentNode.move) return;
+
+    try {
+      setExplaining(true);
+      setExplanationError(null);
+      setExplanation(null);
+
+      const result = await requestMoveExplanation({
+        node: currentNode,
+        parentNode,
+        analysis: engineAnalysis,
+      });
+
+      setExplanation(result);
+    } catch (error) {
+      setExplanationError(
+        error instanceof Error
+          ? error.message
+          : "Unable to generate the explanation.",
+      );
+    } finally {
+      setExplaining(false);
+    }
+  };
+
+  // Clear the previous explanation when a different move is selected.
+  useEffect(() => {
+    setExplanation(null);
+    setExplanationError(null);
+  }, [currentNodeId]);
+
+  // Last move played
+  const currentNode = nodes[currentNodeId];
+  const lastMove = currentNode?.move;
+
+  const previousFen = lastMove?.before;
+
+  const playedMove = lastMove
+    ? `${lastMove.from}${lastMove.to}${lastMove.promotion ?? ""}`
+    : "";
+
+  const moverColor = lastMove?.color;
+
+  // Analyse the position BEFORE the played move
+  // This must be a separate engine instance.
+  const classificationEngine = useChessEngine({
+    fen: previousFen ?? fen,
+    turn: moverColor ?? turn,
+  });
+
+  // Convert engine results into the format expected by the classifier
+  const classificationMoves = classificationEngine.topMoves.map((move) => ({
+    uci: move.move,
+    score: move.evaluation * 100,
+    mate: move.mate ?? null,
+    pv: move.pv.split(" "),
+  }));
+
+  // Classify the played move
+  const moveAccuracy = useMoveClassification({
+    fen: previousFen ?? fen,
+    playedMove,
+    color: moverColor ?? turn,
+    moves: classificationMoves,
+    beforeEvaluation: classificationEngine.positionEvaluation * 100,
+  });
+  const chessMoveAccuracy = moveAccuracy
+    ? ACCURACY_LABELS[moveAccuracy]
+    : undefined;
+
   const saveStatus = {
     initializing: "Loading game...",
     unsaved: "Unsaved changes",
@@ -280,19 +382,23 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
               <div className="min-w-0 flex-1">
                 <ChessBoard
                   position={fen}
-                  bestMove={bestMove}
+                  bestMove={showAnalysis ? bestMove : undefined}
+                  moveAccuracy={chessMoveAccuracy}
                   lastMove={currentNode.move}
                   onPieceDrop={handlePieceDrop}
                   boardOrientation={boardOrientation}
+                  showAccuracy={showAnalysis}
                 />
               </div>
 
-              <EvalBar
-                evaluation={positionEvaluation}
-                mate={possibleMate ? Number(possibleMate) : null}
-                height="auto"
-                orientation={boardOrientation}
-              />
+              {showAnalysis && (
+                <EvalBar
+                  evaluation={positionEvaluation}
+                  mate={possibleMate ? Number(possibleMate) : null}
+                  height="auto"
+                  orientation={boardOrientation}
+                />
+              )}
             </div>
           </div>
         </div>
@@ -302,7 +408,32 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
 
   {/* Sidebar header */}
   <div className="sticky top-0 z-10 flex shrink-0 items-center justify-between border-b border-border bg-surface px-4 py-3">
-    <h2 className="font-semibold text-foreground">Analysis</h2>
+            <div className="flex items-center gap-2.5">
+      <h2 className="font-semibold text-foreground">Analysis</h2>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={showAnalysis}
+                aria-label="Toggle engine analysis"
+                title={showAnalysis ? "Hide analysis" : "Show analysis"}
+                onClick={() => setShowAnalysis((prev) => !prev)}
+                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/50 ${
+                  showAnalysis
+                    ? "border-gold/60 bg-primary/20 shadow-[0_0_12px_color-mix(in_srgb,var(--gold)_25%,transparent)]"
+                    : "border-border bg-background hover:border-purple/40"
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`pointer-events-none inline-block size-3.5 rounded-full transition-all duration-200 ${
+                    showAnalysis
+                      ? "translate-x-4.5 bg-gold shadow-[0_0_8px_var(--gold)]"
+                      : "translate-x-0.5 bg-muted"
+                  }`}
+                />
+              </button>
+            </div>
 
     <button
       type="button"

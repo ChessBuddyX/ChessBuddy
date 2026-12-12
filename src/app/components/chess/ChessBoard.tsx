@@ -3,27 +3,81 @@
 import { useCallback, useMemo, useState } from "react";
 import type { CSSProperties } from "react";
 import { Chess, type Square } from "chess.js";
-import { Chessboard, defaultDropSquareStyle, type PieceDropHandlerArgs } from "react-chessboard";
+import { Chessboard, type PieceDropHandlerArgs } from "react-chessboard";
+
+type MoveAccuracy =
+  | "Blunder"
+  | "Mistake"
+  | "Inaccuracy"
+  | "Good"
+  | "Best"
+  | "Great"
+  | "Brilliant";
 
 interface ChessBoardProps {
   position?: string;
   bestMove?: string;
+  moveAccuracy?: MoveAccuracy;
   lastMove?: { from: string; to: string } | null;
   boardOrientation?: "white" | "black";
   isDraggable?: boolean;
   onPieceDrop?: (sourceSquare: string, targetSquare: string) => boolean;
+  showAccuracy?: boolean
 }
 
 const INITIAL_POSITION =
   "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
+const ACCURACY_STYLES: Record<
+  MoveAccuracy,
+  { color: string; background: string; symbol: string }
+> = {
+  Brilliant: {
+    color: "#38D9C5",
+    background: "rgba(56, 217, 197, 0.20)",
+    symbol: "!!",
+  },
+  Great: {
+    color: "#62A6D9",
+    background: "rgba(98, 166, 217, 0.20)",
+    symbol: "!",
+  },
+  Best: {
+    color: "#80B83D",
+    background: "rgba(128, 184, 61, 0.20)",
+    symbol: "♛",
+  },
+  Good: {
+    color: "#A4C77B",
+    background: "rgba(164, 199, 123, 0.20)",
+    symbol: "▲",
+  },
+  Inaccuracy: {
+    color: "#E9B84C",
+    background: "rgba(233, 184, 76, 0.22)",
+    symbol: "?!",
+  },
+  Mistake: {
+    color: "#E79538",
+    background: "rgba(231, 149, 56, 0.22)",
+    symbol: "?",
+  },
+  Blunder: {
+    color: "#D9534F",
+    background: "rgba(217, 83, 79, 0.22)",
+    symbol: "??",
+  },
+};
+
 export default function ChessBoard({
   position = INITIAL_POSITION,
   bestMove,
+  moveAccuracy = "Brilliant",
   lastMove,
   boardOrientation = "white",
   isDraggable = true,
   onPieceDrop,
+  showAccuracy,
 }: ChessBoardProps) {
   const [selectedSquare, setSelectedSquare] = useState<Square | null>(null);
 
@@ -47,7 +101,6 @@ export default function ChessBoard({
   const squareStyles = useMemo(() => {
     const styles: Record<string, CSSProperties> = {};
 
-    // Highlight selected square.
     if (selectedSquare) {
       styles[selectedSquare] = {
         backgroundColor: "color-mix(in srgb, var(--primary) 15%, transparent)",
@@ -55,16 +108,13 @@ export default function ChessBoard({
       };
     }
 
-    // Highlight legal destination squares.
     for (const move of legalMoves) {
       if (move.captured) {
-        // Capture: smooth circular border.
         styles[move.to] = {
           background:
             "radial-gradient(transparent 58%, rgba(0, 0, 0, 0.45) 90%)",
         };
       } else {
-        // Empty destination: smooth circular dot.
         styles[move.to] = {
           background:
             "radial-gradient(rgba(0, 0, 0, 0.4) 20%, transparent 22%)",
@@ -94,7 +144,6 @@ export default function ChessBoard({
       const chess = new Chess(position);
       const clickedPiece = chess.get(clickedSquare);
 
-      // Nothing selected: select a friendly piece.
       if (!selectedSquare) {
         if (clickedPiece && clickedPiece.color === chess.turn()) {
           setSelectedSquare(clickedSquare);
@@ -103,19 +152,16 @@ export default function ChessBoard({
         return;
       }
 
-      // Clicking selected square deselects it.
       if (clickedSquare === selectedSquare) {
         setSelectedSquare(null);
         return;
       }
 
-      // Clicking another friendly piece changes selection.
       if (clickedPiece && clickedPiece.color === chess.turn()) {
         setSelectedSquare(clickedSquare);
         return;
       }
 
-      // Check whether the destination is legal.
       const isLegalMove = legalMoves.some((move) => move.to === clickedSquare);
 
       if (isLegalMove) {
@@ -128,7 +174,6 @@ export default function ChessBoard({
         return;
       }
 
-      // Invalid square: clear selection.
       setSelectedSquare(null);
     },
     [position, selectedSquare, legalMoves, onPieceDrop],
@@ -148,11 +193,30 @@ export default function ChessBoard({
     [onPieceDrop],
   );
 
+  // Calculate accuracy overlay position.
+  const accuracyOverlay = useMemo(() => {
+    if (!lastMove || !moveAccuracy) return null;
+
+    const { to } = lastMove;
+    const file = to.charCodeAt(0) - 97;
+    const rank = Number(to[1]);
+
+    const col = boardOrientation === "white" ? file : 7 - file;
+
+    const row = boardOrientation === "white" ? 8 - rank : rank - 1;
+
+    return {
+      left: `${col * 12.5}%`,
+      top: `${row * 12.5}%`,
+      ...ACCURACY_STYLES[moveAccuracy],
+    };
+  }, [lastMove, moveAccuracy, boardOrientation]);
+
   // Chessboard configuration.
   const chessboardOptions = useMemo(
     () => ({
-      dropSquareStyle:{
-        boxShadow: "inset 0 0 0 3px var(--primary)"
+      dropSquareStyle: {
+        boxShadow: "inset 0 0 0 3px var(--primary)",
       },
       position,
       boardOrientation,
@@ -202,8 +266,40 @@ export default function ChessBoard({
   );
 
   return (
-    <div className="mx-auto w-full max-w-160">
+    <div className="relative mx-auto w-full max-w-160 aspect-square">
       <Chessboard options={chessboardOptions} />
+
+      {/* Move Accuracy Overlay */}
+      {showAccuracy && accuracyOverlay && (
+        <div
+          className="absolute pointer-events-none flex items-center justify-center"
+          style={{
+            left: accuracyOverlay.left,
+            top: accuracyOverlay.top,
+            width: "12.5%",
+            height: "12.5%",
+            backgroundColor: accuracyOverlay.background,
+            boxShadow: `0 4px 12px ${accuracyOverlay.color}80`,
+            zIndex: 10,
+          }}
+        >
+          <div
+            className="absolute top-[-10] right-[-10] flex items-center justify-center rounded-full font-bold shadow-md border p-3"
+            style={{
+              width: "34%",
+              height: "34%",
+              minWidth: "18px",
+              minHeight: "18px",
+              backgroundColor: accuracyOverlay.color,
+              color: "#fff",
+              fontSize: "clamp(9px, 1.5vw, 15px)",
+              lineHeight: 1,
+            }}
+          >
+            {accuracyOverlay.symbol}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
