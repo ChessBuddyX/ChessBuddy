@@ -15,6 +15,10 @@ import { useGameAutosave } from "@/app/hooks/chess/useGameAutosave";
 import EngineLines from "./EngineLines";
 import EvalBar from "./EvalBar";
 import useChessEngine from "@/app/hooks/chess/useChessEngine";
+import {
+  useMoveClassification,
+  type Classification,
+} from "@/app/hooks/chess/useMoveClassification";
 
 interface ChessWorkspaceProps {
   gameId: string;
@@ -30,10 +34,21 @@ interface WorkspaceGameProps {
   game: LoadedGame;
 }
 
+const ACCURACY_LABELS: Record<Classification, "Brilliant" | "Great" | "Best" | "Good" | "Inaccuracy" | "Mistake" | "Blunder"> = {
+  brilliant: "Brilliant",
+  great: "Great",
+  best: "Best",
+  good: "Good",
+  inaccuracy: "Inaccuracy",
+  mistake: "Mistake",
+  blunder: "Blunder",
+};
+
 function WorkspaceGame({ game }: WorkspaceGameProps) {
   const [boardOrientation, setBoardOrientation] = useState<"white" | "black">(
     "white",
   );
+  const [showAnalysis, setShowAnalysis] = useState(false);
 
   const {
     fen,
@@ -73,6 +88,45 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
   });
 
   const bestMove = topMoves[0]?.move;
+
+  // Last move played
+  const currentNode = nodes[currentNodeId];
+  const lastMove = currentNode?.move;
+
+  const previousFen = lastMove?.before;
+
+  const playedMove = lastMove
+    ? `${lastMove.from}${lastMove.to}${lastMove.promotion ?? ""}`
+    : "";
+
+  const moverColor = lastMove?.color;
+
+  // Analyse the position BEFORE the played move
+  // This must be a separate engine instance.
+  const classificationEngine = useChessEngine({
+    fen: previousFen ?? fen,
+    turn: moverColor ?? turn,
+  });
+
+  // Convert engine results into the format expected by the classifier
+  const classificationMoves = classificationEngine.topMoves.map((move) => ({
+    uci: move.move,
+    score: move.evaluation * 100,
+    mate: move.mate ?? null,
+    pv: move.pv.split(" "),
+  }));
+
+  // Classify the played move
+  const moveAccuracy = useMoveClassification({
+    fen: previousFen ?? fen,
+    playedMove,
+    color: moverColor ?? turn,
+    moves: classificationMoves,
+    beforeEvaluation: classificationEngine.positionEvaluation * 100,
+  });
+  const chessMoveAccuracy = moveAccuracy
+    ? ACCURACY_LABELS[moveAccuracy]
+    : undefined;
 
   const saveStatus = {
     initializing: "Loading game...",
@@ -161,26 +215,55 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
               <div className="min-w-0 flex-1">
                 <ChessBoard
                   position={fen}
-                  bestMove={bestMove}
+                  bestMove={showAnalysis ? bestMove : undefined}
+                  moveAccuracy={chessMoveAccuracy}
                   lastMove={currentNodeId ? nodes[currentNodeId].move : null}
                   onPieceDrop={handlePieceDrop}
                   boardOrientation={boardOrientation}
+                  showAccuracy={showAnalysis}
                 />
               </div>
 
-              <EvalBar
-                evaluation={positionEvaluation}
-                mate={possibleMate ? Number(possibleMate) : null}
-                height="auto"
-                orientation={boardOrientation}
-              />
+              {showAnalysis && (
+                <EvalBar
+                  evaluation={positionEvaluation}
+                  mate={possibleMate ? Number(possibleMate) : null}
+                  height="auto"
+                  orientation={boardOrientation}
+                />
+              )}
             </div>
           </div>
         </div>
 
         <aside className="flex h-136 min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-surface sm:h-152 xl:h-full">
           <div className="flex shrink-0 items-center justify-between border-b border-border px-4 py-3">
-            <h2 className="font-semibold text-foreground">Analysis</h2>
+            <div className="flex items-center gap-2.5">
+              <h2 className="font-semibold text-foreground">Analysis</h2>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={showAnalysis}
+                aria-label="Toggle engine analysis"
+                title={showAnalysis ? "Hide analysis" : "Show analysis"}
+                onClick={() => setShowAnalysis((prev) => !prev)}
+                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/50 ${
+                  showAnalysis
+                    ? "border-gold/60 bg-primary/20 shadow-[0_0_12px_color-mix(in_srgb,var(--gold)_25%,transparent)]"
+                    : "border-border bg-background hover:border-purple/40"
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`pointer-events-none inline-block size-3.5 rounded-full transition-all duration-200 ${
+                    showAnalysis
+                      ? "translate-x-4.5 bg-gold shadow-[0_0_8px_var(--gold)]"
+                      : "translate-x-0.5 bg-muted"
+                  }`}
+                />
+              </button>
+            </div>
 
             <button
               type="button"
@@ -191,10 +274,12 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
             </button>
           </div>
 
-          <EngineLines
-            lines={topMoves}
-            className="shrink-0 border-b border-border bg-surface"
-          />
+          {showAnalysis && (
+            <EngineLines
+              lines={topMoves}
+              className="shrink-0 border-b border-border bg-surface"
+            />
+          )}
 
           <MoveHistory
             nodes={nodes}
