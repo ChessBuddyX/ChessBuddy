@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Chess, type Square } from "chess.js";
-
+import { identifyOpening } from "@/backend/lib/openings/identifyOpening";
 const INITIAL_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
 export interface ChessMoveData {
@@ -537,6 +537,12 @@ export function useChessGame(initialGame?: SavedGameData) {
     [currentPath],
   );
 
+  // Opening recognized from the currently selected variation.
+const opening = useMemo(
+  () => identifyOpening(currentPath),
+  [currentPath],
+);
+
   // All existing continuations from the current position.
   const availableVariations = useMemo(
     () =>
@@ -553,6 +559,7 @@ export function useChessGame(initialGame?: SavedGameData) {
     fen,
     history,
     pgn,
+    opening,
     turn: currentGame.turn(),
     isCheck: currentGame.isCheck(),
     isCheckmate: currentGame.isCheckmate(),

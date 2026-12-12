@@ -528,7 +528,7 @@ body {
 
 .animated-board-container {
   position: absolute;
-  z-index: 10;
+  z-index: 1;
 
   width: min(
     calc(52vw - 52px),
@@ -1213,6 +1213,11 @@ body {
 
   overflow: hidden;
   text-align: center;
+  opacity: 0;
+  transform: translateY(100px);
+  transition:
+    opacity 0.9s ease,
+    transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
 
   background:
     radial-gradient(
@@ -1229,7 +1234,10 @@ body {
 
   border-top: 1px solid rgba(255, 255, 255, .08);
 }
-
+.final-cta.is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
 .final-cta::before,
 .final-cta::after {
   content: "";
@@ -1316,7 +1324,24 @@ body {
 
   box-shadow: 0 15px 35px rgba(250, 204, 21, .18);
 }
+/* FINAL CTA — BOTTOM REVEAL */
 
+.final-cta[data-scroll-reveal] {
+  opacity: 0;
+  transform: translateY(100px);
+  transition:
+    opacity 0.8s ease,
+    transform 0.8s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
+}
+
+.final-cta[data-scroll-reveal].is-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+.final-cta-content {
+  position: relative;
+}
 /* =========================================
    18. FOOTER
 ========================================= */
@@ -1589,12 +1614,13 @@ body {
 
 /* =========================================
    24. SYNCHRONIZED HERO SCATTER
+   LONG-DISTANCE CINEMATIC ASSEMBLY
 ========================================= */
 
 @keyframes scatterAssemble {
   0% {
     opacity: 0;
-    filter: blur(9px);
+    filter: blur(16px);
 
     transform:
       translate3d(
@@ -1603,17 +1629,17 @@ body {
         0
       )
       rotate(var(--scatter-rotate))
-      scale(.88);
+      scale(.72);
   }
 
-  72% {
+  75% {
     opacity: 1;
     filter: blur(0);
 
     transform:
       translate3d(0, 0, 0)
       rotate(0deg)
-      scale(1.015);
+      scale(1.035);
   }
 
   100% {
@@ -1631,60 +1657,67 @@ body {
   opacity: 1;
 
   animation:
-    scatterAssemble 1.3s
-    cubic-bezier(.22, 1, .36, 1)
+    scatterAssemble 1.8s
+    cubic-bezier(.16, 1, .3, 1)
     var(--scatter-delay, 1.4s)
     backwards;
 
   will-change: transform, opacity, filter;
 }
 
+/* Eyebrow */
 .chessmind-page .scatter-1 {
-  --scatter-x: -110px;
-  --scatter-y: -75px;
-  --scatter-rotate: -10deg;
+  --scatter-x: -420px;
+  --scatter-y: -280px;
+  --scatter-rotate: -18deg;
   --scatter-delay: 1.15s;
 }
 
+/* Main CHESSBUDDY title */
 .chessmind-page .scatter-2 {
-  --scatter-x: 140px;
-  --scatter-y: -100px;
-  --scatter-rotate: 9deg;
+  --scatter-x: 0px;
+  --scatter-y: 500px;
+  --scatter-rotate: 0deg;
   --scatter-delay: 1.17s;
 }
 
+/* Description */
 .chessmind-page .scatter-3 {
-  --scatter-x: -120px;
-  --scatter-y: 100px;
-  --scatter-rotate: -8deg;
+  --scatter-x: 420px;
+  --scatter-y: 300px;
+  --scatter-rotate: 16deg;
   --scatter-delay: 1.19s;
 }
 
+/* Top-left specification */
 .chessmind-page .scatter-4 {
-  --scatter-x: -150px;
-  --scatter-y: -100px;
-  --scatter-rotate: -12deg;
+  --scatter-x: -650px;
+  --scatter-y: -350px;
+  --scatter-rotate: -22deg;
   --scatter-delay: 1.16s;
 }
 
+/* Top-right specification */
 .chessmind-page .scatter-5 {
-  --scatter-x: 150px;
-  --scatter-y: -100px;
-  --scatter-rotate: 12deg;
+  --scatter-x: 650px;
+  --scatter-y: -350px;
+  --scatter-rotate: 22deg;
   --scatter-delay: 1.18s;
 }
 
+/* Bottom-left specification */
 .chessmind-page .scatter-6 {
-  --scatter-x: -130px;
-  --scatter-y: 110px;
-  --scatter-rotate: 9deg;
+  --scatter-x: -650px;
+  --scatter-y: 350px;
+  --scatter-rotate: 18deg;
   --scatter-delay: 1.20s;
 }
 
+/* Bottom-right specification */
 .chessmind-page .scatter-7 {
-  --scatter-x: 130px;
-  --scatter-y: 110px;
-  --scatter-rotate: -9deg;
+  --scatter-x: 650px;
+  --scatter-y: 350px;
+  --scatter-rotate: -18deg;
   --scatter-delay: 1.22s;
 }
 
@@ -1906,6 +1939,37 @@ body {
     width: 85px;
     height: 85px;
   }
+  @media (max-width: 767px) {
+  /* Keep your existing mobile CSS here */
+
+  /* Mobile long-distance scatter */
+  .chessmind-page .hero-scatter {
+    animation-duration: 1.4s;
+  }
+
+  .chessmind-page .scatter-1 {
+    --scatter-x: -180px;
+    --scatter-y: -220px;
+  }
+
+  .chessmind-page .scatter-2 {
+    --scatter-x: 0px;
+    --scatter-y: 280px;
+  }
+
+  .chessmind-page .scatter-3 {
+    --scatter-x: 180px;
+    --scatter-y: 220px;
+  }
+
+  .chessmind-page .scatter-4,
+  .chessmind-page .scatter-5,
+  .chessmind-page .scatter-6,
+  .chessmind-page .scatter-7 {
+    --scatter-x: 0px;
+    --scatter-y: 0px;
+  }
+}
 }
 
 /* =========================================
@@ -1984,3 +2048,28 @@ body {
     transition: none !important;
   }
 }
+
+/* Montserrat typography for hero description and final CTA */
+
+.hero-description,
+.final-cta h2 {
+  font-family: var(--font-montserrat), sans-serif;
+  font-weight: 500;
+  letter-spacing: -0.035em;
+}
+
+.hero-description {
+  color: #f7f0e5;
+}
+
+.hero-description em,
+.final-cta h2 em {
+  color: #ffffff;
+  font-weight: 700;
+  font-style: normal;
+}
+
+
+
+
+

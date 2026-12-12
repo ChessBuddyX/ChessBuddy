@@ -264,44 +264,44 @@ export default function Home() {
 }, []);
 
   /* ---------------------------------
-     SECTION REVEAL ANIMATION
-  --------------------------------- */
+   SECTION REVEAL ANIMATION
+--------------------------------- */
 
-  useEffect(() => {
-    const elements = document.querySelectorAll<HTMLElement>(
-      ".chessmind-page [data-scroll-reveal]"
-    );
+useEffect(() => {
+  const elements = document.querySelectorAll<HTMLElement>(
+    ".chessmind-page [data-scroll-reveal]"
+  );
 
-    if (!("IntersectionObserver" in window)) {
-      elements.forEach((element) => {
-        element.classList.add("is-visible");
+  if (!("IntersectionObserver" in window)) {
+    elements.forEach((element) => {
+      element.classList.add("is-visible");
+    });
+
+    return;
+  }
+
+  const observer = new IntersectionObserver(
+    (entries) => {
+      entries.forEach((entry) => {
+        const element = entry.target as HTMLElement;
+
+        if (entry.isIntersecting) {
+          element.classList.add("is-visible");
+        } else {
+          element.classList.remove("is-visible");
+        }
       });
-
-      return;
+    },
+    {
+      threshold: 0.15,
+      rootMargin: "0px 0px -8% 0px",
     }
+  );
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            const element = entry.target as HTMLElement;
+  elements.forEach((element) => observer.observe(element));
 
-            element.classList.add("is-visible");
-
-            observer.unobserve(element);
-          }
-        });
-      },
-      {
-        threshold: 0.08,
-        rootMargin: "0px 0px -6% 0px",
-      }
-    );
-
-    elements.forEach((element) => observer.observe(element));
-
-    return () => observer.disconnect();
-  }, []);
+  return () => observer.disconnect();
+}, []);
 
 
   /* ---------------------------------
@@ -354,7 +354,7 @@ const gameTextProgress = smoothStep(
   const isWhiteMove = currentPly % 2 === 1;
 
   const exitProgress = clamp(
-    (scrollProgress - 0.84) / 0.12
+    (scrollProgress - 0.84) / 0.16
   );
 
   /* ---------------------------------
@@ -389,7 +389,8 @@ const gameTextProgress = smoothStep(
       scale(${boardScale})
     `,
     opacity: boardOpacity,
-    zIndex: 10,
+    zIndex: 1,
+    filter: `brightness(${0.58 + emergeProgress * 0.42})`,
   };
 
   const showHero = 1 - heroProgress;
@@ -406,6 +407,7 @@ const gameTextProgress = smoothStep(
     width: "100%",
     opacity: showHero,
     textAlign: "center",
+    zIndex: 20,
     transform: `
       translate3d(-50%, calc(-50% - ${heroProgress * 65}px), 0)
     `,
@@ -454,7 +456,7 @@ const gameTextProgress = smoothStep(
   --------------------------------- */
 
   return (
-    <main className="chessmind-page">
+    <main className= "chessmind-page">
 
       {/* EXPANDING LOGO INTRO */}
 
@@ -884,27 +886,29 @@ const gameTextProgress = smoothStep(
 
       {/* FINAL CTA */}
 
-      <section
-        className="final-cta below-reveal"
-        data-scroll-reveal
-      >
-        <span className="section-label">
-          YOUR NEXT GAME STARTS HERE
-        </span>
+<section
+  className="final-cta below-reveal"
+  data-scroll-reveal
+>
+  <div className="final-cta-content">
+    <span className="section-label">
+      YOUR NEXT GAME STARTS HERE
+    </span>
 
-        <h2>
-          Think in moves.
-          <br />
-          <em>Grow with every game.</em>
-        </h2>
+    <h2>
+      Think in moves.
+      <br />
+      <em>Grow with every game.</em>
+    </h2>
 
-        <Link
-          href="/games"
-          className="final-cta-button"
-        >
-          Enter ChessBuddy <span>↗</span>
-        </Link>
-      </section>
+    <Link
+      href="/games"
+      className="final-cta-button"
+    >
+      Enter ChessBuddy <span>↗</span>
+    </Link>
+  </div>
+</section>
 
       {/* FOOTER */}
 
