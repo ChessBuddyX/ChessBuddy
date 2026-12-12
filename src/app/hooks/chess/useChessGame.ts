@@ -119,7 +119,8 @@ function getNodePath(nodes: VariationTree, nodeId: string): VariationNode[] {
  * Used when a complete move sequence is required, such as PGN.
  */
 function createGameFromPath(path: VariationNode[]): Chess {
-  const game = new Chess(INITIAL_FEN);
+  const startingFen = path[0]?.fen ?? INITIAL_FEN;
+  const game = new Chess(startingFen);
 
   for (const node of path) {
     if (!node.move) continue;
