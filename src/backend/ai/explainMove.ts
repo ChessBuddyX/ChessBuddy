@@ -104,7 +104,6 @@ export async function explainMove(input: ExplainMoveRequest) {
     if (!generatedText) {
         throw new Error("Gemini returned an empty response.");
     }
-    console.log("Generated text:", generatedText);
     let parsed: unknown;
 
     try {

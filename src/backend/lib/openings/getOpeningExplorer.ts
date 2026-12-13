@@ -79,7 +79,7 @@ export async function getOpeningExplorer(
 
   params.set("variant", "standard");
   params.set("fen", normalizedFen);
-  params.set("moves", "12");
+  params.set("moves", "5");
   params.set("topGames", "0");
 
   if (source === "lichess") {

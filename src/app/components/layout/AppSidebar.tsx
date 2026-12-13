@@ -99,7 +99,7 @@ export default function AppSidebar() {
     return (
         <>
             {/* Desktop sidebar */}
-            <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-border bg-surface md:flex">
+            <aside className="sticky top-0 hidden h-screen w-57 shrink-0 flex-col border-r border-border bg-surface md:flex">
 
                 {/* Desktop branding */}
                 <div className="flex h-16 shrink-0 items-center border-b border-border px-5">
@@ -181,7 +181,7 @@ export default function AppSidebar() {
                 id="mobile-sidebar"
                 aria-label="Mobile navigation"
                 aria-hidden={!isMenuOpen}
-                className={`fixed inset-y-0 right-0 z-80 flex h-dvh w-70 max-w-[85vw] flex-col border-l border-border bg-surface shadow-2xl transition-transform duration-300 ease-in-out md:hidden ${
+                className={`fixed inset-y-0 right-0 z-80 flex h-dvh w-64 max-w-[85vw] flex-col border-l border-border bg-surface shadow-2xl transition-transform duration-300 ease-in-out md:hidden ${
                     isMenuOpen
                         ? "translate-x-0"
                         : "translate-x-full"
