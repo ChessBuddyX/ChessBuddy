@@ -9,6 +9,7 @@ import {
 
 import { buildMoveExplanationPrompt } from
     "./moveExplanationPrompt";
+import axios from "axios";
 
 function uciLineToSan(fen: string, pv: string): string[] {
     const chess = new Chess(fen);
@@ -70,40 +71,31 @@ export async function explainMove(input: ExplainMoveRequest) {
         engineLinesInSan
     );
 
-    const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-        {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                "x-goog-api-key": apiKey,
+    const { data: result } = await axios.post(
+    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+    {
+        contents: [
+            {
+                role: "user",
+                parts: [{ text: prompt }],
             },
-            body: JSON.stringify({
-                contents: [
-                    {
-                        role: "user",
-                        parts: [{ text: prompt }],
-                    },
-                ],
-                generationConfig: {
-                    temperature: 0.3,
-                    responseMimeType: "application/json",
-                    maxOutputTokens: 1800,
-                },
-            }),
-            signal: AbortSignal.timeout(30000),
-        }
-    );
+        ],
+        generationConfig: {
+            temperature: 0.3,
+            responseMimeType: "application/json",
+            maxOutputTokens: 1800,
+        },
+    },
+    {
+            headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": apiKey,
+    },
+    timeout: 120000,
 
-    if (!response.ok) {
-        const details = await response.text();
-
-        console.error("Gemini API error:", details);
-
-        throw new Error("Gemini could not generate the explanation.");
     }
+);
 
-    const result = await response.json();
 
     const generatedText = result.candidates?.[0]?.content?.parts
         ?.map((part: { text?: string }) => part.text ?? "")
@@ -112,7 +104,7 @@ export async function explainMove(input: ExplainMoveRequest) {
     if (!generatedText) {
         throw new Error("Gemini returned an empty response.");
     }
-
+    console.log("Generated text:", generatedText);
     let parsed: unknown;
 
     try {

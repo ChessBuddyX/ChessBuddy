@@ -4,7 +4,7 @@ import { Chess } from "chess.js";
 import type {
   OpeningExplorerData,
   OpeningExplorerSource,
-} from "@/types/opening";
+} from "@/types/opening-explorer";
 import axios from "axios";
 
 interface LichessResponse {

@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import type {
   OpeningExplorerData,
   OpeningExplorerSource,
-} from "@/types/opening";
+} from "@/types/opening-explorer";
 
 type ExplorerStatus =
   | "idle"

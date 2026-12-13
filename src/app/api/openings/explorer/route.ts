@@ -5,7 +5,7 @@ import { withAuth } from "@/backend/lib/auth/withAuth";
 
 import { getOpeningExplorer } from "@/backend/lib/openings/getOpeningExplorer";
 
-import type { OpeningExplorerSource } from "@/types/opening";
+import type { OpeningExplorerSource } from "@/types/opening-explorer";
 
 export const GET = withAuth(
   async (request: NextRequest) => {

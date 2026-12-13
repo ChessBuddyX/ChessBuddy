@@ -6,24 +6,24 @@ import { useEffect, useState } from "react";
 
 import ChessBoard from "@/app/components/chess/ChessBoard";
 import MoveHistory from "@/app/components/chess/MoveHistory";
-import OpeningInfo from "../opening/OpeningInfo";
-import OpeningExplorer from "../opening/OpeningExplorer";
 import {
   useChessGame,
   type SavedGameData,
 } from "@/app/hooks/chess/useChessGame";
+import OpeningExplorer from "../opening/OpeningExplorer";
+import OpeningInfo from "../opening/OpeningInfo";
 
-import { useGameAutosave } from "@/app/hooks/chess/useGameAutosave";
-import EngineLines from "../Engine/EngineLines";
-import EvalBar from "../Engine/EvalBar";
 import useChessEngine from "@/app/hooks/chess/useChessEngine";
+import { useGameAutosave } from "@/app/hooks/chess/useGameAutosave";
 import {
   useMoveClassification,
   type Classification,
 } from "@/app/hooks/chess/useMoveClassification";
+import EngineLines from "../Engine/EngineLines";
+import EvalBar from "../Engine/EvalBar";
 
-import requestMoveExplanation from "@/backend/ai/requestMoveExplanation";
 import type { MoveExplanation } from "@/backend/ai/moveExplanation-validation";
+import requestMoveExplanation from "@/backend/ai/requestMoveExplanation";
 
 interface ChessWorkspaceProps {
   gameId: string;
@@ -74,9 +74,8 @@ function CollapsibleSection({
         </span>
 
         <span
-          className={`text-muted transition-transform duration-200 ${
-            isOpen ? "rotate-180" : ""
-          }`}
+          className={`text-muted transition-transform duration-200 ${isOpen ? "rotate-180" : ""
+            }`}
         >
           <svg
             width="16"
@@ -150,12 +149,20 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
   });
 
   // AI explanation state
-  const [explanation, setExplanation] =
-    useState<MoveExplanation | null>(null);
-
+  const [explanationState, setExplanationState] = useState<{
+    nodeId: string;
+    explanation: MoveExplanation | null;
+    error: string | null;
+  } | null>(null);
+  const explanation =
+    explanationState?.nodeId === currentNodeId
+      ? explanationState.explanation
+      : null;
+  const explanationError =
+    explanationState?.nodeId === currentNodeId
+      ? explanationState.error
+      : null;
   const [explaining, setExplaining] = useState(false);
-  const [explanationError, setExplanationError] =
-    useState<string | null>(null);
 
   const bestMove = topMoves[0]?.move;
 
@@ -180,8 +187,11 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
 
     try {
       setExplaining(true);
-      setExplanationError(null);
-      setExplanation(null);
+      setExplanationState({
+        nodeId: currentNodeId,
+        explanation: null,
+        error: null,
+      });
 
       const result = await requestMoveExplanation({
         node: currentNode,
@@ -189,23 +199,24 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
         analysis: engineAnalysis,
       });
 
-      setExplanation(result);
+      setExplanationState({
+        nodeId: currentNodeId,
+        explanation: result,
+        error: null,
+      });
     } catch (error) {
-      setExplanationError(
-        error instanceof Error
-          ? error.message
-          : "Unable to generate the explanation.",
-      );
+      setExplanationState({
+        nodeId: currentNodeId,
+        explanation: null,
+        error:
+          error instanceof Error
+            ? error.message
+            : "Unable to generate the explanation.",
+      });
     } finally {
       setExplaining(false);
     }
   };
-
-  // Clear the previous explanation when a different move is selected.
-  useEffect(() => {
-    setExplanation(null);
-    setExplanationError(null);
-  }, [currentNodeId]);
 
   // Last move played
   const lastMove = currentNode?.move;
@@ -272,13 +283,12 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2 text-sm">
             <span
-              className={`h-2 w-2 rounded-full ${
-                status === "saved"
+              className={`h-2 w-2 rounded-full ${status === "saved"
                   ? "bg-green-500"
                   : status === "error" || status === "conflict"
                     ? "bg-red-500"
                     : "bg-yellow-500"
-              }`}
+                }`}
             />
 
             <span className="text-muted">{saveStatus}</span>
@@ -355,12 +365,12 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
         </div>
 
         {/* Analysis sidebar */}
-<aside className="flex h-[min(80dvh,48rem)] min-h-0 min-w-0 flex-col rounded-2xl border border-border bg-surface xl:h-full">
+        <aside className="flex h-[min(80dvh,48rem)] min-h-0 min-w-0 flex-col rounded-2xl border border-border bg-surface xl:h-full">
 
-  {/* Sidebar header */}
-  <div className="sticky top-0 z-10 flex shrink-0 items-center justify-between border-b border-border bg-surface px-4 py-3">
+          {/* Sidebar header */}
+          <div className="sticky top-0 z-10 flex shrink-0 items-center justify-between border-b border-border bg-surface px-4 py-3">
             <div className="flex items-center gap-2.5">
-      <h2 className="font-semibold text-foreground">Analysis</h2>
+              <h2 className="font-semibold text-foreground">Analysis</h2>
 
               <button
                 type="button"
@@ -369,198 +379,196 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
                 aria-label="Toggle engine analysis"
                 title={showAnalysis ? "Hide analysis" : "Show analysis"}
                 onClick={() => setShowAnalysis((prev) => !prev)}
-                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/50 ${
-                  showAnalysis
+                className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/50 ${showAnalysis
                     ? "border-gold/60 bg-primary/20 shadow-[0_0_12px_color-mix(in_srgb,var(--gold)_25%,transparent)]"
                     : "border-border bg-background hover:border-purple/40"
-                }`}
+                  }`}
               >
                 <span
                   aria-hidden="true"
-                  className={`pointer-events-none inline-block size-3.5 rounded-full transition-all duration-200 ${
-                    showAnalysis
+                  className={`pointer-events-none inline-block size-3.5 rounded-full transition-all duration-200 ${showAnalysis
                       ? "translate-x-4.5 bg-gold shadow-[0_0_8px_var(--gold)]"
                       : "translate-x-0.5 bg-muted"
-                  }`}
+                    }`}
                 />
               </button>
             </div>
 
-    <button
-      type="button"
-      onClick={resetGame}
-      className="cursor-pointer rounded-md border border-border px-3 py-1.5 text-xs font-medium text-muted transition-colors hover:bg-background hover:text-foreground"
-    >
-      Reset
-    </button>
-  </div>
-
-  {/* Everything below this point scrolls */}
-  <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-
-    {/* Opening information */}
-    <CollapsibleSection title="Opening Information">
-      <div className="px-4 pb-4">
-        <OpeningInfo opening={opening} />
-      </div>
-    </CollapsibleSection>
-
-    {/* Opening explorer */}
-    <CollapsibleSection title="Opening Explorer">
-      <div className="px-4 pb-4">
-        <OpeningExplorer
-          fen={fen}
-          onPlayMove={(uci) => {
-            const from = uci.slice(0, 2);
-            const to = uci.slice(2, 4);
-
-            const promotion = uci[4] as
-              | "q"
-              | "r"
-              | "b"
-              | "n"
-              | undefined;
-
-            handlePieceDrop(from, to, promotion ?? "q");
-          }}
-        />
-      </div>
-    </CollapsibleSection>
-
-    {/* Engine lines */}
-    <CollapsibleSection title="Engine Suggestions">
-      <div className="px-4 pb-4">
-        <EngineLines
-          lines={topMoves}
-          className="border-0 bg-transparent"
-        />
-      </div>
-    </CollapsibleSection>
-
-    {/* AI explanation */}
-    <CollapsibleSection title="AI Move Explanation" defaultOpen={true}>
-      <div className="space-y-3 p-4">
-
-        <p className="text-xs leading-relaxed text-muted">
-          Understand why the selected move was good or bad.
-        </p>
-
-        <button
-          type="button"
-          onClick={handleExplainMove}
-          disabled={
-            !parentNode ||
-            !currentNode.move ||
-            explaining ||
-            depth < 10 ||
-            !topMoves.some((line) => line.multipv === 1)
-          }
-          className="w-full cursor-pointer rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {explaining ? "Analyzing move..." : "Explain Selected Move"}
-        </button>
-
-        {!currentNode.move && (
-          <p className="text-xs text-muted">
-            Select a move from the game history first.
-          </p>
-        )}
-
-        {explaining && (
-          <p className="text-sm text-muted">
-            Your AI chess coach is analyzing this move...
-          </p>
-        )}
-
-        {explanationError && (
-          <p className="rounded-lg bg-red-500/10 p-3 text-sm text-red-500">
-            {explanationError}
-          </p>
-        )}
-
-        {explanation && (
-          <div className="space-y-4 border-t border-border pt-4">
-            <div>
-              <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-gold">
-                Move insight
-              </p>
-              <p className="text-sm font-semibold text-foreground">
-                {explanation.verdict}
-              </p>
-            </div>
-
-            {explanation.points.map((point, index) => (
-              <div key={`${point.category}-${index}`}>
-                <h4 className="mb-1 text-sm font-semibold text-foreground">
-                  {point.title}
-                </h4>
-                <p className="text-sm leading-relaxed text-muted">
-                  {point.explanation}
-                </p>
-              </div>
-            ))}
-
-            <div>
-              <h4 className="mb-1 text-sm font-semibold text-foreground">
-                Long-term impact
-              </h4>
-              <p className="text-sm leading-relaxed text-muted">
-                {explanation.longTermImpact}
-              </p>
-            </div>
-
-            <div>
-              <h4 className="mb-1 text-sm font-semibold text-foreground">
-                Opponent&apos;s response
-              </h4>
-              <p className="text-sm leading-relaxed text-muted">
-                {explanation.opponentResponse}
-              </p>
-            </div>
-
-            <div className="rounded-lg bg-background p-3">
-              <h4 className="mb-1 text-sm font-semibold text-gold">
-                Learning takeaway
-              </h4>
-              <p className="text-sm leading-relaxed text-muted">
-                {explanation.takeaway}
-              </p>
-            </div>
-
             <button
               type="button"
-              onClick={handleExplainMove}
-              disabled={explaining}
-              className="w-full rounded-lg border border-border px-3 py-2 text-xs font-medium text-muted transition-colors hover:bg-background hover:text-foreground disabled:opacity-50"
+              onClick={resetGame}
+              className="cursor-pointer rounded-md border border-border px-3 py-1.5 text-xs font-medium text-muted transition-colors hover:bg-background hover:text-foreground"
             >
-              Regenerate explanation
+              Reset
             </button>
           </div>
-        )}
-      </div>
-    </CollapsibleSection>
 
-    {/* Game history */}
-    <CollapsibleSection title="Game History">
-    <div className="h-[min(55dvh,34rem)] min-h-75 overflow-hidden">
-        <MoveHistory
-          nodes={nodes}
-          currentNodeId={currentNodeId}
-          goToNode={goToNode}
-          goToFirstMove={goToFirstMove}
-          goToPreviousMove={goToPreviousMove}
-          goToNextMove={goToNextMove}
-          goToLastMove={goToLastMove}
-          canGoBack={canGoBack}
-          canGoForward={canGoForward}
-          openingName="Game History"
-          promoteVariation={promoteVariation}
-        />
-      </div>
-    </CollapsibleSection>
+          {/* Everything below this point scrolls */}
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
 
-  </div>
-</aside>
+            {/* Opening information */}
+            <CollapsibleSection title="Opening Information">
+              <div className="px-4 pb-4">
+                <OpeningInfo opening={opening} />
+              </div>
+            </CollapsibleSection>
+
+            {/* Opening explorer */}
+            <CollapsibleSection title="Opening Explorer">
+              <div className="px-4 pb-4">
+                <OpeningExplorer
+                  fen={fen}
+                  onPlayMove={(uci) => {
+                    const from = uci.slice(0, 2);
+                    const to = uci.slice(2, 4);
+
+                    const promotion = uci[4] as
+                      | "q"
+                      | "r"
+                      | "b"
+                      | "n"
+                      | undefined;
+
+                    handlePieceDrop(from, to, promotion ?? "q");
+                  }}
+                />
+              </div>
+            </CollapsibleSection>
+
+            {/* Engine lines */}
+            <CollapsibleSection title="Engine Suggestions">
+              <div className="px-4 pb-4">
+                <EngineLines
+                  lines={topMoves}
+                  className="border-0 bg-transparent"
+                />
+              </div>
+            </CollapsibleSection>
+
+            {/* AI explanation */}
+            <CollapsibleSection title="AI Move Explanation" defaultOpen={true}>
+              <div className="space-y-3 p-4">
+
+                <p className="text-xs leading-relaxed text-muted">
+                  Understand why the selected move was good or bad.
+                </p>
+
+                <button
+                  type="button"
+                  onClick={handleExplainMove}
+                  disabled={
+                    !parentNode ||
+                    !currentNode.move ||
+                    explaining ||
+                    depth < 10 ||
+                    !topMoves.some((line) => line.multipv === 1)
+                  }
+                  className="w-full cursor-pointer rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {explaining ? "Analyzing move..." : "Explain Selected Move"}
+                </button>
+
+                {!currentNode.move && (
+                  <p className="text-xs text-muted">
+                    Select a move from the game history first.
+                  </p>
+                )}
+
+                {explaining && (
+                  <p className="text-sm text-muted">
+                    Your AI chess coach is analyzing this move...
+                  </p>
+                )}
+
+                {explanationError && (
+                  <p className="rounded-lg bg-red-500/10 p-3 text-sm text-red-500">
+                    {explanationError}
+                  </p>
+                )}
+
+                {explanation && (
+                  <div className="space-y-4 border-t border-border pt-4">
+                    <div>
+                      <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-gold">
+                        Move insight
+                      </p>
+                      <p className="text-sm font-semibold text-foreground">
+                        {explanation.verdict}
+                      </p>
+                    </div>
+
+                    {explanation.points.map((point, index) => (
+                      <div key={`${point.category}-${index}`}>
+                        <h4 className="mb-1 text-sm font-semibold text-foreground">
+                          {point.title}
+                        </h4>
+                        <p className="text-sm leading-relaxed text-muted">
+                          {point.explanation}
+                        </p>
+                      </div>
+                    ))}
+
+                    <div>
+                      <h4 className="mb-1 text-sm font-semibold text-foreground">
+                        Long-term impact
+                      </h4>
+                      <p className="text-sm leading-relaxed text-muted">
+                        {explanation.longTermImpact}
+                      </p>
+                    </div>
+
+                    <div>
+                      <h4 className="mb-1 text-sm font-semibold text-foreground">
+                        Opponent&apos;s response
+                      </h4>
+                      <p className="text-sm leading-relaxed text-muted">
+                        {explanation.opponentResponse}
+                      </p>
+                    </div>
+
+                    <div className="rounded-lg bg-background p-3">
+                      <h4 className="mb-1 text-sm font-semibold text-gold">
+                        Learning takeaway
+                      </h4>
+                      <p className="text-sm leading-relaxed text-muted">
+                        {explanation.takeaway}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handleExplainMove}
+                      disabled={explaining}
+                      className="w-full rounded-lg border border-border px-3 py-2 text-xs font-medium text-muted transition-colors hover:bg-background hover:text-foreground disabled:opacity-50"
+                    >
+                      Regenerate explanation
+                    </button>
+                  </div>
+                )}
+              </div>
+            </CollapsibleSection>
+
+            {/* Game history */}
+            <CollapsibleSection title="Game History">
+              <div className="h-[min(55dvh,34rem)] min-h-75 overflow-hidden">
+                <MoveHistory
+                  nodes={nodes}
+                  currentNodeId={currentNodeId}
+                  goToNode={goToNode}
+                  goToFirstMove={goToFirstMove}
+                  goToPreviousMove={goToPreviousMove}
+                  goToNextMove={goToNextMove}
+                  goToLastMove={goToLastMove}
+                  canGoBack={canGoBack}
+                  canGoForward={canGoForward}
+                  openingName="Game History"
+                  promoteVariation={promoteVariation}
+                />
+              </div>
+            </CollapsibleSection>
+
+          </div>
+        </aside>
       </div>
     </section>
   );

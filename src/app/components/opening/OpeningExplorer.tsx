@@ -5,7 +5,7 @@ import { useState } from "react";
 
 import { useOpeningExplorer } from "@/app/hooks/openings/useOpeningExplorer";
 
-import type { OpeningExplorerSource } from "@/types/opening";
+import type { OpeningExplorerSource } from "@/types/opening-explorer";
 
 interface OpeningExplorerProps {
   fen: string;
