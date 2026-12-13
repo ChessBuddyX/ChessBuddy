@@ -6,8 +6,8 @@ import { useEffect, useState } from "react";
 
 import ChessBoard from "@/app/components/chess/ChessBoard";
 import MoveHistory from "@/app/components/chess/MoveHistory";
-import OpeningInfo from "./OpeningInfo";
-import OpeningExplorer from "./OpeningExplorer";
+import OpeningInfo from "../opening/OpeningInfo";
+import OpeningExplorer from "../opening/OpeningExplorer";
 import {
   useChessGame,
   type SavedGameData,
@@ -207,56 +207,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
     setExplanationError(null);
   }, [currentNodeId]);
 
-  // Find the position before the selected move.
-  const parentNode = currentNode.parentId
-    ? nodes[currentNode.parentId]
-    : null;
-
-  // Prepare current Stockfish analysis.
-  const engineAnalysis = {
-    fen,
-    positionEvaluation,
-    possibleMate,
-    depth,
-    bestLine,
-    topMoves,
-  };
-
-  // Request AI explanation.
-  const handleExplainMove = async () => {
-    if (!parentNode || !currentNode.move) return;
-
-    try {
-      setExplaining(true);
-      setExplanationError(null);
-      setExplanation(null);
-
-      const result = await requestMoveExplanation({
-        node: currentNode,
-        parentNode,
-        analysis: engineAnalysis,
-      });
-
-      setExplanation(result);
-    } catch (error) {
-      setExplanationError(
-        error instanceof Error
-          ? error.message
-          : "Unable to generate the explanation.",
-      );
-    } finally {
-      setExplaining(false);
-    }
-  };
-
-  // Clear the previous explanation when a different move is selected.
-  useEffect(() => {
-    setExplanation(null);
-    setExplanationError(null);
-  }, [currentNodeId]);
-
   // Last move played
-  const currentNode = nodes[currentNodeId];
   const lastMove = currentNode?.move;
 
   const previousFen = lastMove?.before;
@@ -593,20 +544,20 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
     <CollapsibleSection title="Game History">
     <div className="h-[min(55dvh,34rem)] min-h-75 overflow-hidden">
         <MoveHistory
-            nodes={nodes}
-            currentNodeId={currentNodeId}
-            goToNode={goToNode}
-            goToFirstMove={goToFirstMove}
-            goToPreviousMove={goToPreviousMove}
-            goToNextMove={goToNextMove}
-            goToLastMove={goToLastMove}
-            canGoBack={canGoBack}
-            canGoForward={canGoForward}
-            openingName="Game History"
-            promoteVariation={promoteVariation}
+          nodes={nodes}
+          currentNodeId={currentNodeId}
+          goToNode={goToNode}
+          goToFirstMove={goToFirstMove}
+          goToPreviousMove={goToPreviousMove}
+          goToNextMove={goToNextMove}
+          goToLastMove={goToLastMove}
+          canGoBack={canGoBack}
+          canGoForward={canGoForward}
+          openingName="Game History"
+          promoteVariation={promoteVariation}
         />
-    </div>
-</CollapsibleSection>
+      </div>
+    </CollapsibleSection>
 
   </div>
 </aside>

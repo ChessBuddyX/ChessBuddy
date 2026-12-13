@@ -5,6 +5,7 @@ import type {
   OpeningExplorerData,
   OpeningExplorerSource,
 } from "@/types/opening";
+import axios from "axios";
 
 interface LichessResponse {
   opening: {
@@ -84,46 +85,48 @@ export async function getOpeningExplorer(
   if (source === "lichess") {
     params.set("recentGames", "0");
   }
+ let response;
 
-  const url =
-    `https://explorer.lichess.org/${source}?${params.toString()}`;
+try {
+    response = await axios.get<LichessResponse>(
+        `https://explorer.lichess.org/${source}`,
+        {
+            params: Object.fromEntries(params),
+            headers: {
+                Authorization: `Bearer ${token}`,
+                Accept: "application/json",
+                "User-Agent": "Chessmind",
+            },
+            timeout: 10_000,
+        }
+    );
+} catch (error) {
+    if (axios.isAxiosError(error)) {
+        if (error.response?.status === 429) {
+            throw createError(
+                "Lichess rate limit exceeded. Please try again later.",
+                429
+            );
+        }
 
-  const response = await fetch(url, {
-    method: "GET",
-    headers: {
-      Authorization: `Bearer ${token}`,
-      Accept: "application/json",
-      "User-Agent": "Chessmind (https://github.com/ChessBuddyX/ChessBuddy)",
-    },
-    cache: "no-store",
-    signal: AbortSignal.timeout(10000),
-  });
-
-  if (!response.ok) {
-    if (response.status === 429) {
-      throw createError(
-        "Lichess rate limit reached. Please try again later.",
-        429,
-      );
-    }
-
-    if (
-      response.status === 401 ||
-      response.status === 403
-    ) {
-      throw createError(
-        "Lichess rejected the API token. Check your configuration.",
-        502,
-      );
+        if (
+            error.response?.status === 401 ||
+            error.response?.status === 403
+        ) {
+            throw createError(
+                "Lichess API authentication failed.",
+                502
+            );
+        }
     }
 
     throw createError(
-      "Unable to retrieve opening statistics from Lichess.",
-      502,
+        "Unable to fetch opening explorer data from Lichess.",
+        502
     );
-  }
+}
 
-  const result = (await response.json()) as LichessResponse;
+const result = response.data;
 
   const data: OpeningExplorerData = {
     opening: result.opening ?? null,
