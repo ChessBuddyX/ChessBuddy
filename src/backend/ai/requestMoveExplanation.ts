@@ -1,0 +1,75 @@
+
+import type { VariationNode } from "@/app/hooks/chess/useChessGame";
+import type { EngineAnalysisState } from "@/types/engine";
+
+interface RequestMoveExplanationParams {
+  node: VariationNode;
+  parentNode: VariationNode;
+  analysis: EngineAnalysisState;
+}
+
+export default async function requestMoveExplanation({
+  node,
+  parentNode,
+  analysis,
+}: RequestMoveExplanationParams) {
+  if (!node.move) {
+    throw new Error("No move is selected.");
+  }
+
+  if (analysis.fen !== node.fen) {
+    throw new Error("Waiting for Stockfish analysis...");
+  }
+
+  if (
+    analysis.depth < 10 ||
+    !analysis.topMoves.some((line) => line.multipv === 1)
+  ) {
+    throw new Error("Stockfish analysis is not ready yet.");
+  }
+
+  const move = node.move;
+
+  const payload = {
+    position: {
+      fenBefore: parentNode.fen,
+      fenAfter: node.fen,
+    },
+
+    playedMove: {
+      san: move.san,
+      uci: `${move.from}${move.to}${move.promotion ?? ""}`,
+      color: move.color === "w" ? "white" as const : "black" as const,
+    },
+
+    engineAfter: {
+      positionEvaluation: analysis.positionEvaluation,
+      possibleMate: analysis.possibleMate
+        ? Number(analysis.possibleMate)
+        : null,
+      depth: analysis.depth,
+      bestLine: analysis.bestLine,
+      topMoves: analysis.topMoves.slice(0, 3),
+    },
+
+    previousMoves: [],
+  };
+
+  const response = await fetch("/api/games/explain-move", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    throw new Error(
+      result.message || "Unable to explain this move.",
+    );
+  }
+
+  return result.explanation;
+}

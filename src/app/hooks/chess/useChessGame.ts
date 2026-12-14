@@ -220,7 +220,11 @@ export function useChessGame(initialGame?: SavedGameData) {
    * Existing variations are preserved.
    */
   const handlePieceDrop = useCallback(
-    (sourceSquare: string, targetSquare: string): boolean => {
+    (
+  sourceSquare: string,
+  targetSquare: string,
+  promotion: "q" | "r" | "b" | "n" = "q",
+): boolean => {
       try {
         const game = new Chess(currentNode.fen);
 
@@ -231,7 +235,7 @@ export function useChessGame(initialGame?: SavedGameData) {
         const move = game.move({
           from: sourceSquare as Square,
           to: targetSquare as Square,
-          promotion: "q",
+          promotion
         });
 
         // Check whether this move already exists.

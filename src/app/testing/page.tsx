@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Chess, type Square } from "chess.js";
 import { Chessboard, type PieceDropHandlerArgs } from "react-chessboard";
 import Engine from "../stockfish/engine";
-import EvalBar from "../components/chess/EvalBar";
+import EvalBar from "../components/Engine/EvalBar";
 
 export default function TestingPage() {
   const engine = useMemo(() => new Engine(), []);

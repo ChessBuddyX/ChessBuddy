@@ -1,10 +1,12 @@
 import { useMemo } from "react";
 import { Chess } from "chess.js";
+import { useOpeningExplorer } from "@/app/hooks/openings/useOpeningExplorer";
 
 export type Classification =
   | "brilliant"
   | "great"
   | "best"
+  | "book"
   | "good"
   | "inaccuracy"
   | "mistake"
@@ -39,6 +41,7 @@ export interface ClassificationInput {
   // silently misclassified Black's engine-best moves when the caller passed
   // White-perspective data (which is what "the bar" is).
   scorePerspective?: "mover" | "white";
+  isBookMove?: boolean;
 }
 
 export interface ClassificationResult {
@@ -386,7 +389,13 @@ export function classifyMoveDetailed(
     afterMate = null,
   } = input;
 
-  if (!input.playedMove || !input.moves.length) return null;
+  if (!input.playedMove) return null;
+
+  if (input.isBookMove) {
+    return { classification: "book", reason: "opening theory move" };
+  }
+
+  if (!input.moves.length) return null;
 
   // Auto-detect when the caller did not pin a convention. This is what fixes
   // Black's best move being labelled "good"/"inaccuracy" on White-perspective
@@ -437,11 +446,11 @@ export function classifyMoveDetailed(
     (afterMate !== null && afterMate !== 0);
   const afterScore = hasAfter
     ? scoreFrom(
-        sign * (afterEvaluation !== undefined && Number.isFinite(afterEvaluation)
-          ? afterEvaluation
-          : 0),
-        afterMate === null ? null : sign * afterMate,
-      )
+      sign * (afterEvaluation !== undefined && Number.isFinite(afterEvaluation)
+        ? afterEvaluation
+        : 0),
+      afterMate === null ? null : sign * afterMate,
+    )
     : null;
 
   // Score of the played move. For non-top moves the MultiPV line and the bar
@@ -562,9 +571,34 @@ export function useMoveClassification({
   afterMate,
   scorePerspective,
 }: ClassificationInput): Classification | null {
+  // Check first whether the played move is part of opening theory.
+  const { data: explorerData, status: explorerStatus } = useOpeningExplorer(
+    fen,
+    "masters",
+    Boolean(playedMove),
+  );
+
+  const isBookMove = useMemo(() => {
+    if (explorerStatus !== "success" || !explorerData || !playedMove) {
+      return false;
+    }
+
+    const normalizedPlayedMove = normalizeUci(fen, playedMove);
+
+    return explorerData.moves.some(
+      (move) =>
+        move.white + move.draws + move.black > 0 &&
+        normalizeUci(fen, move.uci) === normalizedPlayedMove,
+    );
+  }, [explorerStatus, explorerData, fen, playedMove]);
+
   return useMemo(
-    () =>
-      classifyMove({
+    () => {
+      if (isBookMove) {
+        return "book";
+      }
+
+      return classifyMove({
         fen,
         playedMove,
         color,
@@ -573,8 +607,11 @@ export function useMoveClassification({
         afterEvaluation,
         afterMate,
         scorePerspective,
-      }),
+        isBookMove,
+      });
+    },
     [
+      isBookMove,
       fen,
       playedMove,
       color,

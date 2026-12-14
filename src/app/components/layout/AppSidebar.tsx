@@ -1,25 +1,36 @@
-
 "use client";
 
 import Image from "next/image";
 import Link from "next/link";
 import { useState } from "react";
 
+import {
+    Swords,
+    ScanSearch,
+    GraduationCap,
+    Library,
+    BookOpen,
+    Puzzle,
+    Crown,
+    Menu,
+    X,
+} from "lucide-react";
+
 const navigationGroups = [
     {
         title: "WORKSPACE",
         items: [
-            { label: "Play Chess", href: "/play", icon: "♟" },
-            { label: "Analysis", href: "/#analysis", icon: "⌕" },
-            { label: "Learn", href: "/#learn", icon: "♘" },
+            { label: "Play Chess", href: "/play", icon: Swords },
+            { label: "Analysis", href: "/#analysis", icon: ScanSearch },
+            { label: "Learn", href: "/#learn", icon: GraduationCap },
         ],
     },
     {
         title: "LIBRARY",
         items: [
-            { label: "My Games", href: "/games", icon: "▤" },
-            { label: "Openings", href: "/#openings", icon: "♜" },
-            { label: "Puzzles", href: "/#puzzles", icon: "◇" },
+            { label: "My Games", href: "/games", icon: Library },
+            { label: "Openings", href: "/#openings", icon: BookOpen },
+            { label: "Puzzles", href: "/#puzzles", icon: Puzzle },
         ],
     },
 ];
@@ -41,24 +52,28 @@ function SidebarContent({
 
                         <nav aria-label={group.title}>
                             <ul className="space-y-1">
-                                {group.items.map((item) => (
-                                    <li key={item.label}>
-                                        <Link
-                                            href={item.href}
-                                            onClick={onNavigate}
-                                            className="group flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-muted transition-colors hover:bg-background hover:text-primary"
-                                        >
-                                            <span
-                                                className="flex size-5 items-center justify-center text-lg"
-                                                aria-hidden="true"
-                                            >
-                                                {item.icon}
-                                            </span>
+                                {group.items.map((item) => {
+                                    const Icon = item.icon;
 
-                                            <span>{item.label}</span>
-                                        </Link>
-                                    </li>
-                                ))}
+                                    return (
+                                        <li key={item.label}>
+                                            <Link
+                                                href={item.href}
+                                                onClick={onNavigate}
+                                                className="group flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-muted transition-colors hover:bg-background hover:text-primary"
+                                            >
+                                                <Icon
+                                                    size={18}
+                                                    strokeWidth={1.8}
+                                                    className="shrink-0"
+                                                    aria-hidden="true"
+                                                />
+
+                                                <span>{item.label}</span>
+                                            </Link>
+                                        </li>
+                                    );
+                                })}
                             </ul>
                         </nav>
                     </div>
@@ -69,9 +84,12 @@ function SidebarContent({
             <div className="shrink-0 border-t border-border p-4">
                 <div className="rounded-xl bg-background p-4">
                     <div className="mb-2 flex items-center gap-2">
-                        <span className="text-lg" aria-hidden="true">
-                            ♛
-                        </span>
+                        <Crown
+                            size={19}
+                            strokeWidth={1.8}
+                            className="text-primary"
+                            aria-hidden="true"
+                        />
 
                         <p className="text-sm font-semibold text-foreground">
                             Keep improving
@@ -83,7 +101,7 @@ function SidebarContent({
                     </p>
                 </div>
 
-                <p className="mt-4 text-center text-xs text-muted ">
+                <p className="mt-4 text-center text-xs text-muted">
                     ChessBuddy · Learn. Play. Improve.
                 </p>
             </div>
@@ -99,7 +117,7 @@ export default function AppSidebar() {
     return (
         <>
             {/* Desktop sidebar */}
-            <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-border bg-surface md:flex">
+            <aside className="sticky top-0 hidden h-screen w-57 shrink-0 flex-col border-r border-border bg-surface md:flex">
 
                 {/* Desktop branding */}
                 <div className="flex h-16 shrink-0 items-center border-b border-border px-5">
@@ -152,16 +170,11 @@ export default function AppSidebar() {
                     aria-controls="mobile-sidebar"
                     className="flex size-10 items-center justify-center rounded-lg border border-border text-foreground transition-colors hover:bg-background"
                 >
-                    <svg
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="2"
-                        className="size-5"
+                    <Menu
+                        size={20}
+                        strokeWidth={2}
                         aria-hidden="true"
-                    >
-                        <path d="M4 6h16M4 12h16M4 18h16" />
-                    </svg>
+                    />
                 </button>
             </header>
 
@@ -181,7 +194,7 @@ export default function AppSidebar() {
                 id="mobile-sidebar"
                 aria-label="Mobile navigation"
                 aria-hidden={!isMenuOpen}
-                className={`fixed inset-y-0 right-0 z-80 flex h-dvh w-70 max-w-[85vw] flex-col border-l border-border bg-surface shadow-2xl transition-transform duration-300 ease-in-out md:hidden ${
+                className={`fixed inset-y-0 right-0 z-80 flex h-dvh w-64 max-w-[85vw] flex-col border-l border-border bg-surface shadow-2xl transition-transform duration-300 ease-in-out md:hidden ${
                     isMenuOpen
                         ? "translate-x-0"
                         : "translate-x-full"
@@ -214,16 +227,11 @@ export default function AppSidebar() {
                         aria-label="Close navigation menu"
                         className="flex size-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-background hover:text-foreground"
                     >
-                        <svg
-                            viewBox="0 0 24 24"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2"
-                            className="size-5"
+                        <X
+                            size={20}
+                            strokeWidth={2}
                             aria-hidden="true"
-                        >
-                            <path d="m18 6-12 12M6 6l12 12" />
-                        </svg>
+                        />
                     </button>
                 </div>
 

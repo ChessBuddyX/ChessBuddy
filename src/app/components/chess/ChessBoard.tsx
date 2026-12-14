@@ -1,15 +1,26 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Chess, type Square } from "chess.js";
 import { Chessboard, type PieceDropHandlerArgs } from "react-chessboard";
+import {
+  Sparkles,
+  Star,
+  Crown,
+  TrendingUp,
+  AlertTriangle,
+  CircleAlert,
+  XCircle,
+  BookOpen,
+} from "lucide-react";
 
 type MoveAccuracy =
   | "Blunder"
   | "Mistake"
   | "Inaccuracy"
   | "Good"
+  | "Book"
   | "Best"
   | "Great"
   | "Brilliant";
@@ -22,7 +33,7 @@ interface ChessBoardProps {
   boardOrientation?: "white" | "black";
   isDraggable?: boolean;
   onPieceDrop?: (sourceSquare: string, targetSquare: string) => boolean;
-  showAccuracy?: boolean
+  showAccuracy?: boolean;
 }
 
 const INITIAL_POSITION =
@@ -30,7 +41,7 @@ const INITIAL_POSITION =
 
 const ACCURACY_STYLES: Record<
   MoveAccuracy,
-  { color: string; background: string; symbol: string }
+  { color: string; background: string; symbol: ReactNode }
 > = {
   Brilliant: {
     color: "#38D9C5",
@@ -45,12 +56,35 @@ const ACCURACY_STYLES: Record<
   Best: {
     color: "#80B83D",
     background: "rgba(128, 184, 61, 0.20)",
-    symbol: "♛",
+    symbol: (
+      <Crown
+        className="size-3.5 shrink-0"
+        strokeWidth={2.5}
+        aria-hidden="true"
+      />
+    ),
+  },
+  Book: {
+    color: "#D5A052",
+    background: "rgba(213, 160, 82, 0.22)",
+    symbol: (
+      <BookOpen
+        className="size-3.5 shrink-0"
+        strokeWidth={2.5}
+        aria-hidden="true"
+      />
+    ),
   },
   Good: {
     color: "#A4C77B",
     background: "rgba(164, 199, 123, 0.20)",
-    symbol: "▲",
+    symbol: (
+      <TrendingUp
+        className="size-3.5 shrink-0"
+        strokeWidth={2.5}
+        aria-hidden="true"
+      />
+    ),
   },
   Inaccuracy: {
     color: "#E9B84C",
@@ -60,7 +94,13 @@ const ACCURACY_STYLES: Record<
   Mistake: {
     color: "#E79538",
     background: "rgba(231, 149, 56, 0.22)",
-    symbol: "?",
+    symbol: (
+      <AlertTriangle
+        className="size-3.5 shrink-0"
+        strokeWidth={2.5}
+        aria-hidden="true"
+      />
+    ),
   },
   Blunder: {
     color: "#D9534F",
@@ -72,7 +112,7 @@ const ACCURACY_STYLES: Record<
 export default function ChessBoard({
   position = INITIAL_POSITION,
   bestMove,
-  moveAccuracy = "Brilliant",
+  moveAccuracy,
   lastMove,
   boardOrientation = "white",
   isDraggable = true,
