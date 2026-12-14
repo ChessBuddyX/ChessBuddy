@@ -474,7 +474,7 @@ export default function ChessBoard({
           }}
         >
           <div
-            className="absolute top-[-14%] right-[14%] flex size-[36%] min-h-4.5 min-w-4.5 items-center justify-center rounded-full border-[1.5px] border-background/85 font-bold leading-none text-white shadow-md"
+            className="absolute top-[-14%] right-[-14%] flex size-[36%] min-h-4.5 min-w-4.5 items-center justify-center rounded-full border-[1.5px] border-white font-bold leading-none text-white shadow-md"
             style={{
               backgroundColor: accuracyOverlay.color,
               fontSize: "clamp(9px, 2.2cqw, 14px)",

@@ -38,6 +38,8 @@ import {
   ChevronDown,
   Lightbulb,
   RefreshCw,
+  Brain,
+  CpuAi,
 } from "lucide-react";
 
 interface ChessWorkspaceProps {
@@ -416,7 +418,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
             <SidebarTabButton
               active={activeTab === "coach"}
               label="AI Coach"
-              icon={<Sparkles size={17} strokeWidth={1.8} />}
+              icon={<CpuAi size={17} strokeWidth={1.8} />}
               onClick={() => setActiveTab("coach")}
             />
 
@@ -480,12 +482,12 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
             {activeTab === "coach" && (
               <div className="flex min-h-full flex-col gap-5 p-4">
                 {/* Header */}
-                <div className="relative overflow-hidden rounded-xl bg-linear-to-br from-surface-elevated/90 to-surface/90 p-4">
-                  <div className="pointer-events-none absolute -right-8 -top-10 size-32 rounded-full bg-purple/10 blur-3xl" />
+                <div className="relative overflow-hidden rounded-xl bg-linear-to-br from-surface-elevated/90 to-surface/90 p-4 border-b border-gold">
+                  <div className="pointer-events-none absolute -right-8 -top-10 size-32 rounded-full bg-purple/30 blur-3xl" />
 
                   <div className="relative flex items-center gap-3">
-                    <div className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-gold/20 bg-gold/10 text-gold">
-                      <Sparkles size={17} />
+                    <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-gold/10 text-gold">
+                      <Brain size={17} />
                     </div>
 
                     <div className="min-w-0">
@@ -520,10 +522,6 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
                       </>
                     ) : (
                       <>
-                        <Sparkles
-                          size={15}
-                          className="transition-transform group-hover:scale-110"
-                        />
                         Explain Selected Move
                         <ArrowRight
                           size={14}
