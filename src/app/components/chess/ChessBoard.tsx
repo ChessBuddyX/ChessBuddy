@@ -1,17 +1,17 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { Chess, type Square } from "chess.js";
-import { Chessboard, type PieceDropHandlerArgs } from "react-chessboard";
 import {
-  Sparkles,
-  Star,
+  Chessboard,
+  defaultPieces,
+  type PieceDropHandlerArgs,
+} from "react-chessboard";
+import {
   Crown,
   TrendingUp,
   AlertTriangle,
-  CircleAlert,
-  XCircle,
   BookOpen,
 } from "lucide-react";
 
@@ -25,6 +25,26 @@ type MoveAccuracy =
   | "Great"
   | "Brilliant";
 
+export type PromotionPiece = "q" | "r" | "b" | "n";
+
+interface PendingPromotion {
+  from: Square;
+  to: Square;
+  color: "w" | "b";
+  position: string;
+}
+
+const PROMOTION_PIECES: {
+  piece: PromotionPiece;
+  code: "Q" | "R" | "B" | "N";
+  label: string;
+}[] = [
+  { piece: "q", code: "Q", label: "Queen" },
+  { piece: "r", code: "R", label: "Rook" },
+  { piece: "b", code: "B", label: "Bishop" },
+  { piece: "n", code: "N", label: "Knight" },
+];
+
 interface ChessBoardProps {
   position?: string;
   bestMove?: string;
@@ -32,8 +52,13 @@ interface ChessBoardProps {
   lastMove?: { from: string; to: string } | null;
   boardOrientation?: "white" | "black";
   isDraggable?: boolean;
-  onPieceDrop?: (sourceSquare: string, targetSquare: string) => boolean;
+  onPieceDrop?: (
+    sourceSquare: string,
+    targetSquare: string,
+    promotion?: PromotionPiece,
+  ) => boolean;
   showAccuracy?: boolean;
+  className?: string;
 }
 
 const INITIAL_POSITION =
@@ -58,7 +83,7 @@ const ACCURACY_STYLES: Record<
     background: "rgba(128, 184, 61, 0.20)",
     symbol: (
       <Crown
-        className="size-3.5 shrink-0"
+        className="size-[58%] shrink-0"
         strokeWidth={2.5}
         aria-hidden="true"
       />
@@ -69,7 +94,7 @@ const ACCURACY_STYLES: Record<
     background: "rgba(213, 160, 82, 0.22)",
     symbol: (
       <BookOpen
-        className="size-3.5 shrink-0"
+        className="size-[58%] shrink-0"
         strokeWidth={2.5}
         aria-hidden="true"
       />
@@ -80,7 +105,7 @@ const ACCURACY_STYLES: Record<
     background: "rgba(164, 199, 123, 0.20)",
     symbol: (
       <TrendingUp
-        className="size-3.5 shrink-0"
+        className="size-[58%] shrink-0"
         strokeWidth={2.5}
         aria-hidden="true"
       />
@@ -96,7 +121,7 @@ const ACCURACY_STYLES: Record<
     background: "rgba(231, 149, 56, 0.22)",
     symbol: (
       <AlertTriangle
-        className="size-3.5 shrink-0"
+        className="size-[58%] shrink-0"
         strokeWidth={2.5}
         aria-hidden="true"
       />
@@ -118,8 +143,68 @@ export default function ChessBoard({
   isDraggable = true,
   onPieceDrop,
   showAccuracy,
+  className = "",
 }: ChessBoardProps) {
   const [selectedSquare, setSelectedSquare] = useState<Square | null>(null);
+  const [pendingPromotion, setPendingPromotion] =
+    useState<PendingPromotion | null>(null);
+
+  const activePromotion =
+    pendingPromotion && pendingPromotion.position === position
+      ? pendingPromotion
+      : null;
+
+  const findPromotionMove = useCallback(
+    (sourceSquare: string, targetSquare: string): "w" | "b" | null => {
+      try {
+        const chess = new Chess(position);
+        const moves = chess.moves({
+          square: sourceSquare as Square,
+          verbose: true,
+        });
+
+        const promotionMove = moves.find(
+          (move) => move.to === targetSquare && Boolean(move.promotion),
+        );
+
+        return promotionMove ? chess.turn() : null;
+      } catch {
+        return null;
+      }
+    },
+    [position],
+  );
+
+  const handleSelectPromotion = useCallback(
+    (piece: PromotionPiece) => {
+      if (!activePromotion) return;
+
+      onPieceDrop?.(activePromotion.from, activePromotion.to, piece);
+      setPendingPromotion(null);
+      setSelectedSquare(null);
+    },
+    [activePromotion, onPieceDrop],
+  );
+
+  useEffect(() => {
+    if (!activePromotion) return;
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setPendingPromotion(null);
+        return;
+      }
+
+      const key = event.key.toLowerCase();
+      if (key === "q" || key === "r" || key === "b" || key === "n") {
+        event.preventDefault();
+        handleSelectPromotion(key);
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [activePromotion, handleSelectPromotion]);
 
   // Calculate legal moves for the selected piece.
   const legalMoves = useMemo(() => {
@@ -173,12 +258,28 @@ export default function ChessBoard({
       }
     }
 
+    if (activePromotion) {
+      for (const square of [activePromotion.from, activePromotion.to]) {
+        styles[square] = {
+          ...styles[square],
+          backgroundColor:
+            "color-mix(in srgb, var(--purple) 30%, transparent)",
+          boxShadow: "inset 0 0 0 3px var(--purple)",
+        };
+      }
+    }
+
     return styles;
-  }, [selectedSquare, lastMove, legalMoves]);
+  }, [selectedSquare, lastMove, legalMoves, activePromotion]);
 
   // Handle clicking a square.
   const handleSquareClick = useCallback(
     ({ square }: { square: string; piece: unknown }) => {
+      if (activePromotion) {
+        setPendingPromotion(null);
+        return;
+      }
+
       const clickedSquare = square as Square;
 
       const chess = new Chess(position);
@@ -205,6 +306,19 @@ export default function ChessBoard({
       const isLegalMove = legalMoves.some((move) => move.to === clickedSquare);
 
       if (isLegalMove) {
+        const promotionColor = findPromotionMove(selectedSquare, clickedSquare);
+
+        if (promotionColor) {
+          setPendingPromotion({
+            from: selectedSquare,
+            to: clickedSquare,
+            color: promotionColor,
+            position,
+          });
+          setSelectedSquare(null);
+          return;
+        }
+
         const accepted = onPieceDrop?.(selectedSquare, clickedSquare) ?? false;
 
         if (accepted) {
@@ -216,7 +330,14 @@ export default function ChessBoard({
 
       setSelectedSquare(null);
     },
-    [position, selectedSquare, legalMoves, onPieceDrop],
+    [
+      activePromotion,
+      position,
+      selectedSquare,
+      legalMoves,
+      findPromotionMove,
+      onPieceDrop,
+    ],
   );
 
   // Preserve drag-and-drop.
@@ -228,9 +349,21 @@ export default function ChessBoard({
         return false;
       }
 
+      const promotionColor = findPromotionMove(sourceSquare, targetSquare);
+
+      if (promotionColor) {
+        setPendingPromotion({
+          from: sourceSquare as Square,
+          to: targetSquare as Square,
+          color: promotionColor,
+          position,
+        });
+        return false;
+      }
+
       return onPieceDrop(sourceSquare, targetSquare);
     },
-    [onPieceDrop],
+    [findPromotionMove, onPieceDrop, position],
   );
 
   // Calculate accuracy overlay position.
@@ -305,38 +438,96 @@ export default function ChessBoard({
     ],
   );
 
+  const promotionLayout = useMemo(() => {
+    if (!activePromotion) return null;
+
+    const file = activePromotion.to.charCodeAt(0) - 97;
+    const col = boardOrientation === "white" ? file : 7 - file;
+    const isTopEdge =
+      (boardOrientation === "white" && activePromotion.color === "w") ||
+      (boardOrientation === "black" && activePromotion.color === "b");
+
+    return {
+      left: `${col * 12.5}%`,
+      isTopEdge,
+      color: activePromotion.color,
+    };
+  }, [activePromotion, boardOrientation]);
+
   return (
-    <div className="relative mx-auto w-full max-w-160 aspect-square">
+    <div
+      className={`relative @container mx-auto aspect-square w-full max-w-160 rounded-lg ${className}`}
+    >
       <Chessboard options={chessboardOptions} />
 
       {/* Move Accuracy Overlay */}
       {showAccuracy && accuracyOverlay && (
         <div
-          className="absolute pointer-events-none flex items-center justify-center"
+          className="pointer-events-none absolute z-10 flex items-center justify-center"
           style={{
             left: accuracyOverlay.left,
             top: accuracyOverlay.top,
             width: "12.5%",
             height: "12.5%",
             backgroundColor: accuracyOverlay.background,
-            boxShadow: `0 4px 12px ${accuracyOverlay.color}80`,
-            zIndex: 10,
+            boxShadow: `inset 0 0 0 2px ${accuracyOverlay.color}`,
           }}
         >
           <div
-            className="absolute top-[-10] right-[-10] flex items-center justify-center rounded-full font-bold shadow-md border p-3"
+            className="absolute top-[-14%] right-[14%] flex size-[36%] min-h-4.5 min-w-4.5 items-center justify-center rounded-full border-[1.5px] border-background/85 font-bold leading-none text-white shadow-md"
             style={{
-              width: "34%",
-              height: "34%",
-              minWidth: "18px",
-              minHeight: "18px",
               backgroundColor: accuracyOverlay.color,
-              color: "#fff",
-              fontSize: "clamp(9px, 1.5vw, 15px)",
-              lineHeight: 1,
+              fontSize: "clamp(9px, 2.2cqw, 14px)",
             }}
           >
             {accuracyOverlay.symbol}
+          </div>
+        </div>
+      )}
+
+      {/* Promotion Piece Selector */}
+      {promotionLayout && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Choose promotion piece"
+          onClick={() => setPendingPromotion(null)}
+          className="absolute inset-0 z-20 rounded-lg bg-background/60 backdrop-blur-[1.5px]"
+        >
+          <div
+            onClick={(event) => event.stopPropagation()}
+            className={`absolute flex h-[50%] w-[12.5%] gap-0.5 rounded-xl border border-gold/55 bg-surface-elevated/95 p-1 shadow-[0_14px_34px_rgba(0,0,0,0.7),0_0_24px_color-mix(in_srgb,var(--purple)_22%,transparent)] ${
+              promotionLayout.isTopEdge
+                ? "top-0 flex-col"
+                : "bottom-0 flex-col-reverse"
+            }`}
+            style={{ left: promotionLayout.left }}
+          >
+            {PROMOTION_PIECES.map((item) => {
+              const PieceGraphic =
+                defaultPieces[`${promotionLayout.color}${item.code}`];
+
+              return (
+                <button
+                  key={item.piece}
+                  type="button"
+                  onClick={() => handleSelectPromotion(item.piece)}
+                  aria-label={`Promote to ${item.label}`}
+                  title={`${item.label} (${item.code})`}
+                  className="flex min-h-0 flex-1 cursor-pointer items-center justify-center rounded-lg transition-all hover:bg-gold/20 hover:ring-1 hover:ring-gold/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+                >
+                  {PieceGraphic ? (
+                    <PieceGraphic
+                      svgStyle={{ width: "86%", height: "86%" }}
+                    />
+                  ) : (
+                    <span className="text-sm font-bold text-cream">
+                      {item.code}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
         </div>
       )}
