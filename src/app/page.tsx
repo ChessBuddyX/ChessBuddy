@@ -18,18 +18,27 @@ const features = [
     title: "Play Chess",
     description:
       "Play chess on an interactive board with legal move validation.",
+    detail:
+      "Play through positions, make legal moves, and experience chess in your own workspace.",
+    points: ["Interactive chessboard", "Legal move validation", "Smooth gameplay"],
   },
   {
     icon: "♞",
     title: "Explore Variations",
     description:
       "Create alternative move sequences without losing your original continuation.",
+    detail:
+      "Explore different possibilities from any position. Your original game continuation stays محفوظ.",
+    points: ["Create move branches", "Switch between variations", "Preserve your main line"],
   },
   {
     icon: "♜",
     title: "Save Your Games",
     description:
       "Save your games and return to your previous positions whenever you want.",
+    detail:
+      "Keep your chess games organized and revisit your saved positions whenever you want.",
+    points: ["Save your progress", "Revisit previous positions", "Manage your games"],
   },
 ];
 
@@ -142,7 +151,9 @@ function squareFor(index: number) {
 
 export default function Home() {
   const experienceRef = useRef<HTMLElement>(null);
+const [activeFeature, setActiveFeature] = useState<number | null>(null);
 
+const [hoveredFeature, setHoveredFeature] = useState<number | null>(null);
   const [scrollProgress, setScrollProgress] = useState(0);
   const [viewportWidth, setViewportWidth] = useState(0);
 
@@ -430,8 +441,8 @@ const gameTextProgress = smoothStep(
     const x = (event.clientX - rect.left) / rect.width;
     const y = (event.clientY - rect.top) / rect.height;
 
-    const rotateY = (x - 0.5) * 10;
-    const rotateX = (0.5 - y) * 10;
+    const rotateY = (x - 0.5) * 18;
+const rotateX = (0.5 - y) * 16;
 
     event.currentTarget.style.setProperty(
       "--tilt-x",
@@ -856,31 +867,99 @@ const gameTextProgress = smoothStep(
           </div>
 
           <div className="feature-grid">
-            {features.map((feature, index) => (
-              <article
-                key={feature.title}
-                className="feature-item"
-                onPointerMove={handleFeaturePointerMove}
-                onPointerLeave={handleFeaturePointerLeave}
-              >
-                <span className="feature-number">
-                  0{index + 1}
-                </span>
+  {features.map((feature, index) => {
+    const isActive = activeFeature === index;
 
-                <span className="feature-icon" aria-hidden="true">
-                  {feature.icon}
-                </span>
+    return (
+            <article
+        key={feature.title}
+        className={`feature-item feature-card-reveal ${
+          hoveredFeature === index ? "feature-hovered" : ""
+        } ${
+          hoveredFeature !== null && hoveredFeature !== index
+            ? "feature-dimmed"
+            : ""
+        } ${isActive ? "feature-active" : ""}`}
+        style={{
+          "--card-delay": `${index * 180}ms`,
+        } as CSSProperties}
+        onPointerEnter={(event) => {
+          if (event.pointerType === "mouse") {
+            setHoveredFeature(index);
+          }
+        }}
+        onPointerMove={(event) => {
+          handleFeaturePointerMove(event);
 
-                <h3>{feature.title}</h3>
+          const rect = event.currentTarget.getBoundingClientRect();
 
-                <p>{feature.description}</p>
+          event.currentTarget.style.setProperty(
+            "--mouse-x",
+            `${event.clientX - rect.left}px`
+          );
 
-                <span className="feature-arrow" aria-hidden="true">
-                  ↗
-                </span>
-              </article>
+          event.currentTarget.style.setProperty(
+            "--mouse-y",
+            `${event.clientY - rect.top}px`
+          );
+        }}
+        onPointerLeave={(event) => {
+          handleFeaturePointerLeave(event);
+          setHoveredFeature(null);
+        }}
+      >
+        <div className="feature-card-inner">
+        <div className="feature-card-top">
+          <span className="feature-number">
+            0{index + 1}
+          </span>
+
+          <span className="feature-icon" aria-hidden="true">
+            {feature.icon}
+          </span>
+        </div>
+
+        <h3>{feature.title}</h3>
+
+        <p>{feature.description}</p>
+
+        <div
+          className={`feature-expanded ${isActive ? "expanded" : ""}`}
+          id={`feature-details-${index}`}
+          aria-hidden={!isActive}
+        >
+          <p>{feature.detail}</p>
+
+          <ul>
+            {feature.points.map((point) => (
+              <li key={point}>
+                <span>✦</span>
+                {point}
+              </li>
             ))}
-          </div>
+          </ul>
+        </div>
+
+        <button
+          type="button"
+          className="feature-explore"
+          onClick={() =>
+            setActiveFeature(isActive ? null : index)
+          }
+          aria-expanded={isActive}
+          aria-controls={`feature-details-${index}`}
+        >
+          {isActive ? "Show less" : "Explore feature"}
+
+          <span className={isActive ? "arrow-rotated" : ""}>
+            ↗
+          </span>
+        </button>
+        </div>
+      </article>
+    );
+  })}
+</div>
         </div>
       </section>
 
