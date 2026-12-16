@@ -1,19 +1,29 @@
+
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+
 import Engine from "../../stockfish/engine";
-import {EngineAnalysisState, EngineLine, UseChessEngineProps} from "@/types/engine";
 
+import {
+  EngineAnalysisState,
+  EngineLine,
+  UseChessEngineProps,
+} from "@/types/engine";
 
-export default function useChessEngine({ fen, turn }: UseChessEngineProps) {
+export default function useChessEngine({
+  fen,
+  turn,
+}: UseChessEngineProps) {
   const engine = useMemo(() => new Engine(), []);
 
-  const [analysis, setAnalysis] = useState<EngineAnalysisState | null>(null);
+  const [analysis, setAnalysis] =
+    useState<EngineAnalysisState | null>(null);
 
-  // Tracks the depth shared by the currently displayed candidate lines
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+
   const topMovesDepth = useRef(0);
 
-  // Terminate engine when the page is closed
   useEffect(() => {
     const handlePageHide = () => engine.terminate();
 
@@ -24,16 +34,30 @@ export default function useChessEngine({ fen, turn }: UseChessEngineProps) {
     };
   }, [engine]);
 
-  // Analyze the current position
   useEffect(() => {
     topMovesDepth.current = 0;
+    setIsAnalyzing(true);
 
     const unsubscribe = engine.onMessage(
-      ({ positionEvaluation, possibleMate, pv, depth, multipv }) => {
+      ({
+        positionEvaluation,
+        possibleMate,
+        pv,
+        depth,
+        multipv,
+        bestMove,
+      }) => {
+        // The current search has finished.
+        if (bestMove) {
+          setIsAnalyzing(false);
+          return;
+        }
+
         if (!depth || depth < 10 || !pv || !multipv) return;
 
         const multiplier = turn === "w" ? 1 : -1;
 
+        // This value is in pawns, not centipawns.
         const evaluation =
           multiplier * (Number(positionEvaluation ?? 0) / 100);
 
@@ -50,19 +74,30 @@ export default function useChessEngine({ fen, turn }: UseChessEngineProps) {
           mate,
         };
 
-        // Ignore results from older depths
         if (depth < topMovesDepth.current) return;
 
         const isNewDepth = depth > topMovesDepth.current;
-        if (isNewDepth) topMovesDepth.current = depth;
+
+        if (isNewDepth) {
+          topMovesDepth.current = depth;
+        }
 
         setAnalysis((previous) => {
-          const current = previous?.fen === fen ? previous : null;
-          const lines = isNewDepth ? [] : current?.topMoves ?? [];
+          const current =
+            previous?.fen === fen ? previous : null;
+
+          const lines = isNewDepth
+            ? []
+            : current?.topMoves ?? [];
+
           const topMoves = [
-            ...lines.filter((line) => line.multipv !== multipv),
+            ...lines.filter(
+              (line) => line.multipv !== multipv,
+            ),
             candidate,
-          ].sort((a, b) => a.multipv - b.multipv);
+          ].sort(
+            (a, b) => a.multipv - b.multipv,
+          );
 
           return {
             fen,
@@ -71,7 +106,10 @@ export default function useChessEngine({ fen, turn }: UseChessEngineProps) {
                 ? evaluation
                 : current?.positionEvaluation ?? 0,
             depth,
-            bestLine: multipv === 1 ? pv : current?.bestLine ?? "",
+            bestLine:
+              multipv === 1
+                ? pv
+                : current?.bestLine ?? "",
             possibleMate:
               multipv === 1
                 ? mate !== null
@@ -81,11 +119,10 @@ export default function useChessEngine({ fen, turn }: UseChessEngineProps) {
             topMoves,
           };
         });
-      }
+      },
     );
 
-    // console.log("ANALYZING FEN:", fen);
-    engine.evaluatePosition(fen, 20);
+    engine.evaluatePosition(fen, 24);
 
     return () => {
       unsubscribe();
@@ -93,13 +130,25 @@ export default function useChessEngine({ fen, turn }: UseChessEngineProps) {
     };
   }, [fen, turn, engine]);
 
-  const currentAnalysis = analysis?.fen === fen ? analysis : null;
+  const currentAnalysis =
+    analysis?.fen === fen ? analysis : null;
 
   return {
-    positionEvaluation: currentAnalysis?.positionEvaluation ?? 0,
+    positionEvaluation:
+      currentAnalysis?.positionEvaluation ?? 0,
+
     depth: currentAnalysis?.depth ?? 0,
-    bestLine: currentAnalysis?.bestLine ?? "",
-    possibleMate: currentAnalysis?.possibleMate ?? "",
-    topMoves: currentAnalysis?.topMoves ?? [],
+
+    bestLine:
+      currentAnalysis?.bestLine ?? "",
+
+    possibleMate:
+      currentAnalysis?.possibleMate ?? "",
+
+    topMoves:
+      currentAnalysis?.topMoves ?? [],
+
+    isAnalyzing,
+    isComplete: !isAnalyzing && currentAnalysis !== null,
   };
 }

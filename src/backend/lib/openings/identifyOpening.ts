@@ -57,3 +57,20 @@ export function identifyOpening(
 
   return null;
 }
+/**
+ * Checks whether this exact position exists in the ECO database.
+ * Unlike identifyOpening(), it does not search earlier positions.
+ */
+export function identifyOpeningAtPosition(
+    fen: string,
+): OpeningInfo | null {
+    const positionKey = getPositionKey(fen);
+    const match = openings[positionKey];
+
+    if (!match) return null;
+
+    return {
+        ...match,
+        matchedAtPly: 0,
+    };
+}
