@@ -2,10 +2,20 @@
 "use client";
 
 import axios from "axios";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+} from "react";
 
 import type { VariationNode } from "@/types/chess/game";
-import {GameReviewMove, SaveGameReviewInput, MoveClassification} from "@/types/game-review";
+import {
+    GameReviewMove,
+    MoveClassification,
+    SaveGameReviewInput,
+} from "@/types/game-review";
 
 type ClassificationCounts = Record<MoveClassification, number>;
 
@@ -32,8 +42,6 @@ export interface GameReviewData {
     createdAt: string;
     updatedAt: string;
 }
-
-
 
 type ReviewReason =
     | "not_found"
@@ -130,6 +138,9 @@ export function useGameReview({
         string | null
     >(null);
 
+    // Prevent outdated requests from updating the current review.
+    const requestIdRef = useRef(0);
+
     // This string changes only when the mainline changes.
     // Adding or editing a variation does not change it.
     const mainlinePayload = useMemo(() => {
@@ -140,67 +151,93 @@ export function useGameReview({
         }
     }, [nodes]);
 
+    // Fetch the saved review for the current game and mainline.
+    const refreshReview = useCallback(async (): Promise<
+        GameReviewData | null
+    > => {
+        if (!gameId || !mainlinePayload) {
+            return null;
+        }
+
+        const requestId = ++requestIdRef.current;
+
+        try {
+            setStatus("loading");
+            setError(null);
+            setReview(null);
+            setReason(null);
+
+            const signature = await createSignature(mainlinePayload);
+
+            if (requestId !== requestIdRef.current) {
+                return null;
+            }
+
+            setMainlineSignature(signature);
+
+            const response = await axios.get(
+                `/api/games/${gameId}/review`
+            );
+
+            if (requestId !== requestIdRef.current) {
+                return null;
+            }
+
+            const data = response.data;
+
+            if (data.needsAnalysis) {
+                setReview(null);
+                setReason(data.reason);
+                setStatus("needs-analysis");
+
+                return null;
+            }
+
+            const loadedReview = data.review as GameReviewData;
+
+            setReview(loadedReview);
+            setReason(null);
+            setStatus("ready");
+
+            return loadedReview;
+        } catch (err) {
+            if (requestId !== requestIdRef.current) {
+                return null;
+            }
+
+            console.error("LOAD GAME REVIEW ERROR:", err);
+
+            setReview(null);
+            setError(
+                axios.isAxiosError(err)
+                    ? err.response?.data?.error ??
+                    "Failed to load game review."
+                    : "Failed to load game review."
+            );
+
+            setStatus("error");
+
+            return null;
+        }
+    }, [gameId, mainlinePayload]);
+
     // Load the saved review whenever the game or mainline changes.
     useEffect(() => {
         if (!gameId || !mainlinePayload) {
+            
+            setReason(null);
+            setError(null);
+            setMainlineSignature(null);
             return;
         }
 
-        let cancelled = false;
-
-        async function loadReview() {
-            try {
-                setStatus("loading");
-                setError(null);
-                setReview(null);
-                setReason(null);
-
-                const signature = await createSignature(mainlinePayload!);
-
-                if (cancelled) return;
-
-                setMainlineSignature(signature);
-
-                const response = await axios.get(
-                    `/api/games/${gameId}/review`
-                );
-
-                if (cancelled) return;
-
-                const data = response.data;
-
-                if (data.needsAnalysis) {
-                    setReview(null);
-                    setReason(data.reason);
-                    setStatus("needs-analysis");
-                    return;
-                }
-
-                setReview(data.review);
-                setReason(null);
-                setStatus("ready");
-            } catch (err) {
-                if (cancelled) return;
-
-                console.error("LOAD GAME REVIEW ERROR:", err);
-
-                setReview(null);
-                setError(
-                    axios.isAxiosError(err)
-                        ? err.response?.data?.error ?? "Failed to load game review."
-                        : "Failed to load game review."
-                );
-
-                setStatus("error");
-            }
-        }
-
-        loadReview();
+        void refreshReview();
+        const requestId = requestIdRef.current;
 
         return () => {
-            cancelled = true;
+            requestIdRef.current = Math.max(requestIdRef.current, requestId) + 1;
         };
-    }, [gameId, mainlinePayload]);
+    }, [gameId, mainlinePayload, refreshReview]);
 
     // Save completed Stockfish analysis.
     const saveReview = useCallback(
@@ -235,7 +272,8 @@ export function useGameReview({
                 console.error("SAVE GAME REVIEW ERROR:", err);
 
                 const message = axios.isAxiosError(err)
-                    ? err.response?.data?.error ?? "Failed to save game review."
+                    ? err.response?.data?.error ??
+                    "Failed to save game review."
                     : "Failed to save game review.";
 
                 setError(message);
@@ -265,12 +303,20 @@ export function useGameReview({
         mainlineSignature:
             gameId && mainlinePayload ? mainlineSignature : null,
 
-        isLoading: Boolean(gameId && mainlinePayload) && status === "loading",
-        isReady: Boolean(gameId && mainlinePayload) && status === "ready",
+        isLoading:
+            Boolean(gameId && mainlinePayload) && status === "loading",
+
+        isReady:
+            Boolean(gameId && mainlinePayload) && status === "ready",
+
         needsAnalysis:
-            Boolean(gameId && mainlinePayload) && status === "needs-analysis",
-        isSaving: Boolean(gameId && mainlinePayload) && status === "saving",
+            Boolean(gameId && mainlinePayload) &&
+            status === "needs-analysis",
+
+        isSaving:
+            Boolean(gameId && mainlinePayload) && status === "saving",
 
         saveReview,
+        refreshReview,
     };
 }

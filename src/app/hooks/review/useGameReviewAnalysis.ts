@@ -5,14 +5,22 @@ import {
     useCallback,
     useEffect,
     useMemo,
-    useRef,
     useState,
 } from "react";
 
 import Engine, {
     type EngineMessage,
 } from "@/app/stockfish/engine";
+
+import axios from "axios";
 import { Chess } from "chess.js";
+
+import { useReviewManager } from "@/app/providers/ReviewManagerProvider";
+import type {
+    ReviewJob,
+    ReviewJobExecutionContext,
+} from "@/backend/lib/review/reviewManager";
+
 import {
     classifyMoveDetailed,
     type CandidateMove,
@@ -31,9 +39,11 @@ import {
     getMainline,
     type MainlineData,
 } from "@/backend/lib/games/getMainline";
+
 import {
     identifyOpeningAtPosition,
 } from "@/backend/lib/openings/identifyOpening";
+
 // import {
 //     verifyBrilliantMove,
 // } from "@/app/hooks/chess/useBrilliantVerification";
@@ -41,6 +51,7 @@ import {
 // import {
 //     isPotentialBrilliantSacrifice,
 // } from "@/app/hooks/chess/useMoveClassification";
+
 // --------------------------------------------------
 // CONFIGURATION
 // --------------------------------------------------
@@ -66,25 +77,24 @@ interface ReviewProgress {
     percent: number;
     currentNodeId: string | null;
     phase:
-        | "idle"
-        | "analyzing"
-        | "saving"
-        | "completed";
+    | "idle"
+    | "analyzing"
+    | "saving"
+    | "completed";
 }
 
 interface UseGameReviewAnalysisOptions {
     gameId: string | null;
     nodes: Record<string, VariationNode>;
     enabled: boolean;
-    saveReview: (
-        data: SaveGameReviewInput,
-    ) => Promise<unknown>;
 }
 
 interface UseGameReviewAnalysisResult {
     progress: ReviewProgress;
     isAnalyzing: boolean;
+    isQueued: boolean;
     error: string | null;
+    job: ReviewJob | undefined;
     startAnalysis: () => Promise<void>;
     cancelAnalysis: () => void;
 }
@@ -105,6 +115,27 @@ const INITIAL_PROGRESS: ReviewProgress = {
     currentNodeId: null,
     phase: "idle",
 };
+
+// --------------------------------------------------
+// MAINLINE SIGNATURE
+// --------------------------------------------------
+
+async function createMainlineSignature(
+    signaturePayload: string,
+): Promise<string> {
+    const encoded = new TextEncoder().encode(
+        signaturePayload,
+    );
+
+    const hash = await window.crypto.subtle.digest(
+        "SHA-256",
+        encoded,
+    );
+
+    return Array.from(new Uint8Array(hash))
+        .map((byte) => byte.toString(16).padStart(2, "0"))
+        .join("");
+}
 
 // --------------------------------------------------
 // ENGINE HELPERS
@@ -137,8 +168,6 @@ function getLineScore(
         mate,
     };
 }
-
-
 
 function toCandidateMoves(
     lines: EngineMessage[],
@@ -233,6 +262,7 @@ async function analyzePosition(
         best,
     };
 }
+
 function getTerminalPosition(
     fen: string,
     lastMoveUci: string,
@@ -260,10 +290,10 @@ function getTerminalPosition(
         },
     };
 }
+
 // --------------------------------------------------
 // ACCURACY HELPERS
 // --------------------------------------------------
-
 
 function winPercent(
     scoreCp: number,
@@ -297,7 +327,7 @@ function calculateMoveAccuracy(
 
     const accuracy =
         103.1668100711649 *
-            Math.exp(-0.04354415386753951 * winLoss) -
+        Math.exp(-0.04354415386753951 * winLoss) -
         3.166924740191411 +
         1;
 
@@ -417,6 +447,420 @@ function calculateGameAccuracy(
     );
 }
 
+// --------------------------------------------------
+// REVIEW EXECUTOR
+// --------------------------------------------------
+
+async function executeGameReview(
+    gameId: string,
+    mainline: MainlineData,
+    mainlineSignature: string,
+    context: ReviewJobExecutionContext,
+): Promise<void> {
+    const { signal, onProgress } = context;
+
+    // Every running review owns its own engine.
+    const engine = new Engine();
+
+    const handleAbort = () => {
+        engine.stop();
+        engine.terminate();
+    };
+
+    signal.addEventListener("abort", handleAbort);
+
+    const throwIfCancelled = () => {
+        if (signal.aborted) {
+            throw new DOMException(
+                "Review cancelled.",
+                "AbortError",
+            );
+        }
+    };
+
+    try {
+        throwIfCancelled();
+
+        const totalMoves = mainline.moves.length;
+
+        onProgress({
+            currentMove: 0,
+            totalMoves,
+            percent: 0,
+            currentNodeId: null,
+            phase: "analyzing",
+        });
+
+        // ------------------------------------------
+        // INITIAL POSITION
+        // ------------------------------------------
+
+        let beforePosition = await analyzePosition(
+            engine,
+            mainline.startingFen,
+            REVIEW_DEPTH,
+            REVIEW_MULTIPV,
+        );
+
+        throwIfCancelled();
+
+        const reviewedMoves: GameReviewMove[] = [];
+
+        const moveAccuracies: number[] = [];
+        const moveColors: ("w" | "b")[] = [];
+
+        const positionWinPercentsWhite: number[] = [];
+
+        const startingTurn = new Chess(
+            mainline.startingFen,
+        ).turn();
+
+        // Initial evaluation is from the starting side's perspective.
+        const initialWinPercent = winPercent(
+            beforePosition.best.score,
+            beforePosition.best.mate,
+        );
+
+        positionWinPercentsWhite.push(
+            startingTurn === "w"
+                ? initialWinPercent
+                : 100 - initialWinPercent,
+        );
+
+        // ------------------------------------------
+        // ANALYZE EACH MAINLINE MOVE
+        // ------------------------------------------
+
+        for (
+            let index = 0;
+            index < totalMoves;
+            index++
+        ) {
+            throwIfCancelled();
+
+            const move = mainline.moves[index];
+
+            onProgress({
+                currentMove: index,
+                totalMoves,
+                percent: Math.round(
+                    (index / totalMoves) * 100,
+                ),
+                currentNodeId: move.nodeId,
+                phase: "analyzing",
+            });
+
+            // --------------------------------------
+            // POSITION AFTER THE PLAYED MOVE
+            // --------------------------------------
+
+            const terminalPosition = getTerminalPosition(
+                move.afterFen,
+                move.uci,
+            );
+
+            const afterPosition =
+                terminalPosition ??
+                await analyzePosition(
+                    engine,
+                    move.afterFen,
+                    REVIEW_DEPTH,
+                    REVIEW_MULTIPV,
+                );
+
+            throwIfCancelled();
+
+            const beforeBest = beforePosition.best;
+
+            const afterScore = getLineScore({
+                positionEvaluation: String(
+                    afterPosition.best.score,
+                ),
+                possibleMate:
+                    afterPosition.best.mate === null
+                        ? undefined
+                        : String(afterPosition.best.mate),
+            });
+
+            // Convert after-position score to the
+            // original mover's perspective.
+            const afterEvaluation = -afterScore.score;
+
+            const afterMate =
+                afterScore.mate === null
+                    ? null
+                    : -afterScore.mate;
+
+            const beforeEvaluation = beforeBest.score;
+
+            const candidates = [
+                ...beforePosition.candidates,
+            ];
+
+            // --------------------------------------
+            // FIND THE ACTUAL PLAYED MOVE
+            // --------------------------------------
+
+            let playedCandidate = findPlayedCandidate(
+                candidates,
+                move.uci,
+            );
+
+            if (!playedCandidate) {
+                playedCandidate = {
+                    uci: move.uci,
+                    score: afterEvaluation,
+                    mate: afterMate,
+                    pv: [
+                        move.uci,
+                        ...afterPosition.best.pv,
+                    ],
+                };
+
+                candidates.push(playedCandidate);
+            }
+
+            // --------------------------------------
+            // CLASSIFY MOVE
+            // --------------------------------------
+
+            // --------------------------------------
+            // INITIAL CLASSIFICATION
+            // --------------------------------------
+
+            const opening = identifyOpeningAtPosition(
+                move.afterFen,
+            );
+
+            const isBookMove = opening !== null;
+
+            const result = classifyMoveDetailed({
+                fen: move.beforeFen,
+                playedMove: move.uci,
+                color: move.move.color,
+                moves: candidates,
+                beforeEvaluation,
+                beforeMate: beforeBest.mate,
+                afterEvaluation,
+                afterMate,
+                isBookMove,
+                scorePerspective: "mover",
+                brilliantVerification: null,
+            });
+
+            if (!result) {
+                throw new Error(
+                    `Could not classify move at ply ${move.ply}.`,
+                );
+            }
+
+            // --------------------------------------
+            // BRILLIANT SACRIFICE VERIFICATION
+            // --------------------------------------
+
+            // const isBrilliantCandidate =
+            //     isPotentialBrilliantSacrifice(
+            //         move.beforeFen,
+            //         playedCandidate.pv,
+            //         move.move.color,
+            //         move.uci,
+            //         playedCandidate.mate !== null,
+            //     );
+
+            // if (isBrilliantCandidate) {
+            //     const verification = await verifyBrilliantMove({
+            //         fen: move.beforeFen,
+            //         playedMove: move.uci,
+            //         candidateScoreMoverCp: playedCandidate.score,
+            //         color: move.move.color,
+            //     });
+
+            //     throwIfCancelled();
+
+            //     // Reclassify with the actual verification result.
+            //     if (verification) {
+            //         const verifiedResult = classifyMoveDetailed({
+            //             fen: move.beforeFen,
+            //             playedMove: move.uci,
+            //             color: move.move.color,
+            //             moves: candidates,
+            //             beforeEvaluation,
+            //             beforeMate: beforeBest.mate,
+            //             afterEvaluation,
+            //             afterMate,
+            //             scorePerspective: "mover",
+            //             brilliantVerification: verification,
+            //         });
+
+            //         if (verifiedResult) {
+            //             result = verifiedResult;
+            //         }
+            //     }
+            // }
+
+            // --------------------------------------
+            // MOVE ACCURACY
+            // --------------------------------------
+
+            const bestScore = beforePosition.best.score;
+            const bestMate = beforePosition.best.mate;
+
+            // The resulting position is evaluated from the opponent's POV.
+            const playedScore = -afterPosition.best.score;
+
+            const playedMate =
+                afterPosition.best.mate === null
+                    ? null
+                    : -afterPosition.best.mate;
+
+            const moveAccuracy = calculateMoveAccuracy(
+                bestScore,
+                bestMate,
+                playedScore,
+                playedMate,
+            );
+
+            moveAccuracies.push(moveAccuracy);
+            moveColors.push(move.move.color);
+
+            // Store every position evaluation from White's POV.
+            // This is used for Lichess-style volatility weights.
+            const afterWinPercent = winPercent(
+                afterPosition.best.score,
+                afterPosition.best.mate,
+            );
+
+            positionWinPercentsWhite.push(
+                move.move.color === "w"
+                    ? 100 - afterWinPercent
+                    : afterWinPercent,
+            );
+
+            const bestWinPercent = winPercent(
+                bestScore,
+                bestMate,
+            );
+
+            const playedWinPercent = winPercent(
+                playedScore,
+                playedMate,
+            );
+
+            const expectedPointsLoss = Number(
+                (
+                    Math.max(
+                        0,
+                        bestWinPercent - playedWinPercent,
+                    ) / 100
+                ).toFixed(4),
+            );
+
+            // --------------------------------------
+            // WHITE PERSPECTIVE EVALUATIONS
+            // --------------------------------------
+
+            const evaluationBeforeWhiteCp =
+                move.move.color === "w"
+                    ? beforeBest.score
+                    : -beforeBest.score;
+
+            const evaluationAfterWhiteCp =
+                move.move.color === "w"
+                    ? -afterPosition.best.score
+                    : afterPosition.best.score;
+
+            // --------------------------------------
+            // SAVE REVIEWED MOVE LOCALLY
+            // --------------------------------------
+
+            reviewedMoves.push({
+                nodeId: move.nodeId,
+                ply: move.ply,
+                classification: result.classification,
+                evaluationBeforeWhiteCp,
+                evaluationAfterWhiteCp,
+                expectedPointsLoss,
+                bestMoveUci: beforeBest.uci,
+                bestLineUci: beforeBest.pv,
+            });
+
+            beforePosition = afterPosition;
+
+            onProgress({
+                currentMove: index + 1,
+                totalMoves,
+                percent: Math.round(
+                    ((index + 1) / totalMoves) * 100,
+                ),
+                currentNodeId: move.nodeId,
+                phase: "analyzing",
+            });
+        }
+
+        throwIfCancelled();
+
+        // ------------------------------------------
+        // SAVE COMPLETED REVIEW
+        // ------------------------------------------
+
+        onProgress({
+            currentMove: totalMoves,
+            totalMoves,
+            percent: 100,
+            currentNodeId:
+                mainline.moves.at(-1)?.nodeId ?? null,
+            phase: "saving",
+        });
+
+        const reviewPayload: SaveGameReviewInput = {
+            engineVersion: ENGINE_VERSION,
+            analysisVersion: ANALYSIS_VERSION,
+            depth: REVIEW_DEPTH,
+            multiPV: REVIEW_MULTIPV,
+
+            whiteAccuracy: calculateGameAccuracy(
+                moveAccuracies,
+                moveColors,
+                positionWinPercentsWhite,
+                "w",
+            ),
+
+            blackAccuracy: calculateGameAccuracy(
+                moveAccuracies,
+                moveColors,
+                positionWinPercentsWhite,
+                "b",
+            ),
+
+            moves: reviewedMoves,
+        };
+
+        await axios.post(
+            `/api/games/${gameId}/review`,
+            {
+                ...reviewPayload,
+                mainlineSignature,
+            },
+            {
+                signal,
+            },
+        );
+
+        throwIfCancelled();
+
+        onProgress({
+            currentMove: totalMoves,
+            totalMoves,
+            percent: 100,
+            currentNodeId:
+                mainline.moves.at(-1)?.nodeId ?? null,
+            phase: "completed",
+        });
+    } finally {
+        signal.removeEventListener("abort", handleAbort);
+        engine.terminate();
+    }
+}
 
 // --------------------------------------------------
 // MAIN HOOK
@@ -426,23 +870,24 @@ export function useGameReviewAnalysis({
     gameId,
     nodes,
     enabled,
-    saveReview,
 }: UseGameReviewAnalysisOptions): UseGameReviewAnalysisResult {
-    const [progress, setProgress] =
-        useState<ReviewProgress>(INITIAL_PROGRESS);
+    const {
+        jobs,
+        enqueueReview,
+        cancelReview,
+    } = useReviewManager();
 
-    const [isAnalyzing, setIsAnalyzing] =
-        useState(false);
+    const [signatureResult, setSignature] = useState<{
+        gameId: string;
+        mainline: NonNullable<typeof mainlineResult.data>;
+        value: string;
+    } | null>(
+        null,
+    );
 
-    const [error, setError] =
-        useState<string | null>(null);
-
-    const engineRef = useRef<Engine | null>(null);
-
-    const activeRunRef = useRef(false);
-    const completedRunRef = useRef<string | null>(null);
-
-    const runIdRef = useRef(0);
+    const [error, setError] = useState<string | null>(
+        null,
+    );
 
     // --------------------------------------------------
     // EXTRACT MAINLINE
@@ -470,32 +915,81 @@ export function useGameReviewAnalysis({
 
     const mainline = mainlineResult.data;
 
-    const runKey = useMemo(
-        () =>
-            JSON.stringify({
-                gameId,
-                signaturePayload:
-                    mainline?.signaturePayload ?? null,
-            }),
-        [gameId, mainline?.signaturePayload],
-    );
-
     // --------------------------------------------------
-    // CANCELLATION
+    // CALCULATE SIGNATURE
     // --------------------------------------------------
 
-    const cancelAnalysis = useCallback(() => {
-        runIdRef.current += 1;
+    useEffect(() => {
+        if (!mainline || !gameId) {
+            return;
+        }
 
-        engineRef.current?.stop();
-        engineRef.current?.terminate();
+        let active = true;
 
-        engineRef.current = null;
+        void createMainlineSignature(
+            mainline.signaturePayload,
+        ).then((value) => {
+            if (active) {
+                setSignature({ gameId, mainline, value });
+            }
+        }).catch((err) => {
+            if (active) {
+                setError(
+                    err instanceof Error
+                        ? err.message
+                        : "Could not identify the game mainline.",
+                );
+            }
+        });
 
-        activeRunRef.current = false;
+        return () => {
+            active = false;
+        };
+    }, [gameId, mainline]);
 
-        setIsAnalyzing(false);
-    }, []);
+    const signature =
+        signatureResult?.gameId === gameId &&
+            signatureResult.mainline === mainline
+            ? signatureResult.value
+            : null;
+
+    // --------------------------------------------------
+    // FIND THIS GAME'S GLOBAL JOB
+    // --------------------------------------------------
+
+    const job = useMemo(() => {
+        if (!gameId || !signature) return undefined;
+
+        return jobs.find(
+            (item) =>
+                item.gameId === gameId &&
+                item.mainlineSignature === signature,
+        );
+    }, [jobs, gameId, signature]);
+
+    const isQueued = job?.status === "queued";
+    const isAnalyzing = job?.status === "running";
+
+    // --------------------------------------------------
+    // MAP MANAGER PROGRESS TO THE REVIEW UI
+    // --------------------------------------------------
+
+    const progress = useMemo<ReviewProgress>(() => {
+        if (!job) return INITIAL_PROGRESS;
+
+        const phase =
+            job.progress.phase === "queued"
+                ? "idle"
+                : job.progress.phase;
+
+        return {
+            currentMove: job.progress.currentMove,
+            totalMoves: job.progress.totalMoves,
+            percent: job.progress.percent,
+            currentNodeId: job.progress.currentNodeId,
+            phase,
+        };
+    }, [job]);
 
     // --------------------------------------------------
     // START ANALYSIS
@@ -504,14 +998,10 @@ export function useGameReviewAnalysis({
     const startAnalysis = useCallback(async () => {
         if (!gameId || !enabled) return;
 
-        if (activeRunRef.current) return;
-
-        if (completedRunRef.current === runKey) return;
-
         if (!mainline) {
             setError(
                 mainlineResult.error ??
-                    "Game mainline is not available.",
+                "Game mainline is not available.",
             );
             return;
         }
@@ -521,442 +1011,58 @@ export function useGameReviewAnalysis({
             return;
         }
 
-        const runId = ++runIdRef.current;
+        if (!signature) {
+            setError(
+                "The game is still being prepared for review. Please try again.",
+            );
+            return;
+        }
 
-        const isCancelled = () =>
-            runIdRef.current !== runId;
-
-        activeRunRef.current = true;
+        if (
+            job?.status === "queued" ||
+            job?.status === "running"
+        ) {
+            return;
+        }
 
         setError(null);
-        setIsAnalyzing(true);
 
-        setProgress({
-            currentMove: 0,
+        enqueueReview({
+            gameId,
+            mainlineSignature: signature,
             totalMoves: mainline.moves.length,
-            percent: 0,
-            currentNodeId: null,
-            phase: "analyzing",
+            execute: (context) =>
+                executeGameReview(
+                    gameId,
+                    mainline,
+                    signature,
+                    context,
+                ),
         });
-
-        const engine = new Engine();
-
-        engineRef.current = engine;
-
-        try {
-            // ------------------------------------------
-            // INITIAL POSITION
-            // ------------------------------------------
-
-            let beforePosition = await analyzePosition(
-                engine,
-                mainline.startingFen,
-                REVIEW_DEPTH,
-                REVIEW_MULTIPV,
-            );
-
-            if (isCancelled()) return;
-
-            const reviewedMoves: GameReviewMove[] = [];
-
-           const moveAccuracies: number[] = [];
-const moveColors: ("w" | "b")[] = [];
-
-const positionWinPercentsWhite: number[] = [];
-
-const startingTurn = new Chess(
-    mainline.startingFen,
-).turn();
-
-// Initial evaluation is from the starting side's perspective.
-const initialWinPercent = winPercent(
-    beforePosition.best.score,
-    beforePosition.best.mate,
-);
-
-positionWinPercentsWhite.push(
-    startingTurn === "w"
-        ? initialWinPercent
-        : 100 - initialWinPercent,
-);
-
-            // ------------------------------------------
-            // ANALYZE EACH MAINLINE MOVE
-            // ------------------------------------------
-
-            for (
-                let index = 0;
-                index < mainline.moves.length;
-                index++
-            ) {
-                if (isCancelled()) return;
-
-                const move = mainline.moves[index];
-
-                const totalMoves = mainline.moves.length;
-
-                setProgress({
-                    currentMove: index,
-                    totalMoves,
-                    percent: Math.round(
-                        (index / totalMoves) * 100,
-                    ),
-                    currentNodeId: move.nodeId,
-                    phase: "analyzing",
-                });
-
-                // --------------------------------------
-                // POSITION AFTER THE PLAYED MOVE
-                // --------------------------------------
-
-                const terminalPosition = getTerminalPosition(
-    move.afterFen,
-    move.uci,
-);
-
-const afterPosition =
-    terminalPosition ??
-    await analyzePosition(
-        engine,
-        move.afterFen,
-        REVIEW_DEPTH,
-        REVIEW_MULTIPV,
-    );
-    if (isCancelled()) return;
-
-                if (isCancelled()) return;
-
-                const beforeBest = beforePosition.best;
-
-                const afterScore = getLineScore({
-                    positionEvaluation: String(
-                        afterPosition.best.score,
-                    ),
-                    possibleMate:
-                        afterPosition.best.mate === null
-                            ? undefined
-                            : String(afterPosition.best.mate),
-                });
-
-                // Convert after-position score to the
-                // original mover's perspective.
-                const afterEvaluation = -afterScore.score;
-
-                const afterMate =
-                    afterScore.mate === null
-                        ? null
-                        : -afterScore.mate;
-
-                const beforeEvaluation = beforeBest.score;
-
-                const candidates = [
-                    ...beforePosition.candidates,
-                ];
-
-                // --------------------------------------
-                // FIND THE ACTUAL PLAYED MOVE
-                // --------------------------------------
-
-                let playedCandidate = findPlayedCandidate(
-                    candidates,
-                    move.uci,
-                );
-
-                if (!playedCandidate) {
-                    playedCandidate = {
-                        uci: move.uci,
-                        score: afterEvaluation,
-                        mate: afterMate,
-                        pv: [
-                            move.uci,
-                            ...afterPosition.best.pv,
-                        ],
-                    };
-
-                    candidates.push(playedCandidate);
-                }
-
-                // --------------------------------------
-                // CLASSIFY MOVE
-                // --------------------------------------
-
-// --------------------------------------
-// INITIAL CLASSIFICATION
-// --------------------------------------
-const opening = identifyOpeningAtPosition(move.afterFen);
-
-const isBookMove = opening !== null;
-const result = classifyMoveDetailed({
-    fen: move.beforeFen,
-    playedMove: move.uci,
-    color: move.move.color,
-    moves: candidates,
-    beforeEvaluation,
-    beforeMate: beforeBest.mate,
-    afterEvaluation,
-    afterMate,
-    isBookMove,
-    scorePerspective: "mover",
-    brilliantVerification: null,
-    isEngineComplete: true,
-});
-
-if (!result) {
-    throw new Error(
-        `Could not classify move at ply ${move.ply}.`,
-    );
-}
-
-// --------------------------------------
-// BRILLIANT SACRIFICE VERIFICATION
-// --------------------------------------
-
-// const isBrilliantCandidate =
-//     isPotentialBrilliantSacrifice(
-//         move.beforeFen,
-//         playedCandidate.pv,
-//         move.move.color,
-//         move.uci,
-//         playedCandidate.mate !== null,
-//     );
-
-// if (isBrilliantCandidate) {
-//     const verification = await verifyBrilliantMove({
-//         fen: move.beforeFen,
-//         playedMove: move.uci,
-//         candidateScoreMoverCp: playedCandidate.score,
-//         color: move.move.color,
-//     });
-
-//     if (isCancelled()) return;
-
-//     // Reclassify with the actual verification result.
-//     if (verification) {
-//         const verifiedResult = classifyMoveDetailed({
-//             fen: move.beforeFen,
-//             playedMove: move.uci,
-//             color: move.move.color,
-//             moves: candidates,
-//             beforeEvaluation,
-//             beforeMate: beforeBest.mate,
-//             afterEvaluation,
-//             afterMate,
-//             scorePerspective: "mover",
-//             brilliantVerification: verification,
-//             isEngineComplete: true,
-//         });
-
-//         if (verifiedResult) {
-//             result = verifiedResult;
-//         }
-//     }
-// }
-
-// MOVE ACCURACY
-// ------------------------------------------
-const bestScore = beforePosition.best.score;
-const bestMate = beforePosition.best.mate;
-
-// The resulting position is evaluated from the opponent's POV.
-const playedScore = -afterPosition.best.score;
-
-const playedMate =
-    afterPosition.best.mate === null
-        ? null
-        : -afterPosition.best.mate;
-
-const moveAccuracy = calculateMoveAccuracy(
-    bestScore,
-    bestMate,
-    playedScore,
-    playedMate,
-);
-
-moveAccuracies.push(moveAccuracy);
-moveColors.push(move.move.color);
-
-// Store every position evaluation from White's POV.
-// This is used for Lichess-style volatility weights.
-const afterWinPercent = winPercent(
-    afterPosition.best.score,
-    afterPosition.best.mate,
-);
-
-positionWinPercentsWhite.push(
-    move.move.color === "w"
-        ? 100 - afterWinPercent
-        : afterWinPercent,
-);
-
-const bestWinPercent = winPercent(bestScore, bestMate);
-const playedWinPercent = winPercent(playedScore, playedMate);
-
-const expectedPointsLoss = Number(
-    (
-        Math.max(0, bestWinPercent - playedWinPercent) / 100
-    ).toFixed(4),
-);
-
-                // --------------------------------------
-                // WHITE PERSPECTIVE EVALUATIONS
-                // --------------------------------------
-
-                const evaluationBeforeWhiteCp =
-                    move.move.color === "w"
-                        ? beforeBest.score
-                        : -beforeBest.score;
-
-                const evaluationAfterWhiteCp =
-                    move.move.color === "w"
-                        ? -afterPosition.best.score
-                        : afterPosition.best.score;
-
-                // --------------------------------------
-                // SAVE REVIEWED MOVE LOCALLY
-                // --------------------------------------
-
-                reviewedMoves.push({
-                    nodeId: move.nodeId,
-                    ply: move.ply,
-                    classification: result.classification,
-                    evaluationBeforeWhiteCp,
-                    evaluationAfterWhiteCp,
-                    expectedPointsLoss: expectedPointsLoss,
-                    bestMoveUci: beforeBest.uci,
-                    bestLineUci: beforeBest.pv,
-                });
-
-                beforePosition = afterPosition;
-
-                setProgress({
-                    currentMove: index + 1,
-                    totalMoves,
-                    percent: Math.round(
-                        ((index + 1) / totalMoves) * 100,
-                    ),
-                    currentNodeId: move.nodeId,
-                    phase: "analyzing",
-                });
-            }
-
-            if (isCancelled()) return;
-
-            // ------------------------------------------
-            // SAVE COMPLETED REVIEW
-            // ------------------------------------------
-
-            setProgress((current) => ({
-                ...current,
-                phase: "saving",
-            }));
-
-           await saveReview({
-    engineVersion: ENGINE_VERSION,
-    analysisVersion: ANALYSIS_VERSION,
-    depth: REVIEW_DEPTH,
-    multiPV: REVIEW_MULTIPV,
-
-    whiteAccuracy: calculateGameAccuracy(
-        moveAccuracies,
-        moveColors,
-        positionWinPercentsWhite,
-        "w",
-    ),
-
-    blackAccuracy: calculateGameAccuracy(
-        moveAccuracies,
-        moveColors,
-        positionWinPercentsWhite,
-        "b",
-    ),
-
-    moves: reviewedMoves,
-});
-
-            if (isCancelled()) return;
-
-            completedRunRef.current = runKey;
-
-            setProgress({
-                currentMove: mainline.moves.length,
-                totalMoves: mainline.moves.length,
-                percent: 100,
-                currentNodeId:
-                    mainline.moves.at(-1)?.nodeId ?? null,
-                phase: "completed",
-            });
-
-        } catch (err) {
-            if (isCancelled()) return;
-
-            console.error(
-                "GAME REVIEW ANALYSIS ERROR:",
-                err,
-            );
-
-            setError(
-                err instanceof Error
-                    ? err.message
-                    : "Game review analysis failed.",
-            );
-
-            setProgress((current) => ({
-                ...current,
-                phase: "idle",
-            }));
-
-        } finally {
-            engine.terminate();
-
-            if (engineRef.current === engine) {
-                engineRef.current = null;
-            }
-
-            if (!isCancelled()) {
-                activeRunRef.current = false;
-                setIsAnalyzing(false);
-            }
-        }
     }, [
         gameId,
         enabled,
-        runKey,
         mainline,
         mainlineResult.error,
-        saveReview,
+        signature,
+        job,
+        enqueueReview,
     ]);
 
     // --------------------------------------------------
-    // KEEP THE LATEST START FUNCTION
+    // CANCEL ANALYSIS
     // --------------------------------------------------
 
-    const startAnalysisRef = useRef(startAnalysis);
+    const cancelAnalysis = useCallback(() => {
+        if (!job) return;
 
-    useEffect(() => {
-        startAnalysisRef.current = startAnalysis;
-    }, [startAnalysis]);
-
-    // --------------------------------------------------
-    // AUTOMATIC ANALYSIS
-    // --------------------------------------------------
-
-    useEffect(() => {
-        if (!enabled || !gameId) return;
-
-        const startTimer = setTimeout(() => {
-            void startAnalysisRef.current();
-        }, 0);
-
-        return () => {
-            clearTimeout(startTimer);
-            cancelAnalysis();
-        };
-    }, [
-        enabled,
-        gameId,
-        runKey,
-        cancelAnalysis,
-    ]);
+        if (
+            job.status === "queued" ||
+            job.status === "running"
+        ) {
+            cancelReview(job.id);
+        }
+    }, [job, cancelReview]);
 
     // --------------------------------------------------
     // RETURN
@@ -965,7 +1071,9 @@ const expectedPointsLoss = Number(
     return {
         progress,
         isAnalyzing,
-        error,
+        isQueued,
+        error: error ?? job?.error ?? null,
+        job,
         startAnalysis,
         cancelAnalysis,
     };

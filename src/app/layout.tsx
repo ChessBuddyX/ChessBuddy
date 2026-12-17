@@ -1,8 +1,8 @@
 
 import type { Metadata } from "next";
+import { Geist, Geist_Mono, Montserrat } from "next/font/google";
 import type { ReactNode } from "react";
-
-import { Geist, Geist_Mono ,Montserrat} from "next/font/google";
+import Providers from "./providers";
 
 import "./globals.css";
 
@@ -40,7 +40,7 @@ export default function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable} ${montserrat.variable} h-full antialiased`}
     >
       <body className="min-h-screen flex flex-col">
-        {children}
+        <Providers>{children}</Providers>
       </body>
     </html>
   );

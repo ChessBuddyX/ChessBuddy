@@ -2,8 +2,9 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import type { VariationNode } from "@/app/hooks/chess/useChessGame";
 import type { ReactNode } from "react";
+
+import type { VariationNode } from "@/types/chess/game";
 
 interface MoveHistoryProps {
   nodes: Record<string, VariationNode>;
@@ -17,6 +18,9 @@ interface MoveHistoryProps {
 
   canGoBack: boolean;
   canGoForward: boolean;
+
+  isCollapsed: boolean;
+  onToggleCollapse: () => void;
 }
 
 interface MoveRow {
@@ -35,6 +39,8 @@ export default function MoveHistory({
   goToLastMove,
   canGoBack,
   canGoForward,
+  isCollapsed,
+  onToggleCollapse,
 }: MoveHistoryProps) {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
@@ -222,7 +228,7 @@ export default function MoveHistory({
    * Automatically scroll to the active move.
    */
   useEffect(() => {
-    if (!currentNodeId) return;
+    if (isCollapsed || !currentNodeId) return;
 
     const container = scrollContainerRef.current;
 
@@ -239,7 +245,7 @@ export default function MoveHistory({
       block: "nearest",
       inline: "nearest",
     });
-  }, [currentNodeId, nodes]);
+  }, [currentNodeId, nodes, isCollapsed]);
 
   /**
    * Render alternatives for both moves in a row.
@@ -273,51 +279,94 @@ export default function MoveHistory({
     "flex h-11 cursor-pointer items-center justify-center rounded-xl border border-border bg-surface-elevated text-base text-cream transition-all hover:border-purple/40 hover:text-gold active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:border-border disabled:hover:text-cream";
 
   return (
-    <section className="flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-surface text-foreground">
-      {/* Move list */}
-      <div
-        ref={scrollContainerRef}
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-1.5"
-      >
-        {orderedRows.length === 0 ? (
-          <div className="flex min-h-48 flex-col items-center justify-center gap-2.5 px-4 text-center">
-            <span
-              aria-hidden="true"
-              className="flex size-10 items-center justify-center rounded-xl border border-border bg-surface-elevated text-xl text-purple/80"
-            >
-              ♟
-            </span>
+    <section
+      className={`flex min-h-0 flex-col overflow-hidden bg-surface text-foreground ${
+        isCollapsed ? "h-auto" : "h-full"
+      }`}
+    >
+      {/* Header - always visible */}
+      <header className="flex shrink-0 items-center justify-between border-b border-border bg-background/60 px-3 py-2.5">
+        <h3 className="text-sm font-semibold text-cream">
+          Game History
+        </h3>
 
-            <p className="text-sm text-muted">
-              Make your first move to start the game.
-            </p>
-          </div>
-        ) : (
-          orderedRows.map((row) => (
-            <div key={row.number}>
-              {/* Main line row */}
-              <div className="grid grid-cols-[44px_minmax(0,1fr)_minmax(0,1fr)] items-center gap-1 px-3 py-1 even:bg-surface-elevated/45">
-                <span className="font-mono text-xs text-muted tabular-nums">
-                  {row.number}.
-                </span>
+        <button
+          type="button"
+          onClick={onToggleCollapse}
+          aria-expanded={!isCollapsed}
+          aria-label={
+            isCollapsed
+              ? "Expand move history"
+              : "Collapse move history"
+          }
+          title={isCollapsed ? "Expand history" : "Collapse history"}
+          className="flex size-8 cursor-pointer items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-elevated hover:text-gold"
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className={`transition-transform duration-200 ${
+              isCollapsed ? "rotate-180" : ""
+            }`}
+          >
+            <path d="m18 15-6-6-6 6" />
+          </svg>
+        </button>
+      </header>
 
-                <div className="min-w-0">
-                  {row.white && renderMoveButton(row.white, false)}
-                </div>
+      {/* Move list - removed when collapsed */}
+      {!isCollapsed && (
+        <div
+          ref={scrollContainerRef}
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-1.5"
+        >
+          {orderedRows.length === 0 ? (
+            <div className="flex min-h-48 flex-col items-center justify-center gap-2.5 px-4 text-center">
+              <span
+                aria-hidden="true"
+                className="flex size-10 items-center justify-center rounded-xl border border-border bg-surface-elevated text-xl text-purple/80"
+              >
+                ♟
+              </span>
 
-                <div className="min-w-0">
-                  {row.black && renderMoveButton(row.black, false)}
-                </div>
-              </div>
-
-              {/* Alternative continuations */}
-              {renderRowVariations(row)}
+              <p className="text-sm text-muted">
+                Make your first move to start the game.
+              </p>
             </div>
-          ))
-        )}
-      </div>
+          ) : (
+            orderedRows.map((row) => (
+              <div key={row.number}>
+                {/* Main line row */}
+                <div className="grid grid-cols-[44px_minmax(0,1fr)_minmax(0,1fr)] items-center gap-1 px-3 py-1 even:bg-surface-elevated/45">
+                  <span className="font-mono text-xs text-muted tabular-nums">
+                    {row.number}.
+                  </span>
 
-      {/* Navigation */}
+                  <div className="min-w-0">
+                    {row.white && renderMoveButton(row.white, false)}
+                  </div>
+
+                  <div className="min-w-0">
+                    {row.black && renderMoveButton(row.black, false)}
+                  </div>
+                </div>
+
+                {/* Alternative continuations */}
+                {renderRowVariations(row)}
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      {/* Navigation - always visible */}
       <footer className="shrink-0 border-t border-border bg-background/60 p-3">
         <div className="grid grid-cols-5 gap-2">
           <button

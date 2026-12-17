@@ -6,16 +6,19 @@ import { useState } from "react";
 
 import {
     Swords,
-    ScanSearch,
-    GraduationCap,
-    Library,
-    BookOpen,
-    Puzzle,
-    Crown,
-    Menu,
-    X,
+  ScanSearch,
+  GraduationCap,
+  Library,
+  BookOpen,
+  Puzzle,
+  Crown,
+  Menu,
+  X,
+  LoaderCircle,
+  Clock3,
+  XCircle,
 } from "lucide-react";
-
+import { useReviewManager } from "@/app/providers/ReviewManagerProvider";
 const navigationGroups = [
     {
         title: "WORKSPACE",
@@ -34,6 +37,133 @@ const navigationGroups = [
         ],
     },
 ];
+
+function ReviewQueueIndicator() {
+    const { jobs, cancelReview } = useReviewManager();
+
+    const activeJobs = jobs.filter(
+        (job) =>
+            job.status === "queued" ||
+            job.status === "running",
+    );
+
+    if (activeJobs.length === 0) return null;
+
+    return (
+        <div className="group relative mb-6 px-4">
+            <div className="flex cursor-default items-center gap-3 rounded-lg border border-gold/20 bg-gold/5 px-3 py-2.5 text-sm">
+                <div className="relative flex size-8 shrink-0 items-center justify-center rounded-lg bg-gold/10 text-gold">
+                    <LoaderCircle
+                        size={17}
+                        className="animate-spin"
+                    />
+
+                    <span className="absolute -right-1 -top-1 flex size-4 items-center justify-center rounded-full bg-gold text-[9px] font-bold text-black">
+                        {activeJobs.length}
+                    </span>
+                </div>
+
+                <div className="min-w-0 flex-1">
+                    <p className="text-xs font-semibold text-foreground">
+                        Game Reviews
+                    </p>
+
+                    <p className="mt-0.5 text-[10px] text-muted">
+                        {activeJobs.filter(
+                            (job) => job.status === "running",
+                        ).length}{" "}
+                        running ·{" "}
+                        {activeJobs.filter(
+                            (job) => job.status === "queued",
+                        ).length}{" "}
+                        queued
+                    </p>
+                </div>
+
+                <Clock3
+                    size={15}
+                    className="shrink-0 text-gold"
+                />
+            </div>
+
+            {/* Hover panel */}
+            <div className="invisible absolute left-4 right-4 top-full z-50 mt-2 translate-y-1 rounded-xl border border-border bg-surface p-3 opacity-0 shadow-2xl transition-all duration-150 group-hover:visible group-hover:translate-y-0 group-hover:opacity-100 group-focus-within:visible group-focus-within:translate-y-0 group-focus-within:opacity-100">
+                <div className="mb-3 flex items-center justify-between">
+                    <h3 className="text-xs font-semibold text-foreground">
+                        Review Queue
+                    </h3>
+
+                    <span className="text-[10px] text-muted">
+                        Max 2 at a time
+                    </span>
+                </div>
+
+                <div className="max-h-64 space-y-3 overflow-y-auto">
+                    {activeJobs.map((job) => (
+                        <div
+                            key={job.id}
+                            className="rounded-lg border border-border bg-background p-3"
+                        >
+                            <div className="mb-2 flex items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                    <p className="truncate text-xs font-semibold text-foreground">
+                                        Game {job.gameId.slice(-6)}
+                                    </p>
+
+                                    <p className="mt-0.5 text-[10px] text-muted">
+                                        {job.status === "running"
+                                            ? job.progress.phase === "saving"
+                                                ? "Saving review..."
+                                                : "Analyzing..."
+                                            : "Waiting in queue"}
+                                    </p>
+                                </div>
+
+                                <button
+                                    type="button"
+                                    onClick={() => cancelReview(job.id)}
+                                    aria-label="Cancel review"
+                                    title="Cancel review"
+                                    className="shrink-0 rounded-md p-1 text-muted transition-colors hover:bg-red-400/10 hover:text-red-400"
+                                >
+                                    <XCircle size={15} />
+                                </button>
+                            </div>
+
+                            {job.status === "running" ? (
+                                <>
+                                    <div className="mb-1.5 flex justify-between text-[10px] text-muted">
+                                        <span>
+                                            Move {job.progress.currentMove} of{" "}
+                                            {job.progress.totalMoves}
+                                        </span>
+
+                                        <span>
+                                            {job.progress.percent}%
+                                        </span>
+                                    </div>
+
+                                    <div className="h-1.5 overflow-hidden rounded-full bg-surface-elevated">
+                                        <div
+                                            className="h-full rounded-full bg-gold transition-all duration-300"
+                                            style={{
+                                                width: `${job.progress.percent}%`,
+                                            }}
+                                        />
+                                    </div>
+                                </>
+                            ) : (
+                                <div className="h-1.5 overflow-hidden rounded-full bg-surface-elevated">
+                                    <div className="h-full w-1/3 animate-pulse rounded-full bg-purple" />
+                                </div>
+                            )}
+                        </div>
+                    ))}
+                </div>
+            </div>
+        </div>
+    );
+}
 
 function SidebarContent({
     onNavigate,
@@ -79,7 +209,7 @@ function SidebarContent({
                     </div>
                 ))}
             </div>
-
+                <ReviewQueueIndicator />
             {/* Bottom information */}
             <div className="shrink-0 border-t border-border p-4">
                 <div className="rounded-xl bg-background p-4">
