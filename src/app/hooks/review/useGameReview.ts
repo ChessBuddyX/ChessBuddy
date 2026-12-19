@@ -2,6 +2,7 @@
 "use client";
 
 import axios from "axios";
+
 import {
     useCallback,
     useEffect,
@@ -11,46 +12,81 @@ import {
 } from "react";
 
 import type { VariationNode } from "@/types/chess/game";
-import {
+
+import type {
+    ClassificationCounts,
+    CriticalMoment,
+    GameAIReport,
     GameReviewMove,
+    GameReviewStatus,
     MoveClassification,
+    PawnStructureSnapshot,
+    PlayerReview,
     SaveGameReviewInput,
 } from "@/types/game-review";
 
-type ClassificationCounts = Record<MoveClassification, number>;
+// --------------------------------------------------
+// API RESPONSE TYPES
+// --------------------------------------------------
 
-export interface GameReviewData {
-    _id: string;
-    gameId: string;
-    mainlineSignature: string;
-    engineVersion: string;
-    analysisVersion: number;
-    depth: number;
-    multiPV: number;
-    status: "pending" | "processing" | "completed" | "failed";
-    analyzedPositions: number;
-    totalPositions: number;
+export interface ReviewGraphMove {
+    ply: number;
+    classification: MoveClassification;
+    evaluationBeforeWhiteCp: number;
+    evaluationAfterWhiteCp: number;
+}
+
+export interface GameReviewSummary {
     white: {
         accuracy: number;
         counts: ClassificationCounts;
     };
+
     black: {
         accuracy: number;
         counts: ClassificationCounts;
     };
+
+    moves: ReviewGraphMove[];
+}
+
+export interface GameReviewDetails {
+    _id: string;
+    gameId: string;
+    mainlineSignature: string;
+
+    engineVersion: string;
+    analysisVersion: number;
+    depth: number;
+    multiPV: number;
+
+    status: GameReviewStatus;
+
+    analyzedPositions: number;
+    totalPositions: number;
+
+    white: PlayerReview;
+    black: PlayerReview;
+
     moves: GameReviewMove[];
+
+    pawnStructures: PawnStructureSnapshot[];
+    criticalMoments: CriticalMoment[];
+
+    aiReport?: GameAIReport;
+
     createdAt: string;
     updatedAt: string;
 }
 
-type ReviewReason =
+export type ReviewReason =
     | "not_found"
     | "mainline_changed"
     | "analysis_version_changed"
     | "incomplete"
     | null;
 
-type ReviewStatus =
+export type ReviewStatus =
     | "idle"
     | "loading"
     | "ready"
@@ -58,10 +94,31 @@ type ReviewStatus =
     | "saving"
     | "error";
 
+export type DetailsStatus =
+    | "idle"
+    | "loading"
+    | "ready"
+    | "error";
+
 interface UseGameReviewOptions {
     gameId: string | null;
     nodes: Record<string, VariationNode>;
 }
+
+interface ReviewApiResponse<T> {
+    review: T | null;
+    needsAnalysis: boolean;
+    reason: ReviewReason;
+}
+
+interface DetailsRequest {
+    key: string;
+    promise: Promise<GameReviewDetails | null>;
+}
+
+// --------------------------------------------------
+// MAINLINE SIGNATURE
+// --------------------------------------------------
 
 function createMainlinePayload(
     nodes: Record<string, VariationNode>
@@ -102,7 +159,6 @@ function createMainlinePayload(
         currentNode = child;
     }
 
-    // Must match the backend's signature payload exactly.
     return JSON.stringify({
         startingFen: root.fen,
         moves,
@@ -122,70 +178,158 @@ async function createSignature(payload: string): Promise<string> {
         .join("");
 }
 
+// --------------------------------------------------
+// RESPONSE HELPERS
+// --------------------------------------------------
+
+function toSummary(
+    details: GameReviewDetails
+): GameReviewSummary {
+    return {
+        white: {
+            accuracy: details.white.accuracy,
+            counts: details.white.counts,
+        },
+
+        black: {
+            accuracy: details.black.accuracy,
+            counts: details.black.counts,
+        },
+
+        moves: details.moves.map((move) => ({
+            ply: move.ply,
+            classification: move.classification,
+            evaluationBeforeWhiteCp: move.evaluationBeforeWhiteCp,
+            evaluationAfterWhiteCp: move.evaluationAfterWhiteCp,
+        })),
+    };
+}
+
+// --------------------------------------------------
+// HOOK
+// --------------------------------------------------
+
 export function useGameReview({
     gameId,
     nodes,
 }: UseGameReviewOptions) {
-    const [review, setReview] = useState<GameReviewData | null>(null);
+    // ----------------------------------------------
+    // OVERVIEW STATE
+    // ----------------------------------------------
 
-    const [status, setStatus] = useState<ReviewStatus>("idle");
+    const [review, setReview] =
+        useState<GameReviewSummary | null>(null);
 
-    const [reason, setReason] = useState<ReviewReason>(null);
+    const [status, setStatus] =
+        useState<ReviewStatus>("idle");
 
-    const [error, setError] = useState<string | null>(null);
+    const [reason, setReason] =
+        useState<ReviewReason>(null);
 
-    const [mainlineSignature, setMainlineSignature] = useState<
-        string | null
-    >(null);
+    const [error, setError] =
+        useState<string | null>(null);
 
-    // Prevent outdated requests from updating the current review.
-    const requestIdRef = useRef(0);
+    // ----------------------------------------------
+    // DETAILED REPORT STATE
+    // ----------------------------------------------
 
-    // This string changes only when the mainline changes.
-    // Adding or editing a variation does not change it.
+    const [detailedReview, setDetailedReview] =
+        useState<GameReviewDetails | null>(null);
+
+    const [detailsStatus, setDetailsStatus] =
+        useState<DetailsStatus>("idle");
+
+    const [detailsError, setDetailsError] =
+        useState<string | null>(null);
+
+    // ----------------------------------------------
+    // SIGNATURE STATE
+    // ----------------------------------------------
+
+    const [mainlineSignature, setMainlineSignature] =
+        useState<string | null>(null);
+
+    // ----------------------------------------------
+    // REQUEST CONTROL
+    // ----------------------------------------------
+
+    const summaryRequestIdRef = useRef(0);
+    const detailsRequestIdRef = useRef(0);
+    const saveRequestIdRef = useRef(0);
+
+    const detailsRequestRef = useRef<DetailsRequest | null>(null);
+
+    // ----------------------------------------------
+    // MAINLINE PAYLOAD
+    // ----------------------------------------------
+
     const mainlinePayload = useMemo(() => {
         try {
             return createMainlinePayload(nodes);
-        } catch {
+        } catch (error) {
+            console.error("INVALID GAME MAINLINE:", error);
             return null;
         }
     }, [nodes]);
 
-    // Fetch the saved review for the current game and mainline.
+    // ----------------------------------------------
+    // REQUEST KEY
+    // ----------------------------------------------
+
+    const requestKey = useMemo(
+        () =>
+            gameId && mainlinePayload
+                ? `${gameId}:${mainlinePayload}`
+                : null,
+        [gameId, mainlinePayload]
+    );
+
+    // ----------------------------------------------
+    // FETCH OVERVIEW
+    // ----------------------------------------------
+
     const refreshReview = useCallback(async (): Promise<
-        GameReviewData | null
+        GameReviewSummary | null
     > => {
         if (!gameId || !mainlinePayload) {
             return null;
         }
 
-        const requestId = ++requestIdRef.current;
+        const requestId = ++summaryRequestIdRef.current;
 
         try {
             setStatus("loading");
             setError(null);
+
             setReview(null);
             setReason(null);
 
+            setDetailedReview(null);
+            setDetailsStatus("idle");
+            setDetailsError(null);
+
+            detailsRequestRef.current = null;
+            detailsRequestIdRef.current++;
+
             const signature = await createSignature(mainlinePayload);
 
-            if (requestId !== requestIdRef.current) {
+            if (requestId !== summaryRequestIdRef.current) {
                 return null;
             }
 
             setMainlineSignature(signature);
 
-            const response = await axios.get(
-                `/api/games/${gameId}/review`
-            );
+            const response = await axios.get<
+                ReviewApiResponse<GameReviewSummary>
+            >(`/api/games/${gameId}/review`);
 
-            if (requestId !== requestIdRef.current) {
+            if (requestId !== summaryRequestIdRef.current) {
                 return null;
             }
 
             const data = response.data;
 
-            if (data.needsAnalysis) {
+            if (data.needsAnalysis || !data.review) {
                 setReview(null);
                 setReason(data.reason);
                 setStatus("needs-analysis");
@@ -193,21 +337,20 @@ export function useGameReview({
                 return null;
             }
 
-            const loadedReview = data.review as GameReviewData;
-
-            setReview(loadedReview);
+            setReview(data.review);
             setReason(null);
             setStatus("ready");
 
-            return loadedReview;
+            return data.review;
         } catch (err) {
-            if (requestId !== requestIdRef.current) {
+            if (requestId !== summaryRequestIdRef.current) {
                 return null;
             }
 
             console.error("LOAD GAME REVIEW ERROR:", err);
 
             setReview(null);
+
             setError(
                 axios.isAxiosError(err)
                     ? err.response?.data?.error ??
@@ -221,36 +364,160 @@ export function useGameReview({
         }
     }, [gameId, mainlinePayload]);
 
-    // Load the saved review whenever the game or mainline changes.
+    // ----------------------------------------------
+    // FETCH DETAILED REPORT
+    // ----------------------------------------------
+
+    const fetchDetailedReview = useCallback(async (): Promise<
+        GameReviewDetails | null
+    > => {
+        if (!gameId || !requestKey) {
+            return null;
+        }
+
+        // Reuse cached detailed report.
+        if (detailedReview) {
+            return detailedReview;
+        }
+
+        // Reuse an existing in-flight request.
+        if (detailsRequestRef.current?.key === requestKey) {
+            return detailsRequestRef.current.promise;
+        }
+
+        const requestId = ++detailsRequestIdRef.current;
+
+        setDetailsStatus("loading");
+        setDetailsError(null);
+
+        const promise = (async () => {
+            try {
+                const response = await axios.get<
+                    ReviewApiResponse<GameReviewDetails>
+                >(`/api/games/${gameId}/review?view=details`);
+
+                if (requestId !== detailsRequestIdRef.current) {
+                    return null;
+                }
+
+                const data = response.data;
+
+                if (data.needsAnalysis || !data.review) {
+                    setDetailsStatus("idle");
+
+                    setDetailsError(
+                        "The detailed review is no longer available."
+                    );
+
+                    if (data.reason) {
+                        setReason(data.reason);
+                        setStatus("needs-analysis");
+                        setReview(null);
+                        setDetailedReview(null);
+                    }
+
+                    return null;
+                }
+
+                setDetailedReview(data.review);
+                setDetailsStatus("ready");
+
+                return data.review;
+            } catch (err) {
+                if (requestId !== detailsRequestIdRef.current) {
+                    return null;
+                }
+
+                console.error("LOAD DETAILED REVIEW ERROR:", err);
+
+                setDetailsStatus("error");
+
+                setDetailsError(
+                    axios.isAxiosError(err)
+                        ? err.response?.data?.error ??
+                        "Failed to load detailed report."
+                        : "Failed to load detailed report."
+                );
+
+                return null;
+            } finally {
+                if (
+                    detailsRequestRef.current?.key === requestKey &&
+                    requestId === detailsRequestIdRef.current
+                ) {
+                    detailsRequestRef.current = null;
+                }
+            }
+        })();
+
+        detailsRequestRef.current = {
+            key: requestKey,
+            promise,
+        };
+
+        return promise;
+    }, [gameId, requestKey, detailedReview]);
+
+    // ----------------------------------------------
+    // LOAD OVERVIEW WHEN GAME OR MAINLINE CHANGES
+    // ----------------------------------------------
+
     useEffect(() => {
+        const summaryRequestId = summaryRequestIdRef;
+
         if (!gameId || !mainlinePayload) {
-            
+            summaryRequestId.current++;
+            detailsRequestIdRef.current++;
+            saveRequestIdRef.current++;
+
+            setReview(null);
+            setDetailedReview(null);
+
+            setStatus("idle");
+            setDetailsStatus("idle");
+
             setReason(null);
             setError(null);
+            setDetailsError(null);
             setMainlineSignature(null);
+
+            detailsRequestRef.current = null;
+
             return;
         }
 
         void refreshReview();
-        const requestId = requestIdRef.current;
 
         return () => {
-            requestIdRef.current = Math.max(requestIdRef.current, requestId) + 1;
+            summaryRequestId.current++;
+            detailsRequestIdRef.current++;
+            saveRequestIdRef.current++;
+
+            detailsRequestRef.current = null;
         };
     }, [gameId, mainlinePayload, refreshReview]);
 
-    // Save completed Stockfish analysis.
+    // ----------------------------------------------
+    // SAVE COMPLETED ANALYSIS
+    // ----------------------------------------------
+
     const saveReview = useCallback(
         async (data: SaveGameReviewInput) => {
             if (!gameId || !mainlinePayload) {
                 throw new Error("Game or mainline is not available.");
             }
 
+            const requestId = ++saveRequestIdRef.current;
+
             try {
                 setStatus("saving");
                 setError(null);
 
                 const signature = await createSignature(mainlinePayload);
+
+                if (requestId !== saveRequestIdRef.current) {
+                    throw new Error("Review save was cancelled.");
+                }
 
                 const response = await axios.post(
                     `/api/games/${gameId}/review`,
@@ -260,21 +527,39 @@ export function useGameReview({
                     }
                 );
 
-                const savedReview = response.data.review as GameReviewData;
+                if (requestId !== saveRequestIdRef.current) {
+                    throw new Error("A newer review save has started.");
+                }
 
-                setReview(savedReview);
+                const savedReview =
+                    response.data.review as GameReviewDetails;
+
+                setReview(toSummary(savedReview));
+
+                // POST already returned the complete review.
+                // No additional details request is needed.
+                setDetailedReview(savedReview);
+                setDetailsStatus("ready");
+                setDetailsError(null);
+
                 setMainlineSignature(signature);
                 setReason(null);
                 setStatus("ready");
 
                 return savedReview;
             } catch (err) {
+                if (requestId !== saveRequestIdRef.current) {
+                    throw err;
+                }
+
                 console.error("SAVE GAME REVIEW ERROR:", err);
 
                 const message = axios.isAxiosError(err)
                     ? err.response?.data?.error ??
                     "Failed to save game review."
-                    : "Failed to save game review.";
+                    : err instanceof Error
+                        ? err.message
+                        : "Failed to save game review.";
 
                 setError(message);
 
@@ -283,6 +568,9 @@ export function useGameReview({
                     err.response?.status === 409
                 ) {
                     setReview(null);
+                    setDetailedReview(null);
+
+                    setDetailsStatus("idle");
                     setReason("mainline_changed");
                     setStatus("needs-analysis");
                 } else {
@@ -295,28 +583,50 @@ export function useGameReview({
         [gameId, mainlinePayload]
     );
 
-    return {
-        review: gameId && mainlinePayload ? review : null,
-        status: gameId && mainlinePayload ? status : "idle",
-        reason: gameId && mainlinePayload ? reason : null,
-        error: gameId && mainlinePayload ? error : null,
-        mainlineSignature:
-            gameId && mainlinePayload ? mainlineSignature : null,
+    // ----------------------------------------------
+    // RETURN
+    // ----------------------------------------------
 
+    const isAvailable = Boolean(gameId && mainlinePayload);
+
+    return {
+        // Overview
+        review: isAvailable ? review : null,
+        status: isAvailable ? status : "idle",
+        reason: isAvailable ? reason : null,
+        error: isAvailable ? error : null,
+
+        // Detailed report
+        detailedReview: isAvailable ? detailedReview : null,
+        detailsStatus: isAvailable ? detailsStatus : "idle",
+        detailsError: isAvailable ? detailsError : null,
+
+        // Signature
+        mainlineSignature:
+            isAvailable ? mainlineSignature : null,
+
+        // Flags
         isLoading:
-            Boolean(gameId && mainlinePayload) && status === "loading",
+            isAvailable && status === "loading",
 
         isReady:
-            Boolean(gameId && mainlinePayload) && status === "ready",
+            isAvailable && status === "ready",
 
         needsAnalysis:
-            Boolean(gameId && mainlinePayload) &&
-            status === "needs-analysis",
+            isAvailable && status === "needs-analysis",
 
         isSaving:
-            Boolean(gameId && mainlinePayload) && status === "saving",
+            isAvailable && status === "saving",
 
+        isDetailsLoading:
+            isAvailable && detailsStatus === "loading",
+
+        isDetailsReady:
+            isAvailable && detailsStatus === "ready",
+
+        // Actions
         saveReview,
         refreshReview,
+        fetchDetailedReview,
     };
 }

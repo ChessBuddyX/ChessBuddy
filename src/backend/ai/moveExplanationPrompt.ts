@@ -1,6 +1,6 @@
 
 import type { ExplainMoveRequest } from
-    "@/backend/ai/moveExplanation-validation";
+    "@/backend/ai/validation/moveExplanation-validation";
 
 export function buildMoveExplanationPrompt(
     data: ExplainMoveRequest,

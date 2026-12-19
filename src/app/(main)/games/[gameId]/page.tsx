@@ -1,8 +1,7 @@
 import { Suspense } from "react";
 
 import ChessWorkspace from "@/app/components/chess/ChessWorkspace";
-import AppHeader from "@/app/components/layout/AppHeader";
-import AppSidebar from "@/app/components/layout/AppSidebar";
+
 
 interface GamePageProps {
   params: Promise<{

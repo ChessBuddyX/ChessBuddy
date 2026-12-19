@@ -13,7 +13,7 @@ import {
     reviewManager,
     type ReviewJob,
     type ReviewJobExecutor,
-} from "@/backend/lib/review/reviewManager";
+} from "@/backend/lib/game-review/reviewManager";
 
 // --------------------------------------------------
 // TYPES

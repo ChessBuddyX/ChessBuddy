@@ -1,4 +1,116 @@
+
 import { Types } from "mongoose";
+export const CLASSIFICATIONS = [
+  "brilliant",
+  "great",
+  "best",
+  "good",
+  "inaccuracy",
+  "mistake",
+  "blunder",
+  "book",
+] as const;
+
+export const PHASES = [
+  "opening",
+  "middlegame",
+  "endgame",
+] as const;
+
+
+export interface PieceActivityAnalysis {
+  score: number;
+  sampledPositions: number;
+  mobility: number;
+  squareControl: number;
+  centralization: number;
+  coordination: number;
+  outposts: number;
+  restriction: number;
+}
+
+export type TacticalColor = "w" | "b";
+
+export type TacticalEventType =
+  | "offensive"
+  | "defensive"
+  | "accuracy"
+  | "punishment";
+
+export interface TacticalPlayEvent {
+  ply: number;
+  color: TacticalColor;
+  type: TacticalEventType;
+  score: number;
+  weight: number;
+  bestMoveUci: string;
+  playedMoveUci: string;
+  evaluationLoss: number;
+  description: string;
+}
+
+export interface TacticalPlayAnalysis {
+  // null means there were no measurable tactical opportunities.
+  score: number | null;
+
+  opportunities: number;
+  successful: number;
+  missed: number;
+  defensiveResources: number;
+  tacticalErrors: number;
+
+  offensive: number | null;
+  defensive: number | null;
+  accuracy: number | null;
+  punishment: number | null;
+
+  sampledPositions: number;
+  events: TacticalPlayEvent[];
+}
+export interface ExchangeQualityAnalysis {
+  score?: number;
+  totalExchanges: number;
+  favorable: number;
+  equal: number;
+  unfavorable: number;
+}
+
+export interface PawnStructureAnalysis {
+  score?: number;
+  sampledPositions: number;
+  doubledPawns: number;
+  isolatedPawns: number;
+  backwardPawns: number;
+  passedPawns: number;
+  connectedPawns: number;
+  pawnIslands: number;
+}
+
+export interface GameMetricAnalysis {
+  score?: number;
+}
+
+export interface GameAnalysisBreakdown {
+    pieceActivity: PieceActivityAnalysis;
+    tacticalPlay: TacticalPlayAnalysis;
+    exchangeQuality: ExchangeQualityAnalysis;
+    pawnStructure: PawnStructureAnalysis;
+    kingSafety: Record<string, unknown>;
+    positionalPlay: Record<string, unknown>;
+    spaceControl: Record<string, unknown>;
+    development: Record<string, unknown>;
+}
+
+export const PAWN_STRUCTURE_FEATURES = [
+  "doubledPawns",
+  "isolatedPawns",
+  "backwardPawns",
+  "passedPawns",
+  "connectedPawns",
+  "pawnIslands",
+] as const;
+// ─── Move classification ─────────────────────────────────────
+
 export type MoveClassification =
   | "brilliant"
   | "great"
@@ -9,6 +121,15 @@ export type MoveClassification =
   | "blunder"
   | "book";
 
+// ─── Game phase ──────────────────────────────────────────────
+
+export type GamePhase =
+  | "opening"
+  | "middlegame"
+  | "endgame";
+
+
+// ─── Review status ───────────────────────────────────────────
 
 export type GameReviewStatus =
   | "pending"
@@ -16,10 +137,36 @@ export type GameReviewStatus =
   | "completed"
   | "failed";
 
+// ─── Classification counts ───────────────────────────────────
+
+export type ClassificationCounts = Record<
+  MoveClassification,
+  number
+>;
+
+// ─── Phase statistics ────────────────────────────────────────
+
+export interface PhaseReviewStats {
+  accuracy: number;
+  moveCount: number;
+  counts: ClassificationCounts;
+}
+
+export interface PlayerPhaseReview {
+  opening: PhaseReviewStats;
+  middlegame: PhaseReviewStats;
+  endgame: PhaseReviewStats;
+}
+
+// ─── Individual move review ──────────────────────────────────
+
 export interface GameReviewMove {
   nodeId: string;
   ply: number;
   classification: MoveClassification;
+
+  // Phase of the position before this move.
+  phase: GamePhase;
 
   // All evaluations use White's perspective, in centipawns.
   evaluationBeforeWhiteCp: number;
@@ -30,7 +177,86 @@ export interface GameReviewMove {
 
   bestMoveUci: string;
   bestLineUci: string[];
+
+
+  // Optional explanation of the identified mistake.
+  mistakeExplanation?: string;
 }
+
+// ─── Player review ───────────────────────────────────────────
+
+export interface PlayerReview {
+  accuracy: number;
+  counts: ClassificationCounts;
+  phases: PlayerPhaseReview;
+   analysis: GameAnalysisBreakdown;
+}
+
+// ─── Pawn structure analysis ─────────────────────────────────
+
+export type PawnStructureFeatureType =
+  | "doubledPawns"
+  | "isolatedPawns"
+  | "backwardPawns"
+  | "passedPawns"
+  | "connectedPawns"
+  | "pawnIslands";
+
+export interface PawnStructureFeature {
+  type: PawnStructureFeatureType;
+  color: "white" | "black";
+  squares: string[];
+  description: string;
+}
+
+export interface PawnStructureSnapshot {
+  // Game-tree node associated with this position.
+  nodeId: string;
+
+  ply: number;
+
+  // FEN of the selected position.
+  fen: string;
+
+  features: PawnStructureFeature[];
+}
+
+// ─── Critical moments ────────────────────────────────────────
+
+export interface CriticalMoment {
+  nodeId: string;
+  ply: number;
+
+  // FEN before the critical move.
+  // Loading this position allows the user to replay the move.
+  fen: string;
+
+  // Side whose turn it is in the FEN position.
+  sideToMove: "white" | "black";
+
+  // Move played from this position.
+  moveUci: string;
+
+  // Why this position is considered critical.
+  reason: string;
+
+  classification?: MoveClassification;
+
+  evaluationBeforeWhiteCp: number;
+  evaluationAfterWhiteCp: number;
+}
+
+// ─── AI game report ──────────────────────────────────────────
+
+export interface GameAIReport {
+  summary: string;
+  strengths: string[];
+  weaknesses: string[];
+  recommendations: string[];
+  generatedAt: Date;
+}
+
+// ─── Complete game review document ───────────────────────────
 
 export interface GameReview {
   gameId: Types.ObjectId;
@@ -49,28 +275,47 @@ export interface GameReview {
   totalPositions: number;
   failureReason?: string;
 
-  white: {
-    accuracy: number;
-    counts: Record<MoveClassification, number>;
-  };
+  // Overall player statistics.
+  white: PlayerReview;
+  black: PlayerReview;
 
-  black: {
-    accuracy: number;
-    counts: Record<MoveClassification, number>;
-  };
-
+  // Detailed move-by-move analysis.
   moves: GameReviewMove[];
+
+  // Selected positions with pawn structure information.
+  pawnStructures: PawnStructureSnapshot[];
+
+  // Important positions users can revisit.
+  criticalMoments: CriticalMoment[];
+
+  // Generated after the analysis data is available.
+  aiReport?: GameAIReport;
 
   createdAt?: Date;
   updatedAt?: Date;
 }
 
+// ─── Save review input ───────────────────────────────────────
+
 export interface SaveGameReviewInput {
-    engineVersion: string;
-    analysisVersion: number;
-    depth: number;
-    multiPV: number;
-    whiteAccuracy: number;
-    blackAccuracy: number;
-    moves: GameReviewMove[];
+  engineVersion: string;
+  analysisVersion: number;
+  depth: number;
+  multiPV: number;
+
+  whiteAccuracy: number;
+  blackAccuracy: number;
+
+  // Phase statistics for each player.
+  whitePhases: PlayerPhaseReview;
+  blackPhases: PlayerPhaseReview;
+
+  moves: GameReviewMove[];
+  whiteAnalysis: GameAnalysisBreakdown;
+blackAnalysis: GameAnalysisBreakdown;
+
+  pawnStructures: PawnStructureSnapshot[];
+  criticalMoments: CriticalMoment[];
+
+  aiReport?: GameAIReport;
 }

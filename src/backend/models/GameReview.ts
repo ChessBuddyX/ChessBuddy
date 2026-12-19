@@ -1,66 +1,46 @@
 
-import type { GameReview, GameReviewMove } from "@/types/game-review";
-import mongoose, { Schema, model, models } from "mongoose";
+import type {
+  GameReview,
+  GameReviewMove,
+  ClassificationCounts,
+  PhaseReviewStats,
+  PlayerPhaseReview,
+  PlayerReview,
+  PawnStructureFeature,
+  PawnStructureSnapshot,
+  CriticalMoment,
+  GameAIReport,
+  PieceActivityAnalysis,
+  TacticalPlayAnalysis,
+  ExchangeQualityAnalysis,
+  PawnStructureAnalysis,
+  GameMetricAnalysis,
+} from "@/types/game-review";
+import type {
+  TacticalPlayEvent,
+  TacticalEventType,
+} from "@/types/game-review";
+import {
+  CLASSIFICATIONS,
+  PHASES,
+  PAWN_STRUCTURE_FEATURES,
+} from "@/types/game-review";
 
-const moveReviewSchema = new Schema<GameReviewMove>(
-  {
-    nodeId: {
-      type: String,
-      required: true,
-    },
-    ply: {
-      type: Number,
-      required: true,
-      min: 1,
-    },
-    classification: {
-      type: String,
-      enum: [
-        "brilliant",
-        "great",
-        "best",
-        "excellent",
-        "good",
-        "inaccuracy",
-        "mistake",
-        "blunder",
-        "book",
-      ],
-      required: true,
-    },
-    evaluationBeforeWhiteCp: {
-      type: Number,
-      required: true,
-    },
-    evaluationAfterWhiteCp: {
-      type: Number,
-      required: true,
-    },
-    expectedPointsLoss: {
-      type: Number,
-      required: true,
-      min: 0,
-    },
-    bestMoveUci: {
-      type: String,
-      required: true,
-    },
-    bestLineUci: {
-      type: [String],
-      default: [],
-    },
-  },
-  {
-    _id: false,
-  }
-);
+import mongoose, {
+  Schema,
+  model,
+  models,
+} from "mongoose";
 
-const classificationCountsSchema = new Schema(
+// --------------------------------------------------
+// CLASSIFICATION COUNTS
+// --------------------------------------------------
+
+const classificationCountsSchema = new Schema<ClassificationCounts>(
   {
     brilliant: { type: Number, default: 0, min: 0 },
     great: { type: Number, default: 0, min: 0 },
     best: { type: Number, default: 0, min: 0 },
-    excellent: { type: Number, default: 0, min: 0 },
     good: { type: Number, default: 0, min: 0 },
     inaccuracy: { type: Number, default: 0, min: 0 },
     mistake: { type: Number, default: 0, min: 0 },
@@ -72,7 +52,11 @@ const classificationCountsSchema = new Schema(
   }
 );
 
-const playerReviewSchema = new Schema(
+// --------------------------------------------------
+// PHASE STATISTICS
+// --------------------------------------------------
+
+const phaseReviewStatsSchema = new Schema<PhaseReviewStats>(
   {
     accuracy: {
       type: Number,
@@ -80,6 +64,13 @@ const playerReviewSchema = new Schema(
       min: 0,
       max: 100,
     },
+
+    moveCount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
     counts: {
       type: classificationCountsSchema,
       default: () => ({}),
@@ -90,6 +81,672 @@ const playerReviewSchema = new Schema(
   }
 );
 
+const playerPhaseReviewSchema = new Schema<PlayerPhaseReview>(
+  {
+    opening: {
+      type: phaseReviewStatsSchema,
+      default: () => ({}),
+    },
+
+    middlegame: {
+      type: phaseReviewStatsSchema,
+      default: () => ({}),
+    },
+
+    endgame: {
+      type: phaseReviewStatsSchema,
+      default: () => ({}),
+    },
+  },
+  {
+    _id: false,
+  }
+);
+
+// --------------------------------------------------
+// GAME-WIDE ANALYSIS BREAKDOWN
+// --------------------------------------------------
+
+// Piece activity across sampled game positions
+
+const pieceActivityAnalysisSchema = new Schema<PieceActivityAnalysis>(
+  {
+    score: {
+      type: Number,
+      min: 0,
+      max: 100,
+    },
+
+    sampledPositions: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+
+    mobility: {
+      type: Number,
+      default: 0,
+      min: 0,
+      max: 100,
+    },
+
+    squareControl: {
+      type: Number,
+      default: 0,
+      min: 0,
+      max: 100,
+    },
+
+    centralization: {
+      type: Number,
+      default: 0,
+      min: 0,
+      max: 100,
+    },
+
+    coordination: {
+      type: Number,
+      default: 0,
+      min: 0,
+      max: 100,
+    },
+
+    outposts: {
+      type: Number,
+      default: 0,
+      min: 0,
+      max: 100,
+    },
+
+    restriction: {
+      type: Number,
+      default: 0,
+      min: 0,
+      max: 100,
+    },
+  },
+  {
+    _id: false,
+  }
+);
+
+// Tactical performance throughout the game
+
+// --------------------------------------------------
+// TACTICAL PLAY ANALYSIS
+// --------------------------------------------------
+
+const tacticalPlayEventSchema = new Schema<TacticalPlayEvent>(
+  {
+    ply: {
+      type: Number,
+      required: true,
+      min: 1,
+    },
+
+    color: {
+      type: String,
+      enum: ["w", "b"],
+      required: true,
+    },
+
+    type: {
+      type: String,
+      enum: [
+        "offensive",
+        "defensive",
+        "accuracy",
+        "punishment",
+      ] satisfies TacticalEventType[],
+      required: true,
+    },
+
+    score: {
+      type: Number,
+      required: true,
+      min: 0,
+      max: 100,
+    },
+
+    weight: {
+      type: Number,
+      required: true,
+      min: 0,
+    },
+
+    bestMoveUci: {
+      type: String,
+      required: true,
+    },
+
+    playedMoveUci: {
+      type: String,
+      required: true,
+    },
+
+    evaluationLoss: {
+      type: Number,
+      required: true,
+      min: 0,
+    },
+
+    description: {
+      type: String,
+      required: true,
+      maxlength: 500,
+    },
+  },
+  {
+    _id: false,
+  }
+);
+
+const tacticalPlayAnalysisSchema =
+  new Schema<TacticalPlayAnalysis>(
+    {
+      score: {
+        type: Number,
+        min: 0,
+        max: 100,
+        default: null,
+      },
+
+      opportunities: {
+        type: Number,
+        default: 0,
+        min: 0,
+      },
+
+      successful: {
+        type: Number,
+        default: 0,
+        min: 0,
+      },
+
+      missed: {
+        type: Number,
+        default: 0,
+        min: 0,
+      },
+
+      defensiveResources: {
+        type: Number,
+        default: 0,
+        min: 0,
+      },
+
+      tacticalErrors: {
+        type: Number,
+        default: 0,
+        min: 0,
+      },
+
+      offensive: {
+        type: Number,
+        min: 0,
+        max: 100,
+        default: null,
+      },
+
+      defensive: {
+        type: Number,
+        min: 0,
+        max: 100,
+        default: null,
+      },
+
+      accuracy: {
+        type: Number,
+        min: 0,
+        max: 100,
+        default: null,
+      },
+
+      punishment: {
+        type: Number,
+        min: 0,
+        max: 100,
+        default: null,
+      },
+
+      sampledPositions: {
+        type: Number,
+        default: 0,
+        min: 0,
+      },
+
+      events: {
+        type: [tacticalPlayEventSchema],
+        default: [],
+      },
+    },
+    {
+      _id: false,
+    }
+  );
+// Quality of exchanges made during the game
+
+const exchangeQualityAnalysisSchema =
+  new Schema<ExchangeQualityAnalysis>(
+    {
+      score: {
+        type: Number,
+        min: 0,
+        max: 100,
+      },
+
+      totalExchanges: {
+        type: Number,
+        default: 0,
+        min: 0,
+      },
+
+      favorable: {
+        type: Number,
+        default: 0,
+        min: 0,
+      },
+
+      equal: {
+        type: Number,
+        default: 0,
+        min: 0,
+      },
+
+      unfavorable: {
+        type: Number,
+        default: 0,
+        min: 0,
+      },
+    },
+    {
+      _id: false,
+    }
+  );
+
+// Pawn structure throughout the game
+
+const pawnStructureAnalysisSchema =
+  new Schema<PawnStructureAnalysis>(
+    {
+      score: {
+        type: Number,
+        min: 0,
+        max: 100,
+      },
+
+      sampledPositions: {
+        type: Number,
+        default: 0,
+        min: 0,
+      },
+
+      doubledPawns: {
+        type: Number,
+        default: 0,
+        min: 0,
+      },
+
+      isolatedPawns: {
+        type: Number,
+        default: 0,
+        min: 0,
+      },
+
+      backwardPawns: {
+        type: Number,
+        default: 0,
+        min: 0,
+      },
+
+      passedPawns: {
+        type: Number,
+        default: 0,
+        min: 0,
+      },
+
+      connectedPawns: {
+        type: Number,
+        default: 0,
+        min: 0,
+      },
+
+      pawnIslands: {
+        type: Number,
+        default: 0,
+        min: 0,
+      },
+    },
+    {
+      _id: false,
+    }
+  );
+
+// Other game-wide performance metrics
+
+const gameMetricAnalysisSchema = new Schema<GameMetricAnalysis>(
+  {
+    score: {
+      type: Number,
+      min: 0,
+      max: 100,
+    },
+  },
+  {
+    _id: false,
+  }
+);
+
+// Complete analysis breakdown for one player
+
+const gameAnalysisBreakdownSchema = new Schema(
+  {
+    pieceActivity: {
+      type: pieceActivityAnalysisSchema,
+      default: () => ({}),
+    },
+
+    tacticalPlay: {
+      type: tacticalPlayAnalysisSchema,
+      default: () => ({}),
+    },
+
+    exchangeQuality: {
+      type: exchangeQualityAnalysisSchema,
+      default: () => ({}),
+    },
+
+    pawnStructure: {
+      type: pawnStructureAnalysisSchema,
+      default: () => ({}),
+    },
+
+    kingSafety: {
+      type: gameMetricAnalysisSchema,
+      default: () => ({}),
+    },
+
+    positionalPlay: {
+      type: gameMetricAnalysisSchema,
+      default: () => ({}),
+    },
+
+    spaceControl: {
+      type: gameMetricAnalysisSchema,
+      default: () => ({}),
+    },
+
+    development: {
+      type: gameMetricAnalysisSchema,
+      default: () => ({}),
+    },
+  },
+  {
+    _id: false,
+  }
+);
+
+// --------------------------------------------------
+// PLAYER REVIEW
+// --------------------------------------------------
+
+const playerReviewSchema = new Schema<PlayerReview>(
+  {
+    accuracy: {
+      type: Number,
+      default: 0,
+      min: 0,
+      max: 100,
+    },
+
+    counts: {
+      type: classificationCountsSchema,
+      default: () => ({}),
+    },
+
+    phases: {
+      type: playerPhaseReviewSchema,
+      default: () => ({}),
+    },
+
+    analysis: {
+      type: gameAnalysisBreakdownSchema,
+      default: () => ({}),
+    },
+  },
+  {
+    _id: false,
+  }
+);
+
+// --------------------------------------------------
+// INDIVIDUAL MOVE REVIEW
+// --------------------------------------------------
+
+const moveReviewSchema = new Schema<GameReviewMove>(
+  {
+    nodeId: {
+      type: String,
+      required: true,
+    },
+
+    ply: {
+      type: Number,
+      required: true,
+      min: 1,
+    },
+
+    classification: {
+      type: String,
+      enum: CLASSIFICATIONS,
+      required: true,
+    },
+
+    phase: {
+      type: String,
+      enum: PHASES,
+      required: true,
+    },
+
+    mistakeExplanation: {
+      type: String,
+      maxlength: 1000,
+    },
+
+    evaluationBeforeWhiteCp: {
+      type: Number,
+      required: true,
+    },
+
+    evaluationAfterWhiteCp: {
+      type: Number,
+      required: true,
+    },
+
+    expectedPointsLoss: {
+      type: Number,
+      required: true,
+      min: 0,
+    },
+
+    bestMoveUci: {
+      type: String,
+      required: true,
+    },
+
+    bestLineUci: {
+      type: [String],
+      default: [],
+    },
+  },
+  {
+    _id: false,
+  }
+);
+
+// --------------------------------------------------
+// PAWN STRUCTURE SNAPSHOTS
+// --------------------------------------------------
+
+const pawnStructureFeatureSchema = new Schema<PawnStructureFeature>(
+  {
+    type: {
+      type: String,
+      enum: PAWN_STRUCTURE_FEATURES,
+      required: true,
+    },
+
+    color: {
+      type: String,
+      enum: ["white", "black"],
+      required: true,
+    },
+
+    squares: {
+      type: [String],
+      default: [],
+    },
+
+    description: {
+      type: String,
+      required: true,
+      maxlength: 500,
+    },
+  },
+  {
+    _id: false,
+  }
+);
+
+const pawnStructureSnapshotSchema =
+  new Schema<PawnStructureSnapshot>(
+    {
+      nodeId: {
+        type: String,
+        required: true,
+      },
+
+      ply: {
+        type: Number,
+        required: true,
+        min: 0,
+      },
+
+      fen: {
+        type: String,
+        required: true,
+      },
+
+      features: {
+        type: [pawnStructureFeatureSchema],
+        default: [],
+      },
+    },
+    {
+      _id: false,
+    }
+  );
+
+// --------------------------------------------------
+// CRITICAL MOMENTS
+// --------------------------------------------------
+
+const criticalMomentSchema = new Schema<CriticalMoment>(
+  {
+    nodeId: {
+      type: String,
+      required: true,
+    },
+
+    ply: {
+      type: Number,
+      required: true,
+      min: 1,
+    },
+
+    fen: {
+      type: String,
+      required: true,
+    },
+
+    sideToMove: {
+      type: String,
+      enum: ["white", "black"],
+      required: true,
+    },
+
+    moveUci: {
+      type: String,
+      required: true,
+    },
+
+    reason: {
+      type: String,
+      required: true,
+      maxlength: 500,
+    },
+
+    classification: {
+      type: String,
+      enum: CLASSIFICATIONS,
+    },
+
+    evaluationBeforeWhiteCp: {
+      type: Number,
+      required: true,
+    },
+
+    evaluationAfterWhiteCp: {
+      type: Number,
+      required: true,
+    },
+  },
+  {
+    _id: false,
+  }
+);
+
+// --------------------------------------------------
+// FINAL AI REPORT
+// --------------------------------------------------
+
+const aiReportSchema = new Schema<GameAIReport>(
+  {
+    summary: {
+      type: String,
+      required: true,
+      maxlength: 2000,
+    },
+
+    strengths: {
+      type: [String],
+      default: [],
+    },
+
+    weaknesses: {
+      type: [String],
+      default: [],
+    },
+
+    recommendations: {
+      type: [String],
+      default: [],
+    },
+
+    generatedAt: {
+      type: Date,
+      required: true,
+    },
+  },
+  {
+    _id: false,
+  }
+);
+
+// --------------------------------------------------
+// MAIN GAME REVIEW
+// --------------------------------------------------
+
 const gameReviewSchema = new Schema<GameReview>(
   {
     gameId: {
@@ -97,6 +754,7 @@ const gameReviewSchema = new Schema<GameReview>(
       ref: "Game",
       required: true,
     },
+
     userId: {
       type: Schema.Types.ObjectId,
       ref: "User",
@@ -112,15 +770,18 @@ const gameReviewSchema = new Schema<GameReview>(
       type: String,
       required: true,
     },
+
     analysisVersion: {
       type: Number,
       required: true,
     },
+
     depth: {
       type: Number,
       required: true,
       min: 1,
     },
+
     multiPV: {
       type: Number,
       required: true,
@@ -129,7 +790,12 @@ const gameReviewSchema = new Schema<GameReview>(
 
     status: {
       type: String,
-      enum: ["pending", "processing", "completed", "failed"],
+      enum: [
+        "pending",
+        "processing",
+        "completed",
+        "failed",
+      ],
       default: "pending",
       required: true,
     },
@@ -139,11 +805,13 @@ const gameReviewSchema = new Schema<GameReview>(
       default: 0,
       min: 0,
     },
+
     totalPositions: {
       type: Number,
       default: 0,
       min: 0,
     },
+
     failureReason: {
       type: String,
       maxlength: 500,
@@ -153,6 +821,7 @@ const gameReviewSchema = new Schema<GameReview>(
       type: playerReviewSchema,
       default: () => ({}),
     },
+
     black: {
       type: playerReviewSchema,
       default: () => ({}),
@@ -162,6 +831,21 @@ const gameReviewSchema = new Schema<GameReview>(
       type: [moveReviewSchema],
       default: [],
     },
+
+    pawnStructures: {
+      type: [pawnStructureSnapshotSchema],
+      default: [],
+    },
+
+    criticalMoments: {
+      type: [criticalMomentSchema],
+      default: [],
+    },
+
+    aiReport: {
+      type: aiReportSchema,
+      default: undefined,
+    },
   },
   {
     timestamps: true,
@@ -170,17 +854,23 @@ const gameReviewSchema = new Schema<GameReview>(
   }
 );
 
-// One current review per game.
+// --------------------------------------------------
+// INDEXES
+// --------------------------------------------------
+
 gameReviewSchema.index(
   { gameId: 1 },
   { unique: true }
 );
 
-// Useful for finding a user's reviews.
 gameReviewSchema.index({
   userId: 1,
   updatedAt: -1,
 });
+
+// --------------------------------------------------
+// MODEL
+// --------------------------------------------------
 
 const GameReview =
   (models.GameReview as mongoose.Model<GameReview>) ||
