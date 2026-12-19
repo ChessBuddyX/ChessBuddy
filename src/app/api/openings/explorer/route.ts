@@ -14,6 +14,9 @@ export const GET = withAuth(
     const fen = searchParams.get("fen");
 
     const source = searchParams.get("source") ?? "lichess";
+    const movesParam = searchParams.get("moves");
+    const parsedMoves = movesParam ? Number(movesParam) : 5;
+    const movesLimit = Number.isFinite(parsedMoves) ? parsedMoves : 5;
 
     if (!fen) {
       return NextResponse.json(
@@ -38,6 +41,7 @@ export const GET = withAuth(
     const data = await getOpeningExplorer(
       fen,
       source as OpeningExplorerSource,
+      movesLimit,
     );
 
     return NextResponse.json({

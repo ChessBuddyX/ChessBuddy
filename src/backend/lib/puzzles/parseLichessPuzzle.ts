@@ -16,6 +16,7 @@ export interface LichessPuzzleResponse {
 
 export interface ParsedPuzzle {
   id: string;
+  initialFen: string;
   fen: string;
   rating: number;
   themes: string[];
@@ -31,6 +32,7 @@ export function parseLichessPuzzle(data: LichessPuzzleResponse): ParsedPuzzle {
 
   const history = game.history({ verbose: true });
   const puzzleGame = new Chess();
+  let initialFen = puzzleGame.fen();
   let lastMove: { from: string; to: string } | null = null;
 
   for (let i = 0; i <= data.puzzle.initialPly; i++) {
@@ -38,6 +40,10 @@ export function parseLichessPuzzle(data: LichessPuzzleResponse): ParsedPuzzle {
 
     if (!move) {
       throw new Error("Invalid puzzle position");
+    }
+
+    if (i === data.puzzle.initialPly) {
+      initialFen = puzzleGame.fen();
     }
 
     puzzleGame.move({
@@ -51,6 +57,7 @@ export function parseLichessPuzzle(data: LichessPuzzleResponse): ParsedPuzzle {
 
   return {
     id: data.puzzle.id,
+    initialFen,
     fen: puzzleGame.fen(),
     rating: data.puzzle.rating,
     themes: data.puzzle.themes,

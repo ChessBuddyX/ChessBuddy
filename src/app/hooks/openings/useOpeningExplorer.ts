@@ -23,8 +23,9 @@ export function useOpeningExplorer(
   fen: string,
   source: OpeningExplorerSource,
   enabled = true,
+  moves = 5,
 ) {
-  const requestKey = `${source}:${fen}`;
+  const requestKey = `${source}:${moves}:${fen}`;
   const cachedData = enabled
     ? (clientExplorerCache.get(requestKey) ?? null)
     : null;
@@ -56,6 +57,7 @@ export function useOpeningExplorer(
           const params = new URLSearchParams({
             fen,
             source,
+            moves: String(moves),
           });
 
           const response = await fetch(
@@ -112,7 +114,7 @@ export function useOpeningExplorer(
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [fen, source, enabled, requestKey, cachedData]);
+  }, [fen, source, enabled, moves, requestKey, cachedData]);
 
   if (!enabled || !fen) {
     return {

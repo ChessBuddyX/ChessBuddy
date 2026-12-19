@@ -20,6 +20,7 @@ import ChessBoard, {
 
 interface PuzzleData {
   id: string;
+  initialFen?: string;
   fen: string;
   rating: number;
   themes: string[];
@@ -73,8 +74,10 @@ export default function PuzzlesPage() {
     }
   }, []);
 
-  const applyLoadedPuzzle = useCallback(
-    (data: PuzzleData, mode: "daily" | "next") => {
+  const startPuzzleSequence = useCallback(
+    (data: PuzzleData, nextMode?: "daily" | "next") => {
+      clearTimers();
+
       const chess = new Chess(data.fen);
       const initialLastMove = data.lastMove ?? null;
       const initialAccuracy: MoveAccuracy | undefined = initialLastMove
@@ -91,18 +94,51 @@ export default function PuzzlesPage() {
       }
 
       setPuzzle(data);
-      setPuzzleMode(mode);
-      setPosition(chess.fen());
+      if (nextMode) {
+        setPuzzleMode(nextMode);
+      }
       setSolutionStep(0);
-      setLastMove(initialLastMove);
-      setMoveAccuracy(initialAccuracy);
       setHasWrongMove(false);
-      setIsWaitingOpponent(false);
       setHintLevel("none");
       setPuzzleOutcome("playing");
+
+      const canAnimateOpeningMove =
+        Boolean(data.initialFen) &&
+        Boolean(initialLastMove) &&
+        data.initialFen !== data.fen;
+
+      if (canAnimateOpeningMove && data.initialFen) {
+        setPosition(data.initialFen);
+        setLastMove(null);
+        setMoveAccuracy(undefined);
+        setIsWaitingOpponent(true);
+        setStatus("Opponent is playing...");
+
+        replyTimerRef.current = setTimeout(() => {
+          setPosition(data.fen);
+          setLastMove(initialLastMove);
+          setMoveAccuracy(initialAccuracy);
+          setIsWaitingOpponent(false);
+          setStatus("Find the best move.");
+          replyTimerRef.current = null;
+        }, 400);
+        return;
+      }
+
+      setPosition(chess.fen());
+      setLastMove(initialLastMove);
+      setMoveAccuracy(initialAccuracy);
+      setIsWaitingOpponent(false);
       setStatus("Find the best move.");
     },
-    [],
+    [clearTimers],
+  );
+
+  const applyLoadedPuzzle = useCallback(
+    (data: PuzzleData, mode: "daily" | "next") => {
+      startPuzzleSequence(data, mode);
+    },
+    [startPuzzleSequence],
   );
 
   const fetchDailyPuzzle = useCallback(async () => {
@@ -184,26 +220,9 @@ export default function PuzzlesPage() {
       return;
     }
 
-    // Restart the current puzzle from the beginning.
-    const freshChess = new Chess(puzzle.fen);
-    const initialLastMove = puzzle.lastMove ?? null;
-    const initialAccuracy: MoveAccuracy | undefined = initialLastMove
-      ? "Blunder"
-      : undefined;
-
-    chessRef.current = freshChess;
-    solutionIndexRef.current = 0;
-    lastValidMoveRef.current = initialLastMove;
-    lastValidAccuracyRef.current = initialAccuracy;
-
-    setPosition(freshChess.fen());
-    setSolutionStep(0);
-    setLastMove(initialLastMove);
-    setMoveAccuracy(initialAccuracy);
-    setHasWrongMove(false);
-    setPuzzleOutcome("playing");
-    setStatus("Find the best move.");
-  }, [clearTimers, hasWrongMove, puzzle]);
+    // Restart the current puzzle from the beginning, replaying the opening opponent move.
+    startPuzzleSequence(puzzle);
+  }, [clearTimers, hasWrongMove, puzzle, startPuzzleSequence]);
 
   const handleHint = useCallback(() => {
     if (
@@ -494,34 +513,51 @@ export default function PuzzlesPage() {
     !isFinished && !isPlayingSolution && !isWaitingOpponent && Boolean(puzzle);
 
   return (
-    <div className="min-h-full p-4 text-foreground sm:p-6">
-      <div className="mx-auto max-w-6xl">
-        {/* Header */}
-        <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <div className="mb-2 flex items-center gap-2 text-gold">
-              <Puzzle size={20} />
-              <span className="text-xs font-semibold uppercase tracking-[0.2em]">
-                ChessBuddy Training
-              </span>
+    <div className="min-h-dvh p-3 text-foreground sm:p-4 lg:flex lg:h-dvh lg:flex-col lg:overflow-hidden lg:p-4">
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 lg:min-h-0 lg:flex-1">
+        {/* Compact Single-Row Header */}
+        <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-surface px-4 py-2.5">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-gold/25 bg-gold/10 text-gold">
+              <Puzzle size={16} />
             </div>
 
-            <h1 className="text-3xl font-bold">
-              {puzzleMode === "daily" ? "Daily Puzzle" : "Tactical Puzzle"}
-            </h1>
+            <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+              <h1 className="truncate text-base font-bold tracking-tight sm:text-lg">
+                {puzzleMode === "daily" ? "Daily Puzzle" : "Tactical Puzzle"}
+              </h1>
 
-            <p className="mt-2 text-sm text-muted">
-              Sharpen your tactical vision with a new challenge.
-            </p>
+              <span className="hidden text-xs text-muted md:inline">
+                Sharpen your tactical vision with a new challenge
+              </span>
+            </div>
           </div>
-        </div>
+
+          {puzzle && (
+            <div className="flex shrink-0 items-center gap-2">
+              <span className="rounded-lg border border-border bg-background px-2.5 py-1 font-mono text-xs font-semibold text-gold tabular-nums">
+                Rating {puzzle.rating}
+              </span>
+
+              <span
+                className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold ${
+                  puzzleMode === "daily"
+                    ? "border-gold/25 bg-gold/10 text-gold"
+                    : "border-purple/25 bg-purple/10 text-purple"
+                }`}
+              >
+                {puzzleMode === "daily" ? "Daily Challenge" : "Practice"}
+              </span>
+            </div>
+          )}
+        </header>
 
         {loading ? (
-          <div className="flex min-h-96 items-center justify-center">
+          <div className="flex min-h-80 flex-1 items-center justify-center rounded-2xl border border-border bg-surface">
             <LoaderCircle className="animate-spin text-gold" size={32} />
           </div>
         ) : error ? (
-          <div className="rounded-xl border border-border bg-surface p-8 text-center">
+          <div className="rounded-2xl border border-border bg-surface p-8 text-center">
             <p className="text-red-400">{error}</p>
 
             <button
@@ -533,50 +569,47 @@ export default function PuzzlesPage() {
             </button>
           </div>
         ) : puzzle ? (
-          <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,650px)_minmax(290px,1fr)]">
-            {/* Chessboard */}
-            <div className="rounded-2xl border border-border bg-surface p-4 sm:p-6">
-              <div className="mb-5 flex items-center justify-between gap-3">
-                <div>
-                  <p className="text-xs text-muted">Your turn</p>
+          <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_380px] lg:grid-rows-1 lg:items-stretch xl:grid-cols-[minmax(0,1fr)_410px]">
+            {/* Left: Interactive Chessboard */}
+            <div className="flex min-w-0 flex-col rounded-2xl border border-border bg-surface p-3.5 sm:p-4 lg:h-full lg:min-h-0 lg:justify-between">
+              <div className="mb-2.5 flex shrink-0 items-center justify-between gap-3">
+                <span className="rounded-md border border-border bg-background px-3 py-1 text-xs font-semibold text-foreground">
+                  {orientation === "white" ? "White to move" : "Black to move"}
+                </span>
 
-                  <p className="mt-1 font-semibold">
-                    {orientation === "white" ? "White" : "Black"} to move
-                  </p>
-                </div>
-
-                <span
-                  className={`rounded-full border px-3 py-1 text-xs font-medium ${
-                    puzzleMode === "daily"
-                      ? "border-gold/25 bg-gold/10 text-gold"
-                      : "border-purple/25 bg-purple/10 text-purple"
-                  }`}
-                >
-                  {puzzleMode === "daily"
-                    ? "Daily Challenge"
-                    : "Practice Puzzle"}
+                <span className="font-mono text-xs text-muted tabular-nums">
+                  {Math.min(
+                    Math.ceil(solutionStep / 2),
+                    Math.ceil(puzzle.solution.length / 2),
+                  )}
+                  /{Math.ceil(puzzle.solution.length / 2)} moves
                 </span>
               </div>
 
-              <ChessBoard
-                key={puzzle.id}
-                position={position}
-                bestMove={revealedArrow}
-                moveAccuracy={moveAccuracy}
-                lastMove={lastMove}
-                hintSquares={hintSquares}
-                boardOrientation={orientation}
-                isDraggable={canInteractBoard}
-                onPieceDrop={handlePieceDrop}
-                showAccuracy={Boolean(moveAccuracy)}
-              />
+              <div className="flex min-h-0 flex-1 items-center justify-center">
+                <div className="w-full max-w-156 lg:max-w-[min(39rem,max(18rem,calc(100dvh-13.5rem)))]">
+                  <ChessBoard
+                    key={puzzle.id}
+                    position={position}
+                    bestMove={revealedArrow}
+                    moveAccuracy={moveAccuracy}
+                    lastMove={lastMove}
+                    hintSquares={hintSquares}
+                    boardOrientation={orientation}
+                    isDraggable={canInteractBoard}
+                    onPieceDrop={handlePieceDrop}
+                    showAccuracy={Boolean(moveAccuracy)}
+                    className="max-w-full"
+                  />
+                </div>
+              </div>
             </div>
 
-            {/* Right column: Status, Action Controls & Puzzle Information */}
-            <div className="space-y-5">
+            {/* Right: Bounded Status, Controls & Puzzle Information */}
+            <aside className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-border bg-surface lg:h-full">
               {/* Puzzle Status & Action Controls */}
-              <div className="rounded-2xl border border-border bg-surface p-5">
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface-elevated p-4">
+              <div className="shrink-0 border-b border-border p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface-elevated px-3.5 py-2.5">
                   <p
                     className={`text-sm font-medium ${
                       puzzleOutcome === "solved"
@@ -600,16 +633,16 @@ export default function PuzzlesPage() {
                       Math.ceil(solutionStep / 2),
                       Math.ceil(puzzle.solution.length / 2),
                     )}
-                    /{Math.ceil(puzzle.solution.length / 2)} moves
+                    /{Math.ceil(puzzle.solution.length / 2)}
                   </span>
                 </div>
 
-                <div className="mt-4 grid grid-cols-2 gap-2.5">
+                <div className="mt-3 grid grid-cols-2 gap-2">
                   <button
                     type="button"
                     onClick={handleRetry}
                     disabled={!canRetry}
-                    className={`inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-40 ${
+                    className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-40 ${
                       hasWrongMove
                         ? "border-gold/55 bg-gold/15 text-gold hover:bg-gold/25"
                         : "border-border bg-surface-elevated text-cream hover:border-purple/40 hover:text-foreground"
@@ -627,7 +660,7 @@ export default function PuzzlesPage() {
                     type="button"
                     onClick={handleHint}
                     disabled={!canHint}
-                    className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-border bg-surface-elevated px-3.5 py-2.5 text-xs font-semibold text-purple transition-all hover:border-purple/45 hover:bg-purple/10 disabled:cursor-not-allowed disabled:opacity-40"
+                    className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-border bg-surface-elevated px-3 py-2 text-xs font-semibold text-purple transition-all hover:border-purple/45 hover:bg-purple/10 disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <Lightbulb size={14} />
                     Hint
@@ -637,7 +670,7 @@ export default function PuzzlesPage() {
                     <button
                       type="button"
                       onClick={handleRevealMove}
-                      className="col-span-2 inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-gold/45 bg-gold/15 px-3.5 py-2.5 text-xs font-semibold text-gold transition-all hover:bg-gold/25"
+                      className="col-span-2 inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-gold/45 bg-gold/15 px-3 py-2 text-xs font-semibold text-gold transition-all hover:bg-gold/25"
                     >
                       <Eye size={14} />
                       Reveal Move
@@ -648,68 +681,71 @@ export default function PuzzlesPage() {
                     type="button"
                     onClick={handleShowSolution}
                     disabled={!canShowSolution}
-                    className="col-span-2 inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-border bg-surface-elevated px-3.5 py-2.5 text-xs font-semibold text-cream transition-all hover:border-gold/40 hover:text-gold disabled:cursor-not-allowed disabled:opacity-40"
+                    className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-border bg-surface-elevated px-3 py-2 text-xs font-semibold text-cream transition-all hover:border-gold/40 hover:text-gold disabled:cursor-not-allowed disabled:opacity-40"
                   >
                     <Play size={14} />
-                    {isPlayingSolution ? "Playing..." : "Show Solution"}
+                    {isPlayingSolution ? "Playing..." : "Solution"}
                   </button>
 
                   <button
                     type="button"
                     onClick={handleNextPuzzle}
                     disabled={loadingNext}
-                    className="col-span-2 inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {loadingNext ? (
                       <LoaderCircle size={14} className="animate-spin" />
                     ) : (
                       <ArrowRight size={14} />
                     )}
-                    {loadingNext ? "Loading next puzzle..." : "Next Puzzle"}
+                    {loadingNext ? "Loading..." : "Next Puzzle"}
                   </button>
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-border bg-surface p-5">
-                <p className="text-sm text-muted">Puzzle Rating</p>
+              {/* Scrollable Puzzle Details */}
+              <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-4">
+                <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-background/55 p-3.5">
+                  <div>
+                    <p className="text-[11px] font-medium text-muted">
+                      Puzzle Rating
+                    </p>
+                    <p className="mt-1 font-mono text-2xl font-bold text-gold tabular-nums">
+                      {puzzle.rating}
+                    </p>
+                  </div>
 
-                <p className="mt-2 font-mono text-4xl font-bold text-gold tabular-nums">
-                  {puzzle.rating}
-                </p>
+                  <div>
+                    <p className="text-[11px] font-medium text-muted">
+                      Solved Attempts
+                    </p>
+                    <p className="mt-1 font-mono text-xl font-bold text-foreground tabular-nums">
+                      {puzzle.plays.toLocaleString()}
+                    </p>
+                    <p className="mt-0.5 truncate font-mono text-[10px] text-muted">
+                      ID: {puzzle.id}
+                    </p>
+                  </div>
+                </div>
 
-                <p className="mt-1 text-xs text-muted">Difficulty rating</p>
-              </div>
+                <div className="rounded-xl border border-border bg-background/55 p-3.5">
+                  <h2 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-muted">
+                    Themes
+                  </h2>
 
-              <div className="rounded-2xl border border-border bg-surface p-5">
-                <h2 className="mb-4 font-semibold">Themes</h2>
-
-                <div className="flex flex-wrap gap-2">
-                  {puzzle.themes.map((theme) => (
-                    <span
-                      key={theme}
-                      className="rounded-full border border-purple/20 bg-purple/10 px-3 py-1.5 text-xs text-purple"
-                    >
-                      {theme.replace(/([A-Z])/g, " $1")}
-                    </span>
-                  ))}
+                  <div className="flex flex-wrap gap-1.5">
+                    {puzzle.themes.map((theme) => (
+                      <span
+                        key={theme}
+                        className="rounded-full border border-purple/25 bg-purple/10 px-2.5 py-1 text-xs font-medium text-purple"
+                      >
+                        {theme.replace(/([A-Z])/g, " $1")}
+                      </span>
+                    ))}
+                  </div>
                 </div>
               </div>
-
-              <div className="rounded-2xl border border-border bg-surface p-5">
-                <h2 className="font-semibold">Puzzle Statistics</h2>
-
-                <p className="mt-3 text-sm text-muted">
-                  Solved attempts:{" "}
-                  <span className="font-medium text-foreground">
-                    {puzzle.plays.toLocaleString()}
-                  </span>
-                </p>
-
-                <p className="mt-2 text-xs text-muted">
-                  Puzzle ID: {puzzle.id}
-                </p>
-              </div>
-            </div>
+            </aside>
           </div>
         ) : null}
       </div>
