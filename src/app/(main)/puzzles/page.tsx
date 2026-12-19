@@ -2,10 +2,21 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import axios from "axios";
-import { LoaderCircle, Puzzle, RefreshCw } from "lucide-react";
+import {
+  ArrowRight,
+  Eye,
+  Lightbulb,
+  LoaderCircle,
+  Play,
+  Puzzle,
+  RotateCcw,
+} from "lucide-react";
 import { Chess } from "chess.js";
 
-import ChessBoard from "@/app/components/chess/ChessBoard";
+import ChessBoard, {
+  type MoveAccuracy,
+  type PromotionPiece,
+} from "@/app/components/chess/ChessBoard";
 
 interface PuzzleData {
   id: string;
@@ -15,76 +26,348 @@ interface PuzzleData {
   plays: number;
   solution: string[];
   initialPly: number;
+  lastMove?: { from: string; to: string } | null;
 }
+
+type HintLevel = "none" | "piece" | "move";
+type PuzzleOutcome = "playing" | "playing-solution" | "solved" | "solution";
 
 export default function PuzzlesPage() {
   const [puzzle, setPuzzle] = useState<PuzzleData | null>(null);
+  const [puzzleMode, setPuzzleMode] = useState<"daily" | "next">("daily");
   const [loading, setLoading] = useState(true);
+  const [loadingNext, setLoadingNext] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const chessRef = useRef<Chess | null>(null);
   const solutionIndexRef = useRef(0);
+  const lastValidMoveRef = useRef<{ from: string; to: string } | null>(null);
+  const lastValidAccuracyRef = useRef<MoveAccuracy | undefined>(undefined);
   const replyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const solutionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const seenPuzzleIdsRef = useRef<string[]>([]);
 
   const [position, setPosition] = useState("");
   const [status, setStatus] = useState("Find the best move.");
+  const [solutionStep, setSolutionStep] = useState(0);
+  const [lastMove, setLastMove] = useState<{ from: string; to: string } | null>(
+    null,
+  );
+  const [moveAccuracy, setMoveAccuracy] = useState<MoveAccuracy | undefined>(
+    undefined,
+  );
+  const [hasWrongMove, setHasWrongMove] = useState(false);
+  const [isWaitingOpponent, setIsWaitingOpponent] = useState(false);
+  const [hintLevel, setHintLevel] = useState<HintLevel>("none");
+  const [puzzleOutcome, setPuzzleOutcome] = useState<PuzzleOutcome>("playing");
 
-  const fetchPuzzle = useCallback(async () => {
-    try {
-      if (replyTimerRef.current) {
-        clearTimeout(replyTimerRef.current);
-        replyTimerRef.current = null;
+  const clearTimers = useCallback(() => {
+    if (replyTimerRef.current) {
+      clearTimeout(replyTimerRef.current);
+      replyTimerRef.current = null;
+    }
+
+    if (solutionTimerRef.current) {
+      clearTimeout(solutionTimerRef.current);
+      solutionTimerRef.current = null;
+    }
+  }, []);
+
+  const applyLoadedPuzzle = useCallback(
+    (data: PuzzleData, mode: "daily" | "next") => {
+      const chess = new Chess(data.fen);
+      const initialLastMove = data.lastMove ?? null;
+      const initialAccuracy: MoveAccuracy | undefined = initialLastMove
+        ? "Blunder"
+        : undefined;
+
+      chessRef.current = chess;
+      solutionIndexRef.current = 0;
+      lastValidMoveRef.current = initialLastMove;
+      lastValidAccuracyRef.current = initialAccuracy;
+
+      if (!seenPuzzleIdsRef.current.includes(data.id)) {
+        seenPuzzleIdsRef.current.push(data.id);
       }
 
+      setPuzzle(data);
+      setPuzzleMode(mode);
+      setPosition(chess.fen());
+      setSolutionStep(0);
+      setLastMove(initialLastMove);
+      setMoveAccuracy(initialAccuracy);
+      setHasWrongMove(false);
+      setIsWaitingOpponent(false);
+      setHintLevel("none");
+      setPuzzleOutcome("playing");
+      setStatus("Find the best move.");
+    },
+    [],
+  );
+
+  const fetchDailyPuzzle = useCallback(async () => {
+    try {
+      clearTimers();
       setLoading(true);
       setError(null);
       setPuzzle(null);
 
       const { data } = await axios.get<PuzzleData>("/api/puzzles/daily");
-
-      const chess = new Chess(data.fen);
-
-      chessRef.current = chess;
-      solutionIndexRef.current = 0;
-
-      setPuzzle(data);
-      setPosition(chess.fen());
-      setStatus("Find the best move.");
+      applyLoadedPuzzle(data, "daily");
     } catch {
       setError("Couldn't load today's puzzle. Please try again.");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [applyLoadedPuzzle, clearTimers]);
+
+  const handleNextPuzzle = useCallback(async () => {
+    try {
+      clearTimers();
+      setLoadingNext(true);
+      setError(null);
+
+      const exclude = seenPuzzleIdsRef.current.slice(-20).join(",");
+      const { data } = await axios.get<PuzzleData>("/api/puzzles/next", {
+        params: exclude ? { exclude } : undefined,
+      });
+
+      applyLoadedPuzzle(data, "next");
+    } catch {
+      setError("Couldn't load another puzzle. Please try again.");
+    } finally {
+      setLoadingNext(false);
+    }
+  }, [applyLoadedPuzzle, clearTimers]);
 
   useEffect(() => {
-    fetchPuzzle();
+    let active = true;
+
+    async function loadDailyPuzzle() {
+      try {
+        const { data } = await axios.get<PuzzleData>("/api/puzzles/daily");
+
+        if (!active) return;
+        applyLoadedPuzzle(data, "daily");
+      } catch {
+        if (!active) return;
+        setError("Couldn't load today's puzzle. Please try again.");
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    void loadDailyPuzzle();
 
     return () => {
-      if (replyTimerRef.current) {
-        clearTimeout(replyTimerRef.current);
+      active = false;
+      clearTimers();
+    };
+  }, [applyLoadedPuzzle, clearTimers]);
+
+  const handleRetry = useCallback(() => {
+    if (!puzzle || !chessRef.current) return;
+
+    clearTimers();
+    setIsWaitingOpponent(false);
+    setHintLevel("none");
+
+    if (hasWrongMove) {
+      // Undo the wrong move and return to the valid puzzle position.
+      setPosition(chessRef.current.fen());
+      setLastMove(lastValidMoveRef.current);
+      setMoveAccuracy(lastValidAccuracyRef.current);
+      setHasWrongMove(false);
+      setStatus("Find the best move.");
+      return;
+    }
+
+    // Restart the current puzzle from the beginning.
+    const freshChess = new Chess(puzzle.fen);
+    const initialLastMove = puzzle.lastMove ?? null;
+    const initialAccuracy: MoveAccuracy | undefined = initialLastMove
+      ? "Blunder"
+      : undefined;
+
+    chessRef.current = freshChess;
+    solutionIndexRef.current = 0;
+    lastValidMoveRef.current = initialLastMove;
+    lastValidAccuracyRef.current = initialAccuracy;
+
+    setPosition(freshChess.fen());
+    setSolutionStep(0);
+    setLastMove(initialLastMove);
+    setMoveAccuracy(initialAccuracy);
+    setHasWrongMove(false);
+    setPuzzleOutcome("playing");
+    setStatus("Find the best move.");
+  }, [clearTimers, hasWrongMove, puzzle]);
+
+  const handleHint = useCallback(() => {
+    if (
+      !puzzle ||
+      !chessRef.current ||
+      puzzleOutcome !== "playing" ||
+      isWaitingOpponent
+    ) {
+      return;
+    }
+
+    // If a wrong move is currently shown, revert it before displaying the hint.
+    if (hasWrongMove) {
+      setPosition(chessRef.current.fen());
+      setLastMove(lastValidMoveRef.current);
+      setMoveAccuracy(lastValidAccuracyRef.current);
+      setHasWrongMove(false);
+    }
+
+    setHintLevel("piece");
+    setStatus("Hint: Move the highlighted piece.");
+  }, [hasWrongMove, isWaitingOpponent, puzzle, puzzleOutcome]);
+
+  const handleRevealMove = useCallback(() => {
+    if (
+      !puzzle ||
+      !chessRef.current ||
+      puzzleOutcome !== "playing" ||
+      isWaitingOpponent ||
+      hintLevel !== "piece"
+    ) {
+      return;
+    }
+
+    setHintLevel("move");
+    setStatus("Move revealed. Play it on the board.");
+  }, [hintLevel, isWaitingOpponent, puzzle, puzzleOutcome]);
+
+  const handleShowSolution = useCallback(() => {
+    if (
+      !puzzle ||
+      !chessRef.current ||
+      puzzleOutcome === "solved" ||
+      puzzleOutcome === "solution" ||
+      puzzleOutcome === "playing-solution"
+    ) {
+      return;
+    }
+
+    clearTimers();
+    setIsWaitingOpponent(false);
+    setHasWrongMove(false);
+    setHintLevel("none");
+    setPuzzleOutcome("playing-solution");
+    setStatus("Playing solution...");
+
+    const chess = chessRef.current;
+    setPosition(chess.fen());
+    setLastMove(lastValidMoveRef.current);
+    setMoveAccuracy(lastValidAccuracyRef.current);
+
+    const playNextSolutionMove = () => {
+      const nextIndex = solutionIndexRef.current;
+      const moveUci = puzzle.solution[nextIndex];
+
+      if (!moveUci) {
+        setPuzzleOutcome("solution");
+        setStatus("Solution complete.");
+        solutionTimerRef.current = null;
+        return;
+      }
+
+      try {
+        const from = moveUci.slice(0, 2);
+        const to = moveUci.slice(2, 4);
+        const promotion = moveUci[4] as PromotionPiece | undefined;
+
+        chess.move({
+          from,
+          to,
+          ...(promotion ? { promotion } : {}),
+        });
+
+        const played = { from, to };
+        const isFinal = nextIndex + 1 >= puzzle.solution.length;
+        const isPlayerTurn = nextIndex % 2 === 0;
+        const accuracy: MoveAccuracy =
+          isFinal && isPlayerTurn ? "Brilliant" : "Best";
+
+        lastValidMoveRef.current = played;
+        lastValidAccuracyRef.current = accuracy;
+        solutionIndexRef.current = nextIndex + 1;
+
+        setPosition(chess.fen());
+        setLastMove(played);
+        setMoveAccuracy(accuracy);
+        setSolutionStep(nextIndex + 1);
+
+        if (isFinal) {
+          setPuzzleOutcome("solution");
+          setStatus("Solution complete.");
+          solutionTimerRef.current = null;
+          return;
+        }
+
+        solutionTimerRef.current = setTimeout(playNextSolutionMove, 650);
+      } catch {
+        setPuzzleOutcome("playing");
+        setStatus("Unable to play the remaining solution.");
+        solutionTimerRef.current = null;
       }
     };
-  }, [fetchPuzzle]);
+
+    solutionTimerRef.current = setTimeout(playNextSolutionMove, 150);
+  }, [clearTimers, puzzle, puzzleOutcome]);
 
   const handlePieceDrop = useCallback(
-    (from: string, to: string): boolean => {
-      if (!puzzle || !chessRef.current) return false;
-
-      const expectedMove = puzzle.solution[solutionIndexRef.current];
-
-      if (!expectedMove) return false;
-
-      // Validate the player's move using UCI notation.
-      if (from + to !== expectedMove.slice(0, 4)) {
-        setStatus("Incorrect move. Try again.");
+    (
+      from: string,
+      to: string,
+      promotion: PromotionPiece = "q",
+    ): boolean => {
+      if (
+        !puzzle ||
+        !chessRef.current ||
+        puzzleOutcome !== "playing" ||
+        hasWrongMove ||
+        isWaitingOpponent
+      ) {
         return false;
       }
 
+      const expectedMove = puzzle.solution[solutionIndexRef.current];
+      if (!expectedMove) return false;
+
       const chess = chessRef.current;
+      const hasPromotion = expectedMove.length === 5;
+      const playedUci = hasPromotion ? `${from}${to}${promotion}` : `${from}${to}`;
+      const isCorrect = playedUci === expectedMove;
+
+      if (!isCorrect) {
+        // Play onto a temporary board to show the wrong move + Blunder accuracy badge.
+        const tempChess = new Chess(chess.fen());
+
+        try {
+          tempChess.move({
+            from,
+            to,
+            promotion,
+          });
+        } catch {
+          return false;
+        }
+
+        setPosition(tempChess.fen());
+        setLastMove({ from, to });
+        setMoveAccuracy("Blunder");
+        setHasWrongMove(true);
+        setHintLevel("none");
+        setStatus("Incorrect move. Click Retry to try again.");
+        return true;
+      }
 
       try {
-        // Execute the player's move.
         chess.move({
           from,
           to,
@@ -95,34 +378,56 @@ export default function PuzzlesPage() {
         return false;
       }
 
+      const playerMove = { from, to };
+      const isFinalMove = solutionIndexRef.current + 1 >= puzzle.solution.length;
+      const playerAccuracy: MoveAccuracy = isFinalMove ? "Brilliant" : "Best";
+
+      lastValidMoveRef.current = playerMove;
+      lastValidAccuracyRef.current = playerAccuracy;
+      solutionIndexRef.current += 1;
+
       setPosition(chess.fen());
+      setLastMove(playerMove);
+      setMoveAccuracy(playerAccuracy);
+      setSolutionStep(solutionIndexRef.current);
+      setHintLevel("none");
 
-      // Advance to the opponent's response.
-      solutionIndexRef.current++;
-
-      if (solutionIndexRef.current >= puzzle.solution.length) {
+      if (isFinalMove) {
+        setPuzzleOutcome("solved");
         setStatus("Puzzle solved!");
         return true;
       }
 
+      setIsWaitingOpponent(true);
       setStatus("Correct! Opponent is responding...");
 
       const opponentMove = puzzle.solution[solutionIndexRef.current];
 
-      // Prevent another move while the opponent is responding.
       replyTimerRef.current = setTimeout(() => {
         try {
+          const oppFrom = opponentMove.slice(0, 2);
+          const oppTo = opponentMove.slice(2, 4);
+
           chess.move({
-            from: opponentMove.slice(0, 2),
-            to: opponentMove.slice(2, 4),
+            from: oppFrom,
+            to: oppTo,
             ...(opponentMove[4] ? { promotion: opponentMove[4] } : {}),
           });
 
-          setPosition(chess.fen());
+          const oppPlayed = { from: oppFrom, to: oppTo };
+          const oppAccuracy: MoveAccuracy = "Best";
 
-          solutionIndexRef.current++;
+          lastValidMoveRef.current = oppPlayed;
+          lastValidAccuracyRef.current = oppAccuracy;
+          solutionIndexRef.current += 1;
+
+          setPosition(chess.fen());
+          setLastMove(oppPlayed);
+          setMoveAccuracy(oppAccuracy);
+          setSolutionStep(solutionIndexRef.current);
 
           if (solutionIndexRef.current >= puzzle.solution.length) {
+            setPuzzleOutcome("solved");
             setStatus("Puzzle solved!");
           } else {
             setStatus("Find the next move.");
@@ -130,35 +435,85 @@ export default function PuzzlesPage() {
         } catch {
           setStatus("Something went wrong with this puzzle.");
         } finally {
+          setIsWaitingOpponent(false);
           replyTimerRef.current = null;
         }
       }, 600);
 
       return true;
     },
-    [puzzle],
+    [hasWrongMove, isWaitingOpponent, puzzle, puzzleOutcome],
   );
 
-  const orientation =
-    puzzle?.fen.split(" ")[1] === "w" ? "white" : "black";
+  const orientation = puzzle?.fen.split(" ")[1] === "w" ? "white" : "black";
+  const currentExpectedMove = puzzle?.solution[solutionStep];
+
+  const hintSquares =
+    puzzleOutcome === "playing" && currentExpectedMove && hintLevel !== "none"
+      ? {
+          from: currentExpectedMove.slice(0, 2),
+          ...(hintLevel === "move"
+            ? { to: currentExpectedMove.slice(2, 4) }
+            : {}),
+        }
+      : null;
+
+  const revealedArrow =
+    puzzleOutcome === "playing" &&
+    currentExpectedMove &&
+    hintLevel === "move"
+      ? currentExpectedMove
+      : undefined;
+
+  const isPlayingSolution = puzzleOutcome === "playing-solution";
+  const isFinished = puzzleOutcome === "solved" || puzzleOutcome === "solution";
+  const canInteractBoard =
+    puzzleOutcome === "playing" &&
+    !hasWrongMove &&
+    !isWaitingOpponent &&
+    !isPlayingSolution;
+
+  const canRetry =
+    !isWaitingOpponent &&
+    !isPlayingSolution &&
+    (hasWrongMove || solutionStep > 0 || isFinished);
+
+  const canHint =
+    puzzleOutcome === "playing" &&
+    !isWaitingOpponent &&
+    hintLevel === "none" &&
+    Boolean(currentExpectedMove);
+
+  const showRevealMove =
+    puzzleOutcome === "playing" &&
+    !isWaitingOpponent &&
+    hintLevel === "piece" &&
+    Boolean(currentExpectedMove);
+
+  const canShowSolution =
+    !isFinished && !isPlayingSolution && !isWaitingOpponent && Boolean(puzzle);
 
   return (
-    <div className="min-h-full p-6 text-foreground">
+    <div className="min-h-full p-4 text-foreground sm:p-6">
       <div className="mx-auto max-w-6xl">
         {/* Header */}
-        <div className="mb-8">
-          <div className="mb-2 flex items-center gap-2 text-gold">
-            <Puzzle size={20} />
-            <span className="text-xs font-semibold uppercase tracking-[0.2em]">
-              ChessBuddy Training
-            </span>
+        <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <div className="mb-2 flex items-center gap-2 text-gold">
+              <Puzzle size={20} />
+              <span className="text-xs font-semibold uppercase tracking-[0.2em]">
+                ChessBuddy Training
+              </span>
+            </div>
+
+            <h1 className="text-3xl font-bold">
+              {puzzleMode === "daily" ? "Daily Puzzle" : "Tactical Puzzle"}
+            </h1>
+
+            <p className="mt-2 text-sm text-muted">
+              Sharpen your tactical vision with a new challenge.
+            </p>
           </div>
-
-          <h1 className="text-3xl font-bold">Daily Puzzle</h1>
-
-          <p className="mt-2 text-sm text-muted">
-            Sharpen your tactical vision with a new challenge.
-          </p>
         </div>
 
         {loading ? (
@@ -170,17 +525,18 @@ export default function PuzzlesPage() {
             <p className="text-red-400">{error}</p>
 
             <button
-              onClick={fetchPuzzle}
-              className="mt-4 rounded-lg bg-gold px-4 py-2 text-sm font-semibold text-black"
+              type="button"
+              onClick={puzzle ? handleNextPuzzle : fetchDailyPuzzle}
+              className="mt-4 cursor-pointer rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground"
             >
               Try again
             </button>
           </div>
         ) : puzzle ? (
-          <div className="grid gap-8 lg:grid-cols-[minmax(0,650px)_minmax(250px,1fr)]">
+          <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,650px)_minmax(290px,1fr)]">
             {/* Chessboard */}
             <div className="rounded-2xl border border-border bg-surface p-4 sm:p-6">
-              <div className="mb-5 flex items-center justify-between">
+              <div className="mb-5 flex items-center justify-between gap-3">
                 <div>
                   <p className="text-xs text-muted">Your turn</p>
 
@@ -189,40 +545,135 @@ export default function PuzzlesPage() {
                   </p>
                 </div>
 
-                <span className="rounded-full border border-gold/20 bg-gold/10 px-3 py-1 text-xs text-gold">
-                  Daily Challenge
+                <span
+                  className={`rounded-full border px-3 py-1 text-xs font-medium ${
+                    puzzleMode === "daily"
+                      ? "border-gold/25 bg-gold/10 text-gold"
+                      : "border-purple/25 bg-purple/10 text-purple"
+                  }`}
+                >
+                  {puzzleMode === "daily"
+                    ? "Daily Challenge"
+                    : "Practice Puzzle"}
                 </span>
               </div>
 
               <ChessBoard
+                key={puzzle.id}
                 position={position}
+                bestMove={revealedArrow}
+                moveAccuracy={moveAccuracy}
+                lastMove={lastMove}
+                hintSquares={hintSquares}
                 boardOrientation={orientation}
-                isDraggable={true}
+                isDraggable={canInteractBoard}
                 onPieceDrop={handlePieceDrop}
+                showAccuracy={Boolean(moveAccuracy)}
               />
-
-              {/* Puzzle Status */}
-              <div className="mt-5 rounded-xl border border-border bg-surface-elevated p-4">
-                <p
-                  className={`text-sm font-medium ${
-                    status === "Puzzle solved!"
-                      ? "text-green-400"
-                      : status.startsWith("Incorrect")
-                        ? "text-red-400"
-                        : "text-foreground"
-                  }`}
-                >
-                  {status}
-                </p>
-              </div>
             </div>
 
-            {/* Puzzle Information */}
+            {/* Right column: Status, Action Controls & Puzzle Information */}
             <div className="space-y-5">
+              {/* Puzzle Status & Action Controls */}
+              <div className="rounded-2xl border border-border bg-surface p-5">
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface-elevated p-4">
+                  <p
+                    className={`text-sm font-medium ${
+                      puzzleOutcome === "solved"
+                        ? "text-green"
+                        : hasWrongMove || status.startsWith("Incorrect")
+                          ? "text-red-400"
+                          : hintLevel === "piece"
+                            ? "text-purple"
+                            : hintLevel === "move" ||
+                                puzzleOutcome === "solution" ||
+                                isPlayingSolution
+                              ? "text-gold"
+                              : "text-foreground"
+                    }`}
+                  >
+                    {status}
+                  </p>
+
+                  <span className="font-mono text-xs text-muted tabular-nums">
+                    {Math.min(
+                      Math.ceil(solutionStep / 2),
+                      Math.ceil(puzzle.solution.length / 2),
+                    )}
+                    /{Math.ceil(puzzle.solution.length / 2)} moves
+                  </span>
+                </div>
+
+                <div className="mt-4 grid grid-cols-2 gap-2.5">
+                  <button
+                    type="button"
+                    onClick={handleRetry}
+                    disabled={!canRetry}
+                    className={`inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-40 ${
+                      hasWrongMove
+                        ? "border-gold/55 bg-gold/15 text-gold hover:bg-gold/25"
+                        : "border-border bg-surface-elevated text-cream hover:border-purple/40 hover:text-foreground"
+                    }`}
+                  >
+                    <RotateCcw size={14} />
+                    {hasWrongMove
+                      ? "Retry Move"
+                      : isFinished
+                        ? "Retry Puzzle"
+                        : "Retry"}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleHint}
+                    disabled={!canHint}
+                    className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-border bg-surface-elevated px-3.5 py-2.5 text-xs font-semibold text-purple transition-all hover:border-purple/45 hover:bg-purple/10 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <Lightbulb size={14} />
+                    Hint
+                  </button>
+
+                  {showRevealMove && (
+                    <button
+                      type="button"
+                      onClick={handleRevealMove}
+                      className="col-span-2 inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-gold/45 bg-gold/15 px-3.5 py-2.5 text-xs font-semibold text-gold transition-all hover:bg-gold/25"
+                    >
+                      <Eye size={14} />
+                      Reveal Move
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={handleShowSolution}
+                    disabled={!canShowSolution}
+                    className="col-span-2 inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-border bg-surface-elevated px-3.5 py-2.5 text-xs font-semibold text-cream transition-all hover:border-gold/40 hover:text-gold disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <Play size={14} />
+                    {isPlayingSolution ? "Playing..." : "Show Solution"}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleNextPuzzle}
+                    disabled={loadingNext}
+                    className="col-span-2 inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {loadingNext ? (
+                      <LoaderCircle size={14} className="animate-spin" />
+                    ) : (
+                      <ArrowRight size={14} />
+                    )}
+                    {loadingNext ? "Loading next puzzle..." : "Next Puzzle"}
+                  </button>
+                </div>
+              </div>
+
               <div className="rounded-2xl border border-border bg-surface p-5">
                 <p className="text-sm text-muted">Puzzle Rating</p>
 
-                <p className="mt-2 text-4xl font-bold text-gold">
+                <p className="mt-2 font-mono text-4xl font-bold text-gold tabular-nums">
                   {puzzle.rating}
                 </p>
 
@@ -258,14 +709,6 @@ export default function PuzzlesPage() {
                   Puzzle ID: {puzzle.id}
                 </p>
               </div>
-
-              <button
-                onClick={fetchPuzzle}
-                className="flex w-full items-center justify-center gap-2 rounded-xl border border-border bg-surface-elevated px-4 py-3 text-sm font-medium transition hover:bg-surface"
-              >
-                <RefreshCw size={16} />
-                Reload Daily Puzzle
-              </button>
             </div>
           </div>
         ) : null}
