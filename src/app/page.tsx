@@ -104,20 +104,87 @@ const features = [
 --------------------------------- */
 
 const GAME_MOVES = [
-  "c4", "e6", "Nf3", "d5", "d4", "Nf6",
-  "Nc3", "Be7", "Bg5", "O-O", "e3", "h6",
-  "Bh4", "b6", "cxd5", "Nxd5", "Bxe7", "Qxe7",
-  "Nxd5", "exd5", "Rc1", "Be6", "Qa4", "c5",
-  "Qa3", "Rc8", "Bb5", "a6", "dxc5", "bxc5",
-  "O-O", "Ra7", "Be2", "Nd7", "Nd4", "Qf8",
-  "Nxe6", "fxe6", "e4", "d4", "f4", "Qe7",
-  "e5", "Rb8", "Bc4", "Kh8", "Qh3", "Nf8",
-  "b3", "a5", "f5", "exf5", "Rxf5", "Nh7",
-  "Rcf1", "Qd8", "Qg3", "Re7", "h4", "Rbb7",
-  "e6", "Rbc7", "Qe5", "Qe8", "a4", "Qd8",
-  "R1f2", "Qe8", "R2f3", "Qd8", "Bd3", "Qe8",
-  "Qe4", "Nf6", "Rxf6", "gxf6", "Rxf6", "Kg8",
-  "Bc4", "Kh8", "Qf4",
+  "c4",
+  "e6",
+  "Nf3",
+  "d5",
+  "d4",
+  "Nf6",
+  "Nc3",
+  "Be7",
+  "Bg5",
+  "O-O",
+  "e3",
+  "h6",
+  "Bh4",
+  "b6",
+  "cxd5",
+  "Nxd5",
+  "Bxe7",
+  "Qxe7",
+  "Nxd5",
+  "exd5",
+  "Rc1",
+  "Be6",
+  "Qa4",
+  "c5",
+  "Qa3",
+  "Rc8",
+  "Bb5",
+  "a6",
+  "dxc5",
+  "bxc5",
+  "O-O",
+  "Ra7",
+  "Be2",
+  "Nd7",
+  "Nd4",
+  "Qf8",
+  "Nxe6",
+  "fxe6",
+  "e4",
+  "d4",
+  "f4",
+  "Qe7",
+  "e5",
+  "Rb8",
+  "Bc4",
+  "Kh8",
+  "Qh3",
+  "Nf8",
+  "b3",
+  "a5",
+  "f5",
+  "exf5",
+  "Rxf5",
+  "Nh7",
+  "Rcf1",
+  "Qd8",
+  "Qg3",
+  "Re7",
+  "h4",
+  "Rbb7",
+  "e6",
+  "Rbc7",
+  "Qe5",
+  "Qe8",
+  "a4",
+  "Qd8",
+  "R1f2",
+  "Qe8",
+  "R2f3",
+  "Qd8",
+  "Bd3",
+  "Qe8",
+  "Qe4",
+  "Nf6",
+  "Rxf6",
+  "gxf6",
+  "Rxf6",
+  "Kg8",
+  "Bc4",
+  "Kh8",
+  "Qf4",
 ];
 
 /* ---------------------------------
@@ -415,13 +482,9 @@ export default function Home() {
 
   const gameProgress = clamp((scrollProgress - 0.23) / 0.59);
 
-  const analysisTextProgress = smoothStep(
-    clamp((scrollProgress - 0.17) / 0.1),
-  );
+  const analysisTextProgress = smoothStep(clamp((scrollProgress - 0.17) / 0.1));
 
-  const gameTextProgress = smoothStep(
-    clamp((scrollProgress - 0.23) / 0.08),
-  );
+  const gameTextProgress = smoothStep(clamp((scrollProgress - 0.23) / 0.08));
 
   const currentPly = Math.min(
     GAME_MOVES.length,
@@ -495,8 +558,8 @@ export default function Home() {
     const x = (event.clientX - rect.left) / rect.width;
     const y = (event.clientY - rect.top) / rect.height;
 
-    const rotateY = (x - 0.5) * 10;
-    const rotateX = (0.5 - y) * 10;
+    const rotateY = (x - 0.5) * 18;
+    const rotateX = (0.5 - y) * 16;
 
     event.currentTarget.style.setProperty("--tilt-x", `${rotateX}deg`);
     event.currentTarget.style.setProperty("--tilt-y", `${rotateY}deg`);
@@ -825,9 +888,7 @@ export default function Home() {
             </div>
 
             {isBrilliantMove && (
-              <div className="brilliant-label">
-                ✦ THE EXCHANGE SACRIFICE
-              </div>
+              <div className="brilliant-label">✦ THE EXCHANGE SACRIFICE</div>
             )}
           </div>
 
@@ -908,8 +969,7 @@ export default function Home() {
 
             <h2>
               More than a game.
-              <br />
-              A way to <em>understand.</em>
+              <br />A way to <em>understand.</em>
             </h2>
 
             <p>

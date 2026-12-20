@@ -4,6 +4,7 @@ import mongoose from "mongoose";
 
 import { connectDB } from "@/backend/lib/mongodb";
 import Game from "@/backend/models/Game";
+import GameReview from "@/backend/models/GameReview";
 
 type AuthUser = {
     userId: string;
@@ -48,10 +49,16 @@ export async function deleteGame(
         );
     }
 
+    // Delete the associated game review.
+    await GameReview.deleteMany({
+        gameId: deletedGame._id,
+        userId: user.userId,
+    });
+
     return NextResponse.json(
         {
             success: true,
-            message: "Game deleted successfully",
+            message: "Game and its review deleted successfully",
         },
         { status: 200 }
     );

@@ -2183,5 +2183,466 @@ body {
 
 
 
+/* =================================
+   PREMIUM INTERACTIVE FEATURE CARDS
+================================= */
 
+.chessmind-page .feature-item {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
 
+  border: 1px solid rgba(185, 155, 255, 0.15);
+  border-radius: 20px;
+
+  background:
+    radial-gradient(
+      circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
+      rgba(185, 155, 255, 0.12),
+      transparent 45%
+    ),
+    linear-gradient(
+      145deg,
+      rgba(30, 22, 44, 0.96),
+      rgba(13, 10, 22, 0.98)
+    );
+
+  transform:
+    perspective(1000px)
+    rotateX(var(--tilt-x, 0deg))
+    rotateY(var(--tilt-y, 0deg));
+
+  transition:
+    transform 0.35s ease,
+    border-color 0.35s ease,
+    box-shadow 0.35s ease,
+    background 0.35s ease;
+
+  cursor: default;
+}
+
+.chessmind-page .feature-item:hover {
+  border-color: rgba(185, 155, 255, 0.3);
+
+  box-shadow:
+    0 20px 55px rgba(0, 0, 0, 0.35),
+    0 0 30px rgba(185, 155, 255, 0.12);
+}
+
+.chessmind-page .feature-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.chessmind-page .feature-number {
+  color: rgba(240, 232, 217, 0.45);
+  letter-spacing: 0.18em;
+  font-size: 0.75rem;
+}
+
+.chessmind-page .feature-icon {
+  display: grid;
+  place-items: center;
+
+  width: 58px;
+  height: 58px;
+
+  border: 1px solid rgba(185, 155, 255, 0.25);
+  border-radius: 16px;
+
+  background: rgba(185, 155, 255, 0.08);
+  color: #facc15;
+
+  font-size: 2rem;
+
+  transition:
+    transform 0.45s cubic-bezier(.2, .8, .2, 1),
+    background 0.35s ease,
+    box-shadow 0.35s ease;
+}
+
+.chessmind-page .feature-item:hover .feature-icon {
+  transform: translateY(-5px) rotate(-8deg) scale(1.1);
+
+  background: rgba(185, 155, 255, 0.17);
+
+  box-shadow:
+    0 0 25px rgba(185, 155, 255, 0.2);
+}
+
+.chessmind-page .feature-expanded {
+  display: grid;
+  grid-template-rows: 0fr;
+
+  opacity: 0;
+  max-height: 0;
+  overflow: hidden;
+
+  transition:
+    max-height 0.45s ease,
+    opacity 0.3s ease,
+    margin 0.35s ease;
+}
+
+.chessmind-page .feature-expanded.expanded {
+  max-height: 220px;
+  opacity: 1;
+  margin-top: 16px;
+}
+
+.chessmind-page .feature-expanded > p {
+  color: rgba(240, 232, 217, 0.75);
+  font-size: 0.88rem;
+  line-height: 1.7;
+}
+
+.chessmind-page .feature-expanded ul {
+  display: grid;
+  gap: 9px;
+  margin-top: 14px;
+  padding: 0;
+  list-style: none;
+}
+
+.chessmind-page .feature-expanded li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+
+  color: rgba(240, 232, 217, 0.8);
+  font-size: 0.8rem;
+}
+
+.chessmind-page .feature-expanded li span {
+  color: #facc15;
+}
+
+.chessmind-page .feature-explore {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+
+  width: 100%;
+  margin-top: 24px;
+  padding-top: 16px;
+
+  border-top: 1px solid rgba(185, 155, 255, 0.16);
+
+  color: #facc15;
+  font-size: 0.85rem;
+  font-weight: 600;
+
+  cursor: pointer;
+  transition: color 0.3s ease;
+}
+
+.chessmind-page .feature-explore:hover {
+  color: #fff;
+}
+
+.chessmind-page .feature-explore span {
+  display: inline-block;
+  transition: transform 0.3s ease;
+}
+
+.chessmind-page .feature-explore:hover span {
+  transform: translate(4px, -4px);
+}
+
+.chessmind-page .feature-explore .arrow-rotated {
+  transform: rotate(135deg);
+}
+
+/* Mobile adjustments */
+
+@media (max-width: 767px) {
+  .chessmind-page .feature-item {
+    transform: none;
+  }
+
+  .chessmind-page .feature-item:hover {
+    transform: translateY(-3px);
+  }
+
+  .chessmind-page .feature-expanded.expanded {
+    max-height: 240px;
+  }
+}
+
+/* Respect reduced-motion preferences */
+
+@media (prefers-reduced-motion: reduce) {
+  .chessmind-page .feature-item,
+  .chessmind-page .feature-icon,
+  .chessmind-page .feature-explore,
+  .chessmind-page .feature-expanded {
+    transition: none;
+  }
+}
+
+/* =================================
+   CONNECTED CARD HOVER EXPERIENCE
+================================= */
+
+.chessmind-page .feature-grid {
+  perspective: 1200px;
+}
+
+.chessmind-page .feature-item {
+  position: relative;
+  transform-style: preserve-3d;
+
+  transition:
+    transform 0.55s cubic-bezier(.2, .8, .2, 1),
+    opacity 0.45s ease,
+    filter 0.45s ease,
+    border-color 0.45s ease,
+    box-shadow 0.45s ease;
+}
+
+/* Active card moves forward */
+
+.chessmind-page .feature-item.feature-hovered {
+  transform:
+    perspective(1000px)
+    translate3d(0, -14px, 35px)
+    rotateX(var(--tilt-x, 0deg))
+    rotateY(var(--tilt-y, 0deg))
+    scale(1.025);
+
+  border-color: rgba(185, 155, 255, 0.3);
+
+  box-shadow:
+    0 25px 65px rgba(0, 0, 0, 0.4),
+    0 0 35px rgba(185, 155, 255, 0.2),
+    inset 0 0 25px rgba(185, 155, 255, 0.06);
+
+  z-index: 3;
+}
+
+/* Other cards gently recede */
+
+.chessmind-page .feature-item.feature-dimmed {
+  transform: scale(0.97);
+  opacity: 0.68;
+  filter: saturate(0.7);
+}
+
+/* Cursor-following spotlight */
+
+.chessmind-page .feature-item::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+
+  pointer-events: none;
+
+  background: radial-gradient(
+    300px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
+    rgba(185, 155, 255, 0.19),
+    rgba(250, 204, 21, 0.06) 35%,
+    transparent 72%
+  );
+
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+
+.chessmind-page .feature-item.feature-hovered::before {
+  opacity: 1;
+}
+
+/* Animated light sweep */
+
+.chessmind-page .feature-item::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -120%;
+  width: 65%;
+  height: 100%;
+
+  pointer-events: none;
+
+  background: linear-gradient(
+    110deg,
+    transparent,
+    rgba(255, 255, 255, 0.07),
+    transparent
+  );
+
+  transform: skewX(-20deg);
+}
+
+.chessmind-page .feature-item.feature-hovered::after {
+  left: 150%;
+  transition: left 0.85s ease;
+}
+
+/* Icon responds to the active card */
+
+.chessmind-page .feature-hovered .feature-icon {
+  transform: translateY(-7px) rotate(-12deg) scale(1.13);
+
+  border-color: rgba(250, 204, 21, 0.55);
+
+  box-shadow:
+    0 0 25px rgba(250, 204, 21, 0.15),
+    0 0 35px rgba(185, 155, 255, 0.2);
+}
+
+/* Mobile: no cursor-dependent dimming or tilt */
+
+@media (max-width: 767px) {
+  .chessmind-page .feature-item.feature-hovered,
+  .chessmind-page .feature-item.feature-dimmed {
+    transform: none;
+    opacity: 1;
+    filter: none;
+  }
+}
+
+/* Accessibility */
+
+@media (prefers-reduced-motion: reduce) {
+  .chessmind-page .feature-item,
+  .chessmind-page .feature-item::before,
+  .chessmind-page .feature-item::after {
+    transition: none !important;
+  }
+}
+
+/* =========================================
+   3D FEATURE CARD ENTRANCE
+========================================= */
+
+/* =========================================
+   SMOOTH FLOATING 3D CARD ENTRANCE
+========================================= */
+
+.chessmind-page .feature-grid {
+  perspective: 1800px;
+  perspective-origin: 50% 45%;
+  transform-style: preserve-3d;
+}
+
+.chessmind-page .feature-card-reveal {
+  opacity: 0;
+
+  transform:
+    translate3d(0, 100px, -180px)
+    rotateX(22deg)
+    rotateY(-8deg)
+    scale(.88);
+
+  transform-origin: center center;
+  transform-style: preserve-3d;
+
+  filter: blur(5px);
+
+  transition: none;
+}
+
+/* Smoothly float into position */
+
+.chessmind-page .features-inner.is-visible
+.feature-card-reveal {
+  animation: smoothCardFloatIn 1.6s
+    cubic-bezier(.22, 1, .36, 1)
+    var(--card-delay, 0ms) both;
+}
+
+@keyframes smoothCardFloatIn {
+  0% {
+    opacity: 0;
+    transform:
+      translate3d(0, 100px, -180px)
+      rotateX(22deg)
+      rotateY(-8deg)
+      scale(.88);
+    filter: blur(5px);
+  }
+
+  60% {
+    opacity: 1;
+    transform:
+      translate3d(0, -8px, 25px)
+      rotateX(-3deg)
+      rotateY(2deg)
+      scale(1.015);
+    filter: blur(0);
+  }
+
+  100% {
+    opacity: 1;
+    transform:
+      translate3d(0, 0, 0)
+      rotateX(0deg)
+      rotateY(0deg)
+      scale(1);
+    filter: blur(0);
+  }
+}
+
+/* Gentle floating after entrance */
+
+.chessmind-page .feature-card-reveal {
+  will-change: transform, opacity;
+}
+
+/* Mobile */
+
+@media (max-width: 767px) {
+  .chessmind-page .features-inner.is-visible
+  .feature-card-reveal {
+    animation-name: smoothMobileCardFloatIn;
+    animation-duration: 1.35s;
+  }
+
+  @keyframes smoothMobileCardFloatIn {
+    from {
+      opacity: 0;
+      transform:
+        translate3d(0, 65px, -90px)
+        rotateX(14deg)
+        scale(.92);
+      filter: blur(4px);
+    }
+
+    to {
+      opacity: 1;
+      transform: none;
+      filter: blur(0);
+    }
+  }
+}
+
+/* Reduced motion */
+
+@media (prefers-reduced-motion: reduce) {
+  .chessmind-page .feature-card-reveal,
+  .chessmind-page .features-inner.is-visible
+  .feature-card-reveal {
+    animation: none !important;
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+@keyframes featureGentleFloat {
+  0%, 100% {
+    translate: 0 0;
+  }
+
+  50% {
+    translate: 0 -7px;
+  }
+}
+
+.chessmind-page .feature-card-reveal {
+  animation:
+    featureGentleFloat 5s ease-in-out infinite;
+  animation-delay: calc(var(--card-delay, 0ms) + 1.6s);
+}

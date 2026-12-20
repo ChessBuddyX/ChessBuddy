@@ -1,4 +1,6 @@
+
 import { Chess } from "chess.js";
+import axios from "axios";
 
 import {
   explainMoveRequestSchema,
@@ -7,7 +9,6 @@ import {
 } from "@/backend/ai/moveExplanation-validation";
 
 import { buildMoveExplanationPrompt } from "./moveExplanationPrompt";
-import axios from "axios";
 
 function uciLineToSan(fen: string, pv: string): string[] {
   const chess = new Chess(fen);
@@ -20,7 +21,9 @@ function uciLineToSan(fen: string, pv: string): string[] {
       const move = chess.move({
         from: uci.slice(0, 2),
         to: uci.slice(2, 4),
-        ...(uci.length > 4 ? { promotion: uci[4].toLowerCase() } : {}),
+        ...(uci.length > 4
+          ? { promotion: uci[4].toLowerCase() }
+          : {}),
       });
 
       if (!move) break;
@@ -49,7 +52,10 @@ export async function explainMove(input: ExplainMoveRequest) {
   }
 
   const engineLinesInSan = {
-    bestLine: uciLineToSan(data.position.fenAfter, data.engineAfter.bestLine),
+    bestLine: uciLineToSan(
+      data.position.fenAfter,
+      data.engineAfter.bestLine,
+    ),
 
     alternatives: data.engineAfter.topMoves.map((line) => ({
       move: line.move,
@@ -61,36 +67,57 @@ export async function explainMove(input: ExplainMoveRequest) {
 
   const prompt = buildMoveExplanationPrompt(data, engineLinesInSan);
 
-  const { data: result } = await axios.post(
-    `https://api.groq.com/openai/v1/chat/completions`,
-    {
-      model,
-      messages: [
-        {
-          role: "user",
-          content: prompt,
+  let result;
+
+  try {
+    const response = await axios.post(
+      "https://api.groq.com/openai/v1/chat/completions",
+      {
+        model,
+        messages: [
+          {
+            role: "user",
+            content: prompt,
+          },
+        ],
+        max_completion_tokens: 1800,
+        reasoning_effort: "low",
+        response_format: {
+          type: "json_object",
         },
-      ],
-      temperature: 0.3,
-      max_completion_tokens: 1800,
-      response_format: {
-        type: "json_object",
       },
-    },
-    {
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
+      {
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${apiKey}`,
+        },
+        timeout: 120000,
       },
-      timeout: 120000,
-    },
-  );
+    );
+
+    result = response.data;
+  } catch (error) {
+    if (axios.isAxiosError(error)) {
+      console.error(
+        "Groq API Error:",
+        JSON.stringify(error.response?.data ?? error.message, null, 2),
+      );
+
+      throw new Error(
+        error.response?.data?.error?.message ||
+          "Failed to generate move explanation.",
+      );
+    }
+
+    throw error;
+  }
 
   const generatedText = result.choices?.[0]?.message?.content;
 
-  if (!generatedText) {
+  if (!generatedText || typeof generatedText !== "string") {
     throw new Error("LLM returned an empty response.");
   }
+
   let parsed: unknown;
 
   try {
