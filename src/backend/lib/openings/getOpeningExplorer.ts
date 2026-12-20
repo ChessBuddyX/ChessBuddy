@@ -54,6 +54,7 @@ function normalizeFen(fen: string): string {
 export async function getOpeningExplorer(
   fen: string,
   source: OpeningExplorerSource = "lichess",
+  movesLimit = 5,
 ): Promise<OpeningExplorerData> {
   const token = process.env.LICHESS_API_TOKEN;
 
@@ -66,7 +67,8 @@ export async function getOpeningExplorer(
 
   const normalizedFen = normalizeFen(fen);
 
-  const cacheKey = `${source}:${normalizedFen}`;
+  const clampedMoves = Math.max(1, Math.min(12, Math.floor(movesLimit)));
+  const cacheKey = `${source}:${clampedMoves}:${normalizedFen}`;
 
   // Return cached response if available.
   const cached = explorerCache.get(cacheKey);
@@ -79,7 +81,7 @@ export async function getOpeningExplorer(
 
   params.set("variant", "standard");
   params.set("fen", normalizedFen);
-  params.set("moves", "5");
+  params.set("moves", String(clampedMoves));
   params.set("topGames", "0");
 
   if (source === "lichess") {

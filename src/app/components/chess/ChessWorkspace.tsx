@@ -306,21 +306,21 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
   const canSave = status === "unsaved" || status === "error";
 
   return (
-    <section className="w-full">
-      {/* Page header */}
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="truncate text-2xl font-bold text-foreground sm:text-3xl">
+    <section className="flex w-full flex-col gap-3 xl:min-h-0 xl:flex-1">
+      {/* Compact single-row page header */}
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-surface px-4 py-2.5">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <h1 className="truncate text-base font-bold tracking-tight text-foreground sm:text-lg">
             {game.title}
           </h1>
 
-          <p className="mt-1 text-sm text-muted">
-            Play chess and review your moves.
-          </p>
+          <span className="hidden truncate text-xs text-muted md:inline">
+            Play chess and review your moves
+          </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2 text-sm">
+        <div className="flex shrink-0 flex-wrap items-center gap-3">
+          <div className="flex items-center gap-2 text-xs">
             <span
               className={`size-2 rounded-full ${
                 status === "saved"
@@ -338,7 +338,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
             <button
               type="button"
               onClick={retrySave}
-              className="cursor-pointer rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+              className="cursor-pointer rounded-xl bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
             >
               Retry Save
             </button>
@@ -347,20 +347,19 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
               type="button"
               onClick={() => void saveNow()}
               disabled={!canSave}
-              className="cursor-pointer rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+              className="cursor-pointer rounded-xl bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {status === "saving" ? "Saving..." : "Save Game"}
             </button>
           )}
         </div>
-      </div>
+      </header>
 
       {/* Main workspace */}
-      <div className="grid min-h-0 grid-cols-1 gap-5 xl:h-[calc(100dvh-11.5rem)] xl:min-h-140 xl:grid-cols-[minmax(0,1fr)_420px] xl:grid-rows-1 xl:gap-6">
-        {" "}
-        <div className="flex min-w-0 flex-col rounded-2xl border border-border bg-surface p-3.5 sm:p-5">
-          <div className="mb-3 flex items-center justify-between gap-3 sm:mb-4">
-            <span className="rounded-md border border-border bg-background px-3 py-1.5 text-xs font-medium text-muted">
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_420px] xl:grid-rows-1 xl:items-stretch">
+        <div className="flex min-w-0 flex-col rounded-2xl border border-border bg-surface p-3.5 sm:p-4 xl:h-full xl:min-h-0 xl:justify-between">
+          <div className="mb-2.5 flex shrink-0 items-center justify-between gap-3">
+            <span className="rounded-md border border-border bg-background px-3 py-1 text-xs font-medium text-muted">
               {turn === "w" ? "White to move" : "Black to move"}
             </span>
 
@@ -380,7 +379,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
           </div>
 
           <div className="flex min-h-0 flex-1 items-center justify-center">
-            <div className="mx-auto flex w-full max-w-2xl items-stretch gap-2.5 sm:gap-3.5 xl:max-w-[min(42rem,calc(100dvh-14rem))]">
+            <div className="mx-auto flex w-full max-w-2xl items-stretch gap-2.5 sm:gap-3.5 xl:max-w-[min(42rem,max(18rem,calc(100dvh-13.5rem)))]">
               <div className="min-w-0 flex-1">
                 <ChessBoard
                   position={fen}
@@ -405,7 +404,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
           </div>
         </div>
         {/* Right sidebar */}
-        <aside className="flex h-[min(88dvh,56rem)] min-h-0 min-w-0 w-full flex-col overflow-hidden rounded-2xl border border-border bg-surface xl:h-[calc(100%+3rem)] xl:w-105 xl:flex-none xl:self-start">
+        <aside className="flex h-[min(82dvh,52rem)] min-h-0 min-w-0 w-full flex-col overflow-hidden rounded-2xl border border-border bg-surface xl:h-full">
           {/* Three tabs */}
           <div className="flex shrink-0 border-b border-border">
             <SidebarTabButton

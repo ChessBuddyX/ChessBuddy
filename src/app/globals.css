@@ -887,7 +887,7 @@ body {
 
   position: relative;
 
-  padding: 145px 7% 155px;
+  padding: 88px 7% 64px;
 
   background:
     radial-gradient(
@@ -932,7 +932,8 @@ body {
 
 /* Features heading */
 
-.features-heading {
+.features-heading,
+.discovery-heading {
   max-width: 760px;
 }
 
@@ -962,10 +963,11 @@ body {
 }
 
 .features-heading h2,
+.discovery-heading h2,
 .final-cta h2 {
-  margin-top: 25px;
+  margin-top: 20px;
 
-  font-size: clamp(43px, 6.5vw, 82px);
+  font-size: clamp(40px, 6vw, 76px);
   line-height: .98;
 
   letter-spacing: -.075em;
@@ -973,19 +975,21 @@ body {
 }
 
 .features-heading h2 em,
+.discovery-heading h2 em,
 .final-cta h2 em {
   font-family: Georgia, serif;
   font-weight: 400;
   color: var(--gold-soft);
 }
 
-.features-heading > p {
-  max-width: 450px;
+.features-heading > p,
+.discovery-heading > p {
+  max-width: 520px;
 
-  margin-top: 26px;
+  margin-top: 20px;
 
   color: #aaa1b5;
-  line-height: 1.9;
+  line-height: 1.8;
   font-size: 14px;
 }
 
@@ -994,7 +998,7 @@ body {
 ========================================= */
 
 .feature-grid {
-  margin-top: 85px;
+  margin-top: 56px;
 
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1006,17 +1010,16 @@ body {
 .features-heading,
 .feature-item {
   opacity: 0;
-  transform: translateY(65px);
+  transform: translateY(48px);
 
   transition:
-    opacity 1.1s ease,
-    transform 1.3s cubic-bezier(0.16, 1, 0.3, 1);
+    opacity 0.85s ease,
+    transform 0.9s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .features-inner.is-visible .features-heading {
   opacity: 1;
   transform: translateY(0);
-  transition-delay: 150ms;
 }
 
 .features-inner.is-visible .feature-item {
@@ -1029,22 +1032,10 @@ body {
     translateY(0);
 }
 
-.features-inner.is-visible .feature-item:nth-child(1) {
-  transition-delay: 300ms;
-}
-
-.features-inner.is-visible .feature-item:nth-child(2) {
-  transition-delay: 500ms;
-}
-
-.features-inner.is-visible .feature-item:nth-child(3) {
-  transition-delay: 700ms;
-}
-
 .feature-item {
   position: relative;
 
-  min-height: 300px;
+  min-height: 280px;
   padding: 32px 28px;
 
   overflow: hidden;
@@ -1070,10 +1061,11 @@ body {
   transform-style: preserve-3d;
 
   transition:
-    transform 350ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    border-color 300ms ease,
-    box-shadow 300ms ease,
-    background 300ms ease;
+    opacity 0.7s ease,
+    transform 140ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    border-color 220ms ease,
+    box-shadow 220ms ease,
+    background 220ms ease;
 
   will-change: transform;
   cursor: pointer;
@@ -1209,7 +1201,7 @@ body {
 
   position: relative;
 
-  padding: 145px 20px 155px;
+  padding: 84px 20px 92px;
 
   overflow: hidden;
   text-align: center;
@@ -1874,7 +1866,7 @@ body {
   }
 
   .chess-features {
-    padding: 90px 22px 100px;
+    padding: 56px 22px;
   }
 
   .features-heading h2,

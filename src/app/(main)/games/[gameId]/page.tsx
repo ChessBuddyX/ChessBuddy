@@ -1,8 +1,6 @@
 import { Suspense } from "react";
 
 import ChessWorkspace from "@/app/components/chess/ChessWorkspace";
-import AppHeader from "@/app/components/layout/AppHeader";
-import AppSidebar from "@/app/components/layout/AppSidebar";
 
 interface GamePageProps {
   params: Promise<{
@@ -14,11 +12,11 @@ async function GameContent({ params }: GamePageProps) {
   const { gameId } = await params;
 
   return (
-    <>
-      <div className="mx-auto max-w-350 px-4 py-10 sm:px-6 lg:px-8">
+    <div className="min-h-dvh px-3 py-3 sm:px-5 sm:py-4 xl:flex xl:h-dvh xl:flex-col xl:overflow-hidden xl:p-4">
+      <div className="mx-auto flex w-full max-w-7xl flex-col xl:min-h-0 xl:flex-1">
         <ChessWorkspace gameId={gameId} />
       </div>
-    </>
+    </div>
   );
 }
 

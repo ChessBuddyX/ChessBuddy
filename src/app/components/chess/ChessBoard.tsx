@@ -13,9 +13,11 @@ import {
   TrendingUp,
   AlertTriangle,
   BookOpen,
+  X,
 } from "lucide-react";
 
-type MoveAccuracy =
+export type MoveAccuracy =
+  | "Wrong"
   | "Blunder"
   | "Mistake"
   | "Inaccuracy"
@@ -39,17 +41,18 @@ const PROMOTION_PIECES: {
   code: "Q" | "R" | "B" | "N";
   label: string;
 }[] = [
-  { piece: "q", code: "Q", label: "Queen" },
-  { piece: "r", code: "R", label: "Rook" },
-  { piece: "b", code: "B", label: "Bishop" },
-  { piece: "n", code: "N", label: "Knight" },
-];
+    { piece: "q", code: "Q", label: "Queen" },
+    { piece: "r", code: "R", label: "Rook" },
+    { piece: "b", code: "B", label: "Bishop" },
+    { piece: "n", code: "N", label: "Knight" },
+  ];
 
 interface ChessBoardProps {
   position?: string;
   bestMove?: string;
   moveAccuracy?: MoveAccuracy;
   lastMove?: { from: string; to: string } | null;
+  hintSquares?: { from?: string; to?: string } | null;
   boardOrientation?: "white" | "black";
   isDraggable?: boolean;
   onPieceDrop?: (
@@ -132,6 +135,17 @@ const ACCURACY_STYLES: Record<
     background: "rgba(217, 83, 79, 0.22)",
     symbol: "??",
   },
+  Wrong: {
+    color: "#EF4444",
+    background: "rgba(239, 68, 68, 0.22)",
+    symbol: (
+      <X
+        className="size-[62%] shrink-0"
+        strokeWidth={3}
+        aria-hidden="true"
+      />
+    ),
+  },
 };
 
 export default function ChessBoard({
@@ -139,6 +153,7 @@ export default function ChessBoard({
   bestMove,
   moveAccuracy,
   lastMove,
+  hintSquares,
   boardOrientation = "white",
   isDraggable = true,
   onPieceDrop,
@@ -258,6 +273,22 @@ export default function ChessBoard({
       }
     }
 
+    if (hintSquares?.from) {
+      styles[hintSquares.from] = {
+        ...styles[hintSquares.from],
+        backgroundColor: "color-mix(in srgb, var(--purple) 32%, transparent)",
+        boxShadow: "inset 0 0 0 3px var(--purple)",
+      };
+    }
+
+    if (hintSquares?.to) {
+      styles[hintSquares.to] = {
+        ...styles[hintSquares.to],
+        backgroundColor: "color-mix(in srgb, var(--gold) 32%, transparent)",
+        boxShadow: "inset 0 0 0 3px var(--gold)",
+      };
+    }
+
     if (activePromotion) {
       for (const square of [activePromotion.from, activePromotion.to]) {
         styles[square] = {
@@ -270,11 +301,13 @@ export default function ChessBoard({
     }
 
     return styles;
-  }, [selectedSquare, lastMove, legalMoves, activePromotion]);
+  }, [selectedSquare, lastMove, legalMoves, hintSquares, activePromotion]);
 
   // Handle clicking a square.
   const handleSquareClick = useCallback(
     ({ square }: { square: string; piece: unknown }) => {
+      if (!isDraggable) return;
+
       if (activePromotion) {
         setPendingPromotion(null);
         return;
@@ -331,6 +364,7 @@ export default function ChessBoard({
       setSelectedSquare(null);
     },
     [
+      isDraggable,
       activePromotion,
       position,
       selectedSquare,
@@ -404,12 +438,12 @@ export default function ChessBoard({
 
       arrows: bestMove
         ? [
-            {
-              startSquare: bestMove.substring(0, 2) as Square,
-              endSquare: bestMove.substring(2, 4) as Square,
-              color: "var(--blue)",
-            },
-          ]
+          {
+            startSquare: bestMove.substring(0, 2) as Square,
+            endSquare: bestMove.substring(2, 4) as Square,
+            color: "var(--blue)",
+          },
+        ]
         : undefined,
 
       squareStyles,
@@ -474,7 +508,7 @@ export default function ChessBoard({
           }}
         >
           <div
-            className="absolute top-[-14%] right-[-14%] flex size-[36%] min-h-4.5 min-w-4.5 items-center justify-center rounded-full border-[1.5px] border-white font-bold leading-none text-white shadow-md"
+            className="absolute top-[-14%] right-[-14%] flex size-[36%] min-h-4.5 min-w-4.5 items-center justify-center rounded-full border-[1.5px] border-background/85 font-bold leading-none text-white shadow-md"
             style={{
               backgroundColor: accuracyOverlay.color,
               fontSize: "clamp(9px, 2.2cqw, 14px)",
@@ -496,11 +530,10 @@ export default function ChessBoard({
         >
           <div
             onClick={(event) => event.stopPropagation()}
-            className={`absolute flex h-[50%] w-[12.5%] gap-0.5 rounded-xl border border-gold/55 bg-surface-elevated/95 p-1 shadow-[0_14px_34px_rgba(0,0,0,0.7),0_0_24px_color-mix(in_srgb,var(--purple)_22%,transparent)] ${
-              promotionLayout.isTopEdge
-                ? "top-0 flex-col"
-                : "bottom-0 flex-col-reverse"
-            }`}
+            className={`absolute flex h-[50%] w-[12.5%] gap-0.5 rounded-xl border border-gold/55 bg-surface-elevated/95 p-1 shadow-[0_14px_34px_rgba(0,0,0,0.7),0_0_24px_color-mix(in_srgb,var(--purple)_22%,transparent)] ${promotionLayout.isTopEdge
+              ? "top-0 flex-col"
+              : "bottom-0 flex-col-reverse"
+              }`}
             style={{ left: promotionLayout.left }}
           >
             {PROMOTION_PIECES.map((item) => {
