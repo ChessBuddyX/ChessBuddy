@@ -123,6 +123,7 @@ export async function getGameReview(
         "black.analysis": 1,
 
         // Move information for the evaluation graph.
+        "moves.nodeId": 1,
         "moves.ply": 1,
         "moves.classification": 1,
         "moves.evaluationBeforeWhiteCp": 1,
@@ -210,6 +211,7 @@ export async function getGameReview(
         },
 
         moves: review.moves.map((move) => ({
+          nodeId: move.nodeId,
           ply: move.ply,
           classification: move.classification,
 

@@ -14,13 +14,14 @@ import {
 export default function useChessEngine({
   fen,
   turn,
+  enabled = true,
 }: UseChessEngineProps) {
   const engine = useMemo(() => new Engine(), []);
 
   const [analysis, setAnalysis] =
     useState<EngineAnalysisState | null>(null);
 
-  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [completedFen, setCompletedFen] = useState<string | null>(null);
 
   const topMovesDepth = useRef(0);
 
@@ -35,8 +36,13 @@ export default function useChessEngine({
   }, [engine]);
 
   useEffect(() => {
+    if (!enabled) {
+      topMovesDepth.current = 0;
+      engine.stop();
+      return;
+    }
+
     topMovesDepth.current = 0;
-    setIsAnalyzing(true);
 
     const unsubscribe = engine.onMessage(
       ({
@@ -49,11 +55,11 @@ export default function useChessEngine({
       }) => {
         // The current search has finished.
         if (bestMove) {
-          setIsAnalyzing(false);
+          setCompletedFen(fen);
           return;
         }
 
-        if (!depth || depth < 10 || !pv || !multipv) return;
+        if (!depth || depth < 1 || !pv || !multipv) return;
 
         const multiplier = turn === "w" ? 1 : -1;
 
@@ -76,9 +82,7 @@ export default function useChessEngine({
 
         if (depth < topMovesDepth.current) return;
 
-        const isNewDepth = depth > topMovesDepth.current;
-
-        if (isNewDepth) {
+        if (depth > topMovesDepth.current) {
           topMovesDepth.current = depth;
         }
 
@@ -86,18 +90,16 @@ export default function useChessEngine({
           const current =
             previous?.fen === fen ? previous : null;
 
-          const lines = isNewDepth
-            ? []
-            : current?.topMoves ?? [];
+          const lines = current?.topMoves ?? [];
 
+          // Keep secondary ranks populated across depth transitions without duplicate moves.
           const topMoves = [
             ...lines.filter(
-              (line) => line.multipv !== multipv,
+              (line) =>
+                line.multipv !== multipv && line.move !== candidate.move,
             ),
             candidate,
-          ].sort(
-            (a, b) => a.multipv - b.multipv,
-          );
+          ].sort((a, b) => a.multipv - b.multipv);
 
           return {
             fen,
@@ -105,7 +107,7 @@ export default function useChessEngine({
               multipv === 1
                 ? evaluation
                 : current?.positionEvaluation ?? 0,
-            depth,
+            depth: Math.max(current?.depth ?? 0, depth),
             bestLine:
               multipv === 1
                 ? pv
@@ -128,10 +130,15 @@ export default function useChessEngine({
       unsubscribe();
       engine.stop();
     };
-  }, [fen, turn, engine]);
+  }, [fen, turn, enabled, engine]);
 
   const currentAnalysis =
     analysis?.fen === fen ? analysis : null;
+
+  const isComplete =
+    enabled && completedFen === fen && currentAnalysis !== null;
+
+  const isAnalyzing = enabled && completedFen !== fen;
 
   return {
     positionEvaluation:
@@ -149,6 +156,6 @@ export default function useChessEngine({
       currentAnalysis?.topMoves ?? [],
 
     isAnalyzing,
-    isComplete: !isAnalyzing && currentAnalysis !== null,
+    isComplete,
   };
 }

@@ -1,66 +1,106 @@
-
 "use client";
 
+import { useId, useState } from "react";
 import type {
     GameReviewMove,
     MoveClassification,
 } from "@/types/game-review";
 
+export type EvaluationGraphMove = Pick<
+    GameReviewMove,
+    | "nodeId"
+    | "ply"
+    | "classification"
+    | "evaluationBeforeWhiteCp"
+    | "evaluationAfterWhiteCp"
+>;
+
 interface EvaluationGraphProps {
-    moves: GameReviewMove[];
+    moves: EvaluationGraphMove[];
     currentNodeId: string;
-    onSelectMove: (nodeId: string) => void;
+    onSelectMove: (nodeId: string, ply: number) => void;
 }
 
-const COLORS: Record<MoveClassification, string> = {
-    brilliant: "#38bdf8",
-    great: "#22c55e",
-    best: "#16a34a",
-    good: "#94a3b8",
-    book: "#a78bfa",
-    inaccuracy: "#eab308",
-    mistake: "#fb923c",
-    blunder: "#ef4444",
+export const REVIEW_CLASSIFICATION_COLORS: Record<
+    MoveClassification,
+    { color: string; tint: string }
+> = {
+    brilliant: { color: "#38D9C5", tint: "rgba(56, 217, 197, 0.20)" },
+    great: { color: "#62A6D9", tint: "rgba(98, 166, 217, 0.20)" },
+    best: { color: "#80B83D", tint: "rgba(128, 184, 61, 0.20)" },
+    book: { color: "#D5A052", tint: "rgba(213, 160, 82, 0.22)" },
+    good: { color: "#A4C77B", tint: "rgba(164, 199, 123, 0.20)" },
+    inaccuracy: { color: "#E9B84C", tint: "rgba(233, 184, 76, 0.22)" },
+    mistake: { color: "#E79538", tint: "rgba(231, 149, 56, 0.22)" },
+    blunder: { color: "#D9534F", tint: "rgba(217, 83, 79, 0.22)" },
 };
 
-const WIDTH = 600;
-const HEIGHT = 150;
-const PADDING_X = 12;
+const LEGEND_ORDER: MoveClassification[] = [
+    "brilliant",
+    "great",
+    "best",
+    "book",
+    "inaccuracy",
+    "mistake",
+    "blunder",
+];
+
+// Compact 2:1 aspect ratio so the chart fills the card generously inside the narrow sidebar.
+const WIDTH = 520;
+const HEIGHT = 260;
+const PLOT_LEFT = 26;
+const PLOT_RIGHT = WIDTH - 6;
+const PADDING_Y = 12;
 const CENTER_Y = HEIGHT / 2;
 const MAX_EVALUATION = 1000;
+
+function formatEvalPawns(cp: number): string {
+    const pawns = cp / 100;
+    return `${pawns >= 0 ? "+" : ""}${pawns.toFixed(2)}`;
+}
+
+function formatMoveLabel(ply: number): string {
+    const moveNumber = Math.ceil(ply / 2);
+    const isWhite = ply % 2 === 1;
+    return isWhite ? `${moveNumber}. W` : `${moveNumber}... B`;
+}
 
 export default function EvaluationGraph({
     moves,
     currentNodeId,
     onSelectMove,
 }: EvaluationGraphProps) {
+    const svgIdPrefix = useId().replace(/:/g, "");
+    const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
+
     if (moves.length === 0) {
         return (
-            <div className="rounded-xl border border-border bg-background p-6 text-center">
-                <p className="text-sm text-muted">
+            <div className="rounded-xl border border-border/80 bg-background/75 p-4 text-center">
+                <p className="text-xs text-muted">
                     No move evaluations available.
                 </p>
             </div>
         );
     }
 
-    // Keep every move for the evaluation line.
+    const plotWidth = PLOT_RIGHT - PLOT_LEFT;
+    const usableHalfHeight = CENTER_Y - PADDING_Y;
+
+    // Top half is Black, bottom half is White:
+    // White advantage (> 0) pushes upward as a white peak into Black's top area.
+    // Black advantage (< 0) pushes downward as a black peak into White's bottom area.
     const points = moves.map((move, index) => {
         const x =
             moves.length === 1
-                ? WIDTH / 2
-                : PADDING_X +
-                  (index / (moves.length - 1)) *
-                  (WIDTH - PADDING_X * 2);
+                ? PLOT_LEFT + plotWidth / 2
+                : PLOT_LEFT + (index / (moves.length - 1)) * plotWidth;
 
-        const evaluation = Math.max(
+        const clampedEval = Math.max(
             -MAX_EVALUATION,
             Math.min(MAX_EVALUATION, move.evaluationAfterWhiteCp)
         );
 
-        const y =
-            CENTER_Y -
-            (evaluation / MAX_EVALUATION) * (CENTER_Y - 12);
+        const y = CENTER_Y - (clampedEval / MAX_EVALUATION) * usableHalfHeight;
 
         return {
             x,
@@ -73,125 +113,318 @@ export default function EvaluationGraph({
         .map((point) => `${point.x},${point.y}`)
         .join(" ");
 
-    // Hide Good and Book markers only.
-    const visiblePoints = points.filter(
-        ({ move }) =>
-            move.classification !== "good" &&
-            move.classification !== "book"
-    );
+    const bottomWhitePolygonPoints = [
+        `0,${HEIGHT}`,
+        `0,${CENTER_Y}`,
+        `${PLOT_LEFT},${points[0].y}`,
+        ...points.map((point) => `${point.x},${point.y}`),
+        `${WIDTH},${points[points.length - 1].y}`,
+        `${WIDTH},${HEIGHT}`,
+    ].join(" ");
+
+    const activePoint =
+        points.find((point) => point.move.nodeId === hoveredNodeId) ??
+        points.find((point) => point.move.nodeId === currentNodeId) ??
+        null;
+
+    const whiteBottomGradId = `${svgIdPrefix}-white-bottom`;
+    const ref500Offset = (500 / MAX_EVALUATION) * usableHalfHeight;
 
     return (
-        <section className="rounded-xl border border-border bg-background p-3 sm:p-4">
-            <div className="mb-3 flex items-center justify-between">
-                <h4 className="text-sm font-semibold text-foreground">
+        <section className="space-y-2 rounded-xl border border-border/80 bg-surface-elevated/35 p-2.5">
+            {/* Compact header */}
+            <div className="flex items-center justify-between gap-2 px-0.5">
+                <h4 className="text-xs font-semibold uppercase tracking-[0.08em] text-foreground">
                     Evaluation Graph
                 </h4>
 
-                <span className="text-[11px] text-muted">
-                    White advantage ↑
-                </span>
+                {activePoint ? (
+                    <div
+                        className="flex items-center gap-1.5 rounded-full border bg-background/85 px-2 py-0.5"
+                        style={{
+                            borderColor:
+                                REVIEW_CLASSIFICATION_COLORS[
+                                    activePoint.move.classification
+                                ].tint,
+                        }}
+                    >
+                        <span
+                            className="size-2 shrink-0 rounded-full"
+                            style={{
+                                backgroundColor:
+                                    REVIEW_CLASSIFICATION_COLORS[
+                                        activePoint.move.classification
+                                    ].color,
+                            }}
+                        />
+                        <span className="font-mono text-[10px] font-medium text-muted">
+                            {formatMoveLabel(activePoint.move.ply)}
+                        </span>
+                        <span className="font-mono text-[10px] font-bold text-foreground tabular-nums">
+                            {formatEvalPawns(
+                                activePoint.move.evaluationAfterWhiteCp
+                            )}
+                        </span>
+                        <span
+                            className="text-[10px] font-semibold capitalize"
+                            style={{
+                                color: REVIEW_CLASSIFICATION_COLORS[
+                                    activePoint.move.classification
+                                ].color,
+                            }}
+                        >
+                            {activePoint.move.classification}
+                        </span>
+                    </div>
+                ) : (
+                    <span className="text-[10px] font-medium text-muted">
+                        White ↑ · Black ↓
+                    </span>
+                )}
             </div>
 
-            <div className="overflow-hidden rounded-lg bg-[#252525]">
+            {/* Top-black / bottom-white split chart canvas */}
+            <div className="overflow-hidden rounded-lg border border-border/80 bg-[#12131a] shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
                 <svg
                     viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
-                    className="block h-auto w-full"
+                    className="block h-auto w-full select-none"
                     role="group"
-                    aria-label="Game evaluation graph. Select a point to navigate to that move."
+                    aria-label="Game evaluation graph. Select a move dot to jump to that position."
+                    onMouseLeave={() => setHoveredNodeId(null)}
                 >
-                    {/* Zero evaluation line */}
+                    <defs>
+                        <linearGradient
+                            id={whiteBottomGradId}
+                            x1="0"
+                            y1="0"
+                            x2="0"
+                            y2="1"
+                        >
+                            <stop offset="0%" stopColor="#e4e4e7" />
+                            <stop offset="100%" stopColor="#f8fafc" />
+                        </linearGradient>
+                    </defs>
+
+                    {/* Bottom half: White region extending upward on White advantage */}
+                    <polygon
+                        points={bottomWhitePolygonPoints}
+                        fill={`url(#${whiteBottomGradId})`}
+                    />
+
+                    {/* Subtle scale reference lines (+5 in top black half, 0 center, -5 in bottom white half) */}
                     <line
-                        x1="0"
+                        x1={PLOT_LEFT}
+                        y1={CENTER_Y - ref500Offset}
+                        x2={WIDTH}
+                        y2={CENTER_Y - ref500Offset}
+                        stroke="#ffffff"
+                        strokeWidth="1"
+                        strokeDasharray="3 4"
+                        strokeOpacity="0.14"
+                    />
+                    <line
+                        x1={0}
                         y1={CENTER_Y}
                         x2={WIDTH}
                         y2={CENTER_Y}
-                        stroke="#777777"
+                        stroke="#71717a"
+                        strokeWidth="1.1"
+                        strokeOpacity="0.45"
+                    />
+                    <line
+                        x1={PLOT_LEFT}
+                        y1={CENTER_Y + ref500Offset}
+                        x2={WIDTH}
+                        y2={CENTER_Y + ref500Offset}
+                        stroke="#18181b"
                         strokeWidth="1"
-                        opacity="0.65"
+                        strokeDasharray="3 4"
+                        strokeOpacity="0.14"
                     />
 
-                    {/* Evaluation area */}
-                    {points.length > 1 && (
-                        <polygon
-                            points={[
-                                `${points[0].x},${CENTER_Y}`,
-                                ...points.map(
-                                    (point) => `${point.x},${point.y}`
-                                ),
-                                `${points[points.length - 1].x},${CENTER_Y}`,
-                            ].join(" ")}
-                            fill="#ffffff"
-                            opacity="0.9"
-                        />
-                    )}
+                    {/* Axis labels */}
+                    <text
+                        x={4}
+                        y={CENTER_Y - ref500Offset + 3.5}
+                        fill="#a1a1aa"
+                        fontSize="10"
+                        fontFamily="monospace"
+                        fontWeight="600"
+                    >
+                        +5
+                    </text>
+                    <text
+                        x={9}
+                        y={CENTER_Y + 3.5}
+                        fill="#71717a"
+                        fontSize="10"
+                        fontFamily="monospace"
+                        fontWeight="600"
+                    >
+                        0
+                    </text>
+                    <text
+                        x={4}
+                        y={CENTER_Y + ref500Offset + 3.5}
+                        fill="#52525b"
+                        fontSize="10"
+                        fontFamily="monospace"
+                        fontWeight="600"
+                    >
+                        -5
+                    </text>
 
-                    {/* Evaluation line: includes every move */}
+                    {/* Boundary stroke between White and Black areas */}
                     {points.length > 1 && (
                         <polyline
                             points={linePoints}
                             fill="none"
-                            stroke="#d4d4d4"
-                            strokeWidth="2"
+                            stroke="#71717a"
+                            strokeWidth="1.75"
                             strokeLinejoin="round"
                             strokeLinecap="round"
                         />
                     )}
 
-                    {/* Current position indicator */}
+                    {/* Interactive vertical bands across every move so clicking near any move jumps smoothly */}
+                    {points.map((point, index) => {
+                        const prevX =
+                            index === 0
+                                ? PLOT_LEFT
+                                : (points[index - 1].x + point.x) / 2;
+                        const nextX =
+                            index === points.length - 1
+                                ? WIDTH
+                                : (point.x + points[index + 1].x) / 2;
+
+                        return (
+                            <rect
+                                key={`band-${point.move.nodeId}-${point.move.ply}`}
+                                x={prevX}
+                                y={0}
+                                width={Math.max(4, nextX - prevX)}
+                                height={HEIGHT}
+                                fill="transparent"
+                                className="cursor-pointer"
+                                onMouseEnter={() =>
+                                    setHoveredNodeId(point.move.nodeId)
+                                }
+                                onClick={() =>
+                                    onSelectMove(
+                                        point.move.nodeId,
+                                        point.move.ply
+                                    )
+                                }
+                            />
+                        );
+                    })}
+
+                    {/* Hovered crosshair guide */}
                     {points.map(({ x, move }) =>
-                        move.nodeId === currentNodeId ? (
+                        hoveredNodeId === move.nodeId &&
+                            currentNodeId !== move.nodeId ? (
                             <line
-                                key={`selected-${move.nodeId}`}
+                                key={`hover-${move.nodeId}-${move.ply}`}
                                 x1={x}
-                                y1="0"
+                                y1={PADDING_Y - 4}
                                 x2={x}
-                                y2={HEIGHT}
-                                stroke="#facc15"
-                                strokeWidth="3"
+                                y2={HEIGHT - PADDING_Y + 4}
+                                stroke="#eab308"
+                                strokeWidth="1.6"
+                                strokeDasharray="3 3"
+                                strokeOpacity="0.7"
+                                pointerEvents="none"
                             />
                         ) : null
                     )}
 
-                    {/* Only show classification markers except Good and Book */}
-                    {visiblePoints.map(({ x, y, move }) => {
+                    {/* Current active position indicator */}
+                    {points.map(({ x, move }) =>
+                        move.nodeId === currentNodeId ? (
+                            <g
+                                key={`selected-${move.nodeId}-${move.ply}`}
+                                pointerEvents="none"
+                            >
+                                <line
+                                    x1={x}
+                                    y1={6}
+                                    x2={x}
+                                    y2={HEIGHT - 6}
+                                    stroke="#eab308"
+                                    strokeWidth="2.4"
+                                    strokeOpacity="0.95"
+                                />
+                                <circle
+                                    cx={x}
+                                    cy={6}
+                                    r="3.2"
+                                    fill="#eab308"
+                                />
+                            </g>
+                        ) : null
+                    )}
+
+                    {/* Move classification dots */}
+                    {points.map(({ x, y, move }) => {
                         const selected = move.nodeId === currentNodeId;
+                        const hovered = move.nodeId === hoveredNodeId;
+                        const isRoutineGood = move.classification === "good";
+
+                        if (isRoutineGood && !selected && !hovered) {
+                            return null;
+                        }
+
+                        const palette =
+                            REVIEW_CLASSIFICATION_COLORS[move.classification];
 
                         return (
                             <g
-                                key={move.nodeId}
+                                key={`dot-${move.nodeId}-${move.ply}`}
                                 role="button"
                                 tabIndex={0}
-                                aria-label={`Move ${move.ply}, ${move.classification}, evaluation ${(move.evaluationAfterWhiteCp / 100).toFixed(2)} pawns`}
-                                onClick={() => onSelectMove(move.nodeId)}
+                                aria-label={`Move ${move.ply}, ${move.classification}, evaluation ${formatEvalPawns(move.evaluationAfterWhiteCp)} pawns`}
+                                onMouseEnter={() =>
+                                    setHoveredNodeId(move.nodeId)
+                                }
+                                onClick={(event) => {
+                                    event.stopPropagation();
+                                    onSelectMove(move.nodeId, move.ply);
+                                }}
                                 onKeyDown={(event) => {
                                     if (
                                         event.key === "Enter" ||
                                         event.key === " "
                                     ) {
                                         event.preventDefault();
-                                        onSelectMove(move.nodeId);
+                                        onSelectMove(move.nodeId, move.ply);
                                     }
                                 }}
-                                className="cursor-pointer"
+                                className="cursor-pointer focus:outline-none"
                             >
                                 <circle
                                     cx={x}
                                     cy={y}
-                                    r="9"
+                                    r="14"
                                     fill="transparent"
                                 />
 
                                 <circle
                                     cx={x}
                                     cy={y}
-                                    r={selected ? 6 : 5}
-                                    fill={COLORS[move.classification]}
-                                    stroke={selected ? "#ffffff" : "none"}
-                                    strokeWidth="1.5"
+                                    r={selected || hovered ? 10 : 8}
+                                    fill={palette.tint}
+                                />
+
+                                <circle
+                                    cx={x}
+                                    cy={y}
+                                    r={selected ? 6.2 : hovered ? 5.6 : 4.6}
+                                    fill={palette.color}
+                                    stroke={selected ? "#facc15" : "#12131a"}
+                                    strokeWidth={selected ? "2" : "1.4"}
                                 >
                                     <title>
-                                        Move {move.ply}: {move.classification} (
-                                        {(move.evaluationAfterWhiteCp / 100).toFixed(2)} pawns)
+                                        {`${formatMoveLabel(move.ply)}: ${move.classification} (${formatEvalPawns(move.evaluationAfterWhiteCp)})`}
                                     </title>
                                 </circle>
                             </g>
@@ -200,39 +433,30 @@ export default function EvaluationGraph({
                 </svg>
             </div>
 
-            {/* Legend */}
-            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2">
-                {(
-                    [
-                        "brilliant",
-                        "great",
-                        "best",
-                        "inaccuracy",
-                        "mistake",
-                        "blunder",
-                    ] as const
-                ).map((classification) => (
-                    <div
-                        key={classification}
-                        className="flex items-center gap-1.5"
-                    >
-                        <span
-                            className="size-2 rounded-full"
-                            style={{
-                                backgroundColor: COLORS[classification],
-                            }}
-                        />
+            {/* Compact legend row */}
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 px-0.5 pt-0.5">
+                {LEGEND_ORDER.map((classification) => {
+                    const palette =
+                        REVIEW_CLASSIFICATION_COLORS[classification];
 
-                        <span className="text-[10px] capitalize text-muted">
-                            {classification}
-                        </span>
-                    </div>
-                ))}
+                    return (
+                        <div
+                            key={classification}
+                            className="flex items-center gap-1"
+                        >
+                            <span
+                                className="size-2 shrink-0 rounded-full"
+                                style={{
+                                    backgroundColor: palette.color,
+                                }}
+                            />
+                            <span className="text-[10px] font-medium capitalize text-muted">
+                                {classification}
+                            </span>
+                        </div>
+                    );
+                })}
             </div>
-
-            <p className="mt-3 text-[11px] text-muted">
-                Click any colored point to jump to that position in the game.
-            </p>
         </section>
     );
 }

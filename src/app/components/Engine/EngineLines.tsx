@@ -173,7 +173,9 @@ export default function EngineLines({
         <div className="divide-y divide-border/50">
           {sortedLines.length === 0 ? (
             <div className="px-4 py-5 text-center text-xs text-muted">
-              No engine lines available for this position.
+              {isAnalyzing
+                ? "Calculating top engine lines..."
+                : "No engine lines available for this position."}
             </div>
           ) : (
             sortedLines.map((line) => {

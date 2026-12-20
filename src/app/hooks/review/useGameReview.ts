@@ -30,6 +30,7 @@ import type {
 // --------------------------------------------------
 
 export interface ReviewGraphMove {
+    nodeId: string;
     ply: number;
     classification: MoveClassification;
     evaluationBeforeWhiteCp: number;
@@ -197,6 +198,7 @@ function toSummary(
         },
 
         moves: details.moves.map((move) => ({
+            nodeId: move.nodeId,
             ply: move.ply,
             classification: move.classification,
             evaluationBeforeWhiteCp: move.evaluationBeforeWhiteCp,

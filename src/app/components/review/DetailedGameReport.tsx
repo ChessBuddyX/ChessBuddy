@@ -4,13 +4,16 @@
 import axios from "axios";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+
+import EvaluationGraph from "@/app/components/review/EvaluationGraph";
 
 import {
   AlertCircle,
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  ArrowUp,
   Award,
   BookOpen,
   Brain,
@@ -20,9 +23,11 @@ import {
   Lightbulb,
   LoaderCircle,
   Shield,
+  Sparkles,
   Target,
   TrendingDown,
   TrendingUp,
+  Zap,
 } from "lucide-react";
 
 import type {
@@ -565,53 +570,98 @@ function AccuracyCard({
 }) {
   const isWhite = color === "white";
   const accuracy = getSafeAccuracy(player.accuracy);
+  const totalMoves = getTotalClassifications(player.counts);
+  const strongMoves =
+    player.counts.brilliant + player.counts.great + player.counts.best;
+  const blunderCount = player.counts.blunder;
+
+  const radius = 32;
+  const circumference = 2 * Math.PI * radius;
+  const dashOffset = circumference - (accuracy / 100) * circumference;
 
   return (
-    <Panel className="relative overflow-hidden">
+    <Panel className="relative overflow-hidden transition-colors hover:border-gold/30">
       <div
-        className={`pointer-events-none absolute -right-10 -top-10 size-32 rounded-full blur-3xl ${isWhite ? "bg-purple/15" : "bg-gold/10"
-          }`}
+        className={`pointer-events-none absolute -right-10 -top-10 size-36 rounded-full blur-3xl ${
+          isWhite ? "bg-purple/15" : "bg-gold/12"
+        }`}
       />
 
-      <div className="relative">
-        <div className="flex items-center justify-between">
+      <div className="relative flex items-center justify-between gap-4">
+        <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2.5">
             <div
-              className={`size-3.5 rounded-full border ${isWhite
-                ? "border-white/50 bg-white"
-                : "border-white/30 bg-zinc-800"
-                }`}
+              className={`size-3.5 rounded-full border ${
+                isWhite
+                  ? "border-white/50 bg-white"
+                  : "border-white/30 bg-zinc-800"
+              }`}
             />
 
             <span className="text-sm font-semibold text-foreground">
               {getSideName(color)}
             </span>
+
+            <span className="rounded-full border border-border bg-background/80 px-2 py-0.5 text-[10px] font-medium text-muted">
+              {totalMoves} moves
+            </span>
           </div>
 
-          <span className="text-xs text-muted">Accuracy</span>
+          <div className="mt-3 flex items-baseline gap-1">
+            <span className="text-3xl font-bold tracking-tight text-foreground tabular-nums sm:text-4xl">
+              {accuracy.toFixed(1)}
+            </span>
+            <span className="text-base font-semibold text-gold">%</span>
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex items-center gap-1 rounded-md border border-green/25 bg-green/10 px-2 py-0.5 text-[10px] font-semibold text-green tabular-nums">
+              {strongMoves} sharp/best
+            </span>
+
+            <span
+              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
+                blunderCount > 0
+                  ? "border-red-400/25 bg-red-400/10 text-red-400"
+                  : "border-border bg-background/70 text-muted"
+              }`}
+            >
+              {blunderCount} {blunderCount === 1 ? "blunder" : "blunders"}
+            </span>
+          </div>
         </div>
 
-        <div className="mt-5 flex items-end gap-1">
-          <span className="text-4xl font-bold tracking-tight text-foreground tabular-nums">
-            {accuracy.toFixed(1)}
-          </span>
-          <span className="mb-1 text-lg font-semibold text-gold">
-            %
-          </span>
-        </div>
+        {/* Radial accuracy gauge */}
+        <div className="relative flex size-22 shrink-0 items-center justify-center">
+          <svg
+            viewBox="0 0 80 80"
+            className="size-full -rotate-90"
+            aria-hidden="true"
+          >
+            <circle
+              cx="40"
+              cy="40"
+              r={radius}
+              fill="none"
+              stroke="rgba(255,255,255,0.08)"
+              strokeWidth="6"
+            />
+            <circle
+              cx="40"
+              cy="40"
+              r={radius}
+              fill="none"
+              stroke={isWhite ? "#facc15" : "#a855f7"}
+              strokeWidth="6"
+              strokeLinecap="round"
+              strokeDasharray={circumference}
+              strokeDashoffset={dashOffset}
+            />
+          </svg>
 
-        <div className="mt-4 h-2 overflow-hidden rounded-full bg-background">
-          <div
-            className="h-full rounded-full bg-gold transition-all"
-            style={{ width: `${accuracy}%` }}
-          />
-        </div>
-
-        <div className="mt-3 flex justify-between text-xs text-muted">
-          <span>
-            {getTotalClassifications(player.counts)} reviewed moves
+          <span className="absolute font-mono text-xs font-bold text-foreground tabular-nums">
+            {Math.round(accuracy)}%
           </span>
-          <span>{accuracy.toFixed(1)}%</span>
         </div>
       </div>
     </Panel>
@@ -644,6 +694,62 @@ function ClassificationBadge({
   );
 }
 
+function ClassificationDistributionBar({
+  label,
+  counts,
+  hoveredClassification,
+  onHover,
+}: {
+  label: string;
+  counts: ClassificationCounts;
+  hoveredClassification: MoveClassification | null;
+  onHover: (value: MoveClassification | null) => void;
+}) {
+  const total = getTotalClassifications(counts);
+
+  return (
+    <div>
+      <div className="mb-1.5 flex items-center justify-between text-xs">
+        <span className="font-semibold text-foreground">{label}</span>
+        <span className="font-mono text-[11px] text-muted tabular-nums">
+          {total} moves
+        </span>
+      </div>
+
+      <div className="flex h-3 w-full overflow-hidden rounded-full border border-border/80 bg-background">
+        {total === 0 ? (
+          <div className="h-full w-full bg-surface-elevated" />
+        ) : (
+          CLASSIFICATION_ORDER.map((classification) => {
+            const count = counts[classification];
+            if (count <= 0) return null;
+
+            const widthPct = (count / total) * 100;
+            const dimmed =
+              hoveredClassification !== null &&
+              hoveredClassification !== classification;
+
+            return (
+              <div
+                key={`${label}-${classification}`}
+                onMouseEnter={() => onHover(classification)}
+                onMouseLeave={() => onHover(null)}
+                title={`${formatClassification(classification)}: ${count} (${widthPct.toFixed(1)}%)`}
+                className="h-full transition-opacity duration-150"
+                style={{
+                  width: `${widthPct}%`,
+                  backgroundColor: CLASSIFICATION_COLORS[classification].color,
+                  opacity: dimmed ? 0.25 : 1,
+                }}
+              />
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+}
+
 function ClassificationTable({
   white,
   black,
@@ -651,51 +757,95 @@ function ClassificationTable({
   white: ClassificationCounts;
   black: ClassificationCounts;
 }) {
+  const [hoveredClassification, setHoveredClassification] =
+    useState<MoveClassification | null>(null);
+
   return (
-    <Panel>
-      <div className="grid grid-cols-[1fr_64px_64px] gap-3 border-b border-border pb-3">
-        <span className="text-xs font-semibold text-muted">
-          Classification
-        </span>
-
-        <span className="text-center text-xs font-semibold text-foreground">
-          White
-        </span>
-
-        <span className="text-center text-xs font-semibold text-foreground">
-          Black
-        </span>
+    <Panel className="space-y-4">
+      <div className="grid gap-3 rounded-xl border border-border/70 bg-background/60 p-3.5 sm:grid-cols-2 sm:gap-5">
+        <ClassificationDistributionBar
+          label="White move mix"
+          counts={white}
+          hoveredClassification={hoveredClassification}
+          onHover={setHoveredClassification}
+        />
+        <ClassificationDistributionBar
+          label="Black move mix"
+          counts={black}
+          hoveredClassification={hoveredClassification}
+          onHover={setHoveredClassification}
+        />
       </div>
 
-      <div className="space-y-0.5 pt-2">
-        {CLASSIFICATION_ORDER.map((classification) => (
-          <div
-            key={classification}
-            className="grid grid-cols-[1fr_64px_64px] items-center gap-3 rounded-lg px-2 py-2.5 transition-colors hover:bg-background"
-          >
-            <div className="flex items-center gap-2">
-              <span
-                className="size-2 rounded-full"
-                style={{
-                  backgroundColor:
-                    CLASSIFICATION_COLORS[classification].color,
-                }}
-              />
+      <div>
+        <div className="grid grid-cols-[1fr_64px_64px] gap-3 border-b border-border pb-3">
+          <span className="text-xs font-semibold text-muted">
+            Classification
+          </span>
 
-              <span className="text-sm text-muted">
-                {formatClassification(classification)}
-              </span>
-            </div>
+          <span className="text-center text-xs font-semibold text-foreground">
+            White
+          </span>
 
-            <span className="text-center text-sm font-semibold tabular-nums text-foreground">
-              {white[classification]}
-            </span>
+          <span className="text-center text-xs font-semibold text-foreground">
+            Black
+          </span>
+        </div>
 
-            <span className="text-center text-sm font-semibold tabular-nums text-foreground">
-              {black[classification]}
-            </span>
-          </div>
-        ))}
+        <div className="space-y-0.5 pt-2">
+          {CLASSIFICATION_ORDER.map((classification) => {
+            const palette = CLASSIFICATION_COLORS[classification];
+            const isHovered = hoveredClassification === classification;
+
+            return (
+              <div
+                key={classification}
+                onMouseEnter={() => setHoveredClassification(classification)}
+                onMouseLeave={() => setHoveredClassification(null)}
+                className={`grid grid-cols-[1fr_64px_64px] items-center gap-3 rounded-lg px-2.5 py-2 transition-colors ${
+                  isHovered ? "bg-surface-elevated" : "hover:bg-background"
+                }`}
+              >
+                <div className="flex items-center gap-2.5">
+                  <span
+                    className="size-2.5 shrink-0 rounded-full"
+                    style={{
+                      backgroundColor: palette.color,
+                      boxShadow: `0 0 0 3px ${palette.background}`,
+                    }}
+                  />
+
+                  <span
+                    className="text-sm font-medium capitalize"
+                    style={{ color: isHovered ? palette.color : undefined }}
+                  >
+                    {formatClassification(classification)}
+                  </span>
+                </div>
+
+                <span
+                  className={`text-center text-sm font-semibold tabular-nums ${
+                    white[classification] > 0
+                      ? "text-foreground"
+                      : "text-muted/45"
+                  }`}
+                >
+                  {white[classification]}
+                </span>
+
+                <span
+                  className={`text-center text-sm font-semibold tabular-nums ${
+                    black[classification] > 0
+                      ? "text-foreground"
+                      : "text-muted/45"
+                  }`}
+                >
+                  {black[classification]}
+                </span>
+              </div>
+            );
+          })}
+        </div>
       </div>
     </Panel>
   );
@@ -721,14 +871,30 @@ function PhaseCard({
     getSafeCount(whiteStats.moveCount) +
     getSafeCount(blackStats.moveCount);
 
-  return (
-    <Panel>
-      <div className="mb-4 flex items-center justify-between">
-        <h3 className="font-semibold text-foreground">
-          {PHASE_LABELS[phase]}
-        </h3>
+  const whiteAcc = getSafeAccuracy(whiteStats.accuracy);
+  const blackAcc = getSafeAccuracy(blackStats.accuracy);
+  const bothPlayed =
+    getSafeCount(whiteStats.moveCount) > 0 &&
+    getSafeCount(blackStats.moveCount) > 0;
+  const edgeDiff = whiteAcc - blackAcc;
 
-        <span className="rounded-md border border-border bg-background px-2 py-1 text-[10px] font-medium text-muted">
+  return (
+    <Panel className="transition-colors hover:border-purple/35">
+      <div className="mb-4 flex items-center justify-between gap-2">
+        <div>
+          <h3 className="font-semibold text-foreground">
+            {PHASE_LABELS[phase]}
+          </h3>
+          {bothPlayed && (
+            <p className="mt-0.5 text-[11px] text-muted">
+              {Math.abs(edgeDiff) < 1
+                ? "Balanced accuracy"
+                : `${edgeDiff > 0 ? "White" : "Black"} edge (+${Math.abs(edgeDiff).toFixed(1)}%)`}
+            </p>
+          )}
+        </div>
+
+        <span className="rounded-md border border-border bg-background px-2 py-1 text-[10px] font-medium text-muted tabular-nums">
           {totalMoves} moves
         </span>
       </div>
@@ -739,19 +905,21 @@ function PhaseCard({
             name: "White",
             stats: whiteStats,
             dot: "bg-white",
+            barColor: "bg-gold",
           },
           {
             name: "Black",
             stats: blackStats,
             dot: "bg-zinc-600",
+            barColor: "bg-purple",
           },
-        ].map(({ name, stats, dot }) => {
+        ].map(({ name, stats, dot, barColor }) => {
           const accuracy = getSafeAccuracy(stats.accuracy);
           const moveCount = getSafeCount(stats.moveCount);
 
           return (
             <div key={name}>
-              <div className="mb-2 flex items-center justify-between">
+              <div className="mb-1.5 flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <span className={`size-2.5 rounded-full ${dot}`} />
                   <span className="text-xs font-medium text-muted">
@@ -760,22 +928,20 @@ function PhaseCard({
                 </div>
 
                 <span className="text-sm font-bold tabular-nums text-foreground">
-                  {moveCount > 0
-                    ? `${accuracy.toFixed(1)}%`
-                    : "—"}
+                  {moveCount > 0 ? `${accuracy.toFixed(1)}%` : "—"}
                 </span>
               </div>
 
-              <div className="h-1.5 overflow-hidden rounded-full bg-background">
+              <div className="h-2 overflow-hidden rounded-full bg-background">
                 <div
-                  className="h-full rounded-full bg-gold"
+                  className={`h-full rounded-full transition-all ${barColor}`}
                   style={{
                     width: `${moveCount > 0 ? accuracy : 0}%`,
                   }}
                 />
               </div>
 
-              <p className="mt-1.5 text-[11px] text-muted">
+              <p className="mt-1 text-[11px] text-muted">
                 {moveCount} moves analyzed
               </p>
             </div>
@@ -1714,71 +1880,90 @@ function CriticalMomentCard({
   gameId: string;
   moment: CriticalMoment;
 }) {
+  const evalSwingCp =
+    moment.evaluationAfterWhiteCp - moment.evaluationBeforeWhiteCp;
+  const swingPawns = (evalSwingCp / 100).toFixed(2);
+  const swingPositive = evalSwingCp >= 0;
+
   return (
-    <Panel className="transition-colors hover:border-gold/30">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-md border border-border bg-background px-2 py-1 text-xs font-semibold text-gold">
-              Move {getMoveNumber(moment.ply)}
-            </span>
+    <Panel className="flex flex-col justify-between transition-colors hover:border-gold/35">
+      <div>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-md border border-border bg-background px-2 py-1 font-mono text-xs font-semibold text-gold">
+                Move {getMoveNumber(moment.ply)}
+              </span>
 
-            <span className="text-xs text-muted">
-              {moment.sideToMove === "white" ? "White" : "Black"} to move
-            </span>
-          </div>
+              <span className="text-xs text-muted">
+                {moment.sideToMove === "white" ? "White" : "Black"} to move
+              </span>
 
-          {moment.classification && (
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <ClassificationBadge
-                classification={moment.classification}
-              />
-
-              <span className="text-sm font-semibold text-foreground">
-                {getCriticalMomentHeading(moment.classification)}
+              <span
+                className={`rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${
+                  swingPositive
+                    ? "border-green/25 bg-green/10 text-green"
+                    : "border-red-400/25 bg-red-400/10 text-red-400"
+                }`}
+              >
+                {swingPositive ? `+${swingPawns}` : swingPawns} swing
               </span>
             </div>
-          )}
+
+            {moment.classification && (
+              <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                <ClassificationBadge
+                  classification={moment.classification}
+                />
+
+                <span className="text-sm font-semibold text-foreground">
+                  {getCriticalMomentHeading(moment.classification)}
+                </span>
+              </div>
+            )}
+          </div>
+
+          <Link
+            href={`/games/${gameId}?nodeId=${encodeURIComponent(moment.nodeId)}`}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+          >
+            Review position
+            <ArrowRight size={13} />
+          </Link>
         </div>
 
-        <Link
-          href={`/games/${gameId}?nodeId=${encodeURIComponent(moment.nodeId)}`}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
-        >
-          Review position
-          <ArrowRight size={13} />
-        </Link>
+        <p className="mt-3.5 text-sm leading-relaxed text-foreground">
+          {moment.reason}
+        </p>
       </div>
 
-      <p className="mt-4 text-sm leading-relaxed text-foreground">
-        {moment.reason}
-      </p>
+      <div className="mt-4">
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 rounded-xl border border-border/70 bg-background/80 p-3">
+          <div>
+            <p className="text-[10px] uppercase tracking-wider text-muted">
+              Before
+            </p>
+            <p className="mt-0.5 font-mono text-base font-bold tabular-nums text-foreground">
+              {formatEvaluation(moment.evaluationBeforeWhiteCp)}
+            </p>
+          </div>
 
-      <div className="mt-4 grid grid-cols-2 gap-3">
-        <div className="rounded-lg bg-background p-3">
-          <p className="text-[10px] uppercase tracking-wider text-muted">
-            Before move
-          </p>
+          <ArrowRight size={15} className="text-gold/70" aria-hidden="true" />
 
-          <p className="mt-1 text-lg font-bold tabular-nums text-foreground">
-            {formatEvaluation(moment.evaluationBeforeWhiteCp)}
-          </p>
+          <div className="text-right">
+            <p className="text-[10px] uppercase tracking-wider text-muted">
+              After
+            </p>
+            <p className="mt-0.5 font-mono text-base font-bold tabular-nums text-foreground">
+              {formatEvaluation(moment.evaluationAfterWhiteCp)}
+            </p>
+          </div>
         </div>
 
-        <div className="rounded-lg bg-background p-3">
-          <p className="text-[10px] uppercase tracking-wider text-muted">
-            After move
-          </p>
-
-          <p className="mt-1 text-lg font-bold tabular-nums text-foreground">
-            {formatEvaluation(moment.evaluationAfterWhiteCp)}
-          </p>
-        </div>
+        <p className="mt-1.5 text-[10px] text-muted">
+          Evaluation from White&apos;s perspective
+        </p>
       </div>
-
-      <p className="mt-2 text-[10px] text-muted">
-        Evaluation from White&apos;s perspective
-      </p>
     </Panel>
   );
 }
@@ -1906,6 +2091,18 @@ function AIReportSection({
 // MAIN REPORT
 // --------------------------------------------------
 
+const REPORT_SECTIONS = [
+  { id: "overview", label: "Overview" },
+  { id: "quality", label: "Move Quality" },
+  { id: "phases", label: "Phases" },
+  { id: "breakdown", label: "Breakdown" },
+  { id: "pawns", label: "Pawn Structure" },
+  { id: "moments", label: "Critical Moments" },
+  { id: "coaching", label: "AI Report" },
+] as const;
+
+type ReportSectionId = (typeof REPORT_SECTIONS)[number]["id"];
+
 export default function DetailedGameReport({
   gameId,
 }: DetailedGameReportProps) {
@@ -1915,6 +2112,10 @@ export default function DetailedGameReport({
 
   const [selectedColor, setSelectedColor] =
     useState<PlayerColor>("white");
+  const [activeSection, setActiveSection] =
+    useState<ReportSectionId>("overview");
+  const [selectedGraphNodeId, setSelectedGraphNodeId] =
+    useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -1992,6 +2193,78 @@ export default function DetailedGameReport({
     };
   }, [gameId]);
 
+  useEffect(() => {
+    if (state.status !== "ready") return;
+
+    const elements = REPORT_SECTIONS.map(({ id }) =>
+      document.getElementById(id),
+    ).filter((element): element is HTMLElement => Boolean(element));
+
+    if (elements.length === 0) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort(
+            (a, b) =>
+              a.boundingClientRect.top - b.boundingClientRect.top,
+          );
+
+        if (visible.length > 0) {
+          setActiveSection(visible[0].target.id as ReportSectionId);
+        }
+      },
+      {
+        rootMargin: "-18% 0px -65% 0px",
+        threshold: 0.05,
+      },
+    );
+
+    for (const element of elements) {
+      observer.observe(element);
+    }
+
+    return () => observer.disconnect();
+  }, [state.status]);
+
+  const biggestSwingMove = useMemo(() => {
+    if (state.status !== "ready" || state.review.moves.length === 0) {
+      return null;
+    }
+
+    return state.review.moves.reduce((best, candidate) => {
+      const bestSwing = Math.abs(
+        best.evaluationAfterWhiteCp - best.evaluationBeforeWhiteCp,
+      );
+      const candidateSwing = Math.abs(
+        candidate.evaluationAfterWhiteCp - candidate.evaluationBeforeWhiteCp,
+      );
+      return candidateSwing > bestSwing ? candidate : best;
+    }, state.review.moves[0]);
+  }, [state]);
+
+  const spotlightMove = useMemo(() => {
+    if (state.status !== "ready") return null;
+    const moves = state.review.moves;
+    if (moves.length === 0) return null;
+
+    if (selectedGraphNodeId) {
+      const match = moves.find(
+        (move) => move.nodeId === selectedGraphNodeId,
+      );
+      if (match) return match;
+    }
+
+    return biggestSwingMove ?? moves[0];
+  }, [state, selectedGraphNodeId, biggestSwingMove]);
+
+  const scrollToSection = (sectionId: ReportSectionId) => {
+    setActiveSection(sectionId);
+    const element = document.getElementById(sectionId);
+    element?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
   // --------------------------------------------------
   // LOADING
   // --------------------------------------------------
@@ -2064,65 +2337,177 @@ export default function DetailedGameReport({
     getTotalClassifications(review.white.counts) +
     getTotalClassifications(review.black.counts);
 
+  const whiteAcc = getSafeAccuracy(review.white.accuracy);
+  const blackAcc = getSafeAccuracy(review.black.accuracy);
+  const accuracyGap = Math.abs(whiteAcc - blackAcc);
+  const leadingSide =
+    accuracyGap < 0.5 ? "Balanced" : whiteAcc > blackAcc ? "White" : "Black";
+
+  const biggestSwingPawns = biggestSwingMove
+    ? (
+        Math.abs(
+          biggestSwingMove.evaluationAfterWhiteCp -
+            biggestSwingMove.evaluationBeforeWhiteCp,
+        ) / 100
+      ).toFixed(2)
+    : "0.00";
+
   return (
-    <div className="space-y-10 pb-16">
-      {/* HEADER */}
+    <div className="space-y-8 pb-16">
+      {/* HERO HEADER */}
+      <header className="relative overflow-hidden rounded-2xl border border-border bg-surface p-5 sm:p-6">
+        <div className="pointer-events-none absolute -top-20 -right-16 size-56 rounded-full bg-gold/10 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-24 left-12 size-56 rounded-full bg-purple/12 blur-3xl" />
 
-      <header>
-        <Link
-          href={`/games/${gameId}`}
-          className="mb-6 inline-flex items-center gap-2 text-sm font-medium text-muted transition-colors hover:text-gold"
-        >
-          <ArrowLeft size={16} />
-          Back to game
-        </Link>
+        <div className="relative">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <Link
+              href={`/games/${gameId}`}
+              className="inline-flex items-center gap-2 rounded-lg border border-border bg-background/70 px-3 py-1.5 text-xs font-medium text-muted transition-colors hover:border-gold/40 hover:text-gold"
+            >
+              <ArrowLeft size={14} />
+              Back to workspace
+            </Link>
 
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <div className="mb-2 flex items-center gap-2">
-              <ChartNoAxesCombined
-                size={18}
-                className="text-gold"
-              />
-
-              <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-gold">
-                Chessmind analysis
+            <div className="flex items-center gap-2 rounded-lg border border-border bg-background/70 px-3 py-1.5">
+              <Sparkles size={13} className="text-gold" />
+              <span className="font-mono text-[11px] font-semibold text-gold">
+                Depth {review.depth}
+              </span>
+              <span className="text-[11px] text-muted">
+                · {review.engineVersion}
               </span>
             </div>
-
-            <h1 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
-              Detailed Game Report
-            </h1>
-
-            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
-              Understand your performance and discover what to
-              work on next.
-            </p>
           </div>
 
-          <div className="rounded-xl border border-border bg-surface px-4 py-3">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-muted">
-              Analysis depth
-            </p>
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <div className="mb-1.5 flex items-center gap-2">
+                <ChartNoAxesCombined size={16} className="text-gold" />
+                <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-gold">
+                  ChessBuddy Analysis Report
+                </span>
+              </div>
 
-            <p className="mt-1 text-lg font-bold text-gold">
-              Depth {review.depth}
-            </p>
+              <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+                Detailed Game Report
+              </h1>
 
-            <p className="text-[10px] text-muted">
-              {review.engineVersion}
-            </p>
+              <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-muted sm:text-sm">
+                Explore turning points, phase momentum, positional themes, and
+                actionable coaching takeaways.
+              </p>
+            </div>
+          </div>
+
+          {/* Quick Curiosity Pulse Strip */}
+          <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            <div className="rounded-xl border border-border/80 bg-background/75 px-3.5 py-2.5">
+              <div className="flex items-center gap-1.5 text-muted">
+                <Target size={13} className="text-purple" />
+                <span className="text-[11px]">Moves reviewed</span>
+              </div>
+              <p className="mt-1 text-lg font-bold tabular-nums text-foreground">
+                {totalReviewedMoves}
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-border/80 bg-background/75 px-3.5 py-2.5">
+              <div className="flex items-center gap-1.5 text-muted">
+                <Award size={13} className="text-gold" />
+                <span className="text-[11px]">Critical moments</span>
+              </div>
+              <p className="mt-1 text-lg font-bold tabular-nums text-foreground">
+                {review.criticalMoments.length}
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (biggestSwingMove) {
+                  setSelectedGraphNodeId(biggestSwingMove.nodeId);
+                  scrollToSection("overview");
+                }
+              }}
+              className="cursor-pointer rounded-xl border border-border/80 bg-background/75 px-3.5 py-2.5 text-left transition-colors hover:border-gold/45"
+            >
+              <div className="flex items-center gap-1.5 text-muted">
+                <Zap size={13} className="text-gold" />
+                <span className="text-[11px]">Biggest swing</span>
+              </div>
+              <p className="mt-1 text-lg font-bold tabular-nums text-foreground">
+                {biggestSwingMove
+                  ? `Move ${getMoveNumber(biggestSwingMove.ply)} · ${biggestSwingPawns}`
+                  : "—"}
+              </p>
+            </button>
+
+            <div className="rounded-xl border border-border/80 bg-background/75 px-3.5 py-2.5">
+              <div className="flex items-center gap-1.5 text-muted">
+                <Crown size={13} className="text-purple" />
+                <span className="text-[11px]">Accuracy lead</span>
+              </div>
+              <p className="mt-1 text-lg font-bold tabular-nums text-foreground">
+                {leadingSide === "Balanced"
+                  ? "Balanced"
+                  : `${leadingSide} +${accuracyGap.toFixed(1)}%`}
+              </p>
+            </div>
           </div>
         </div>
       </header>
 
-      {/* OVERALL PERFORMANCE */}
+      {/* STICKY NAVIGATION & PLAYER SWITCHER */}
+      <div className="sticky top-2 z-30 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-border/90 bg-surface/90 px-3 py-2.5 shadow-[0_12px_30px_rgba(0,0,0,0.4)] backdrop-blur-md">
+        <nav
+          aria-label="Report sections"
+          className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto pb-0.5"
+        >
+          {REPORT_SECTIONS.map((section) => {
+            const active = activeSection === section.id;
 
-      <section>
+            return (
+              <button
+                key={section.id}
+                type="button"
+                onClick={() => scrollToSection(section.id)}
+                className={`shrink-0 cursor-pointer rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                  active
+                    ? "bg-gold/15 text-gold"
+                    : "text-muted hover:bg-background/70 hover:text-foreground"
+                }`}
+              >
+                {section.label}
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="flex shrink-0 items-center gap-1 rounded-lg border border-border bg-background p-1">
+          {(["white", "black"] as const).map((color) => (
+            <button
+              key={color}
+              type="button"
+              onClick={() => setSelectedColor(color)}
+              className={`cursor-pointer rounded-md px-3 py-1 text-[11px] font-semibold capitalize transition-colors ${
+                selectedColor === color
+                  ? "bg-purple text-white"
+                  : "text-muted hover:text-foreground"
+              }`}
+            >
+              {color}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* 01 / OVERVIEW + EVALUATION STORYLINE */}
+      <section id="overview" className="scroll-mt-24 space-y-4">
         <SectionHeading
-          eyebrow="01 / Performance"
+          eyebrow="01 / Performance & Momentum"
           title="Overall performance"
-          description="A high-level comparison of both players across the game."
+          description="Compare accuracy across both sides and click any turning point along the graph to inspect what shifted the game."
         />
 
         <div className="grid gap-4 sm:grid-cols-2">
@@ -2130,40 +2515,94 @@ export default function DetailedGameReport({
           <AccuracyCard color="black" player={review.black} />
         </div>
 
-        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-2">
-          <Panel>
-            <div className="flex items-center gap-2 text-muted">
-              <Target size={15} className="text-purple" />
+        {review.moves.length > 0 && (
+          <div className="grid gap-4 lg:grid-cols-[1.45fr_0.95fr]">
+            <EvaluationGraph
+              moves={review.moves}
+              currentNodeId={spotlightMove?.nodeId ?? ""}
+              onSelectMove={(nodeId) => setSelectedGraphNodeId(nodeId)}
+            />
 
-              <span className="text-xs">Moves reviewed</span>
-            </div>
+            {spotlightMove && (
+              <Panel className="flex flex-col justify-between space-y-4">
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-purple">
+                      Move spotlight
+                    </span>
 
-            <p className="mt-3 text-2xl font-bold tabular-nums text-foreground">
-              {totalReviewedMoves}
-            </p>
-          </Panel>
+                    <ClassificationBadge
+                      classification={spotlightMove.classification}
+                    />
+                  </div>
 
-          <Panel>
-            <div className="flex items-center gap-2 text-muted">
-              <Award size={15} className="text-gold" />
+                  <div className="mt-3 flex items-baseline gap-2">
+                    <h3 className="text-lg font-bold text-foreground">
+                      Move {getMoveNumber(spotlightMove.ply)}
+                    </h3>
+                    <span className="text-xs text-muted">
+                      {spotlightMove.ply % 2 === 1 ? "White" : "Black"} ·{" "}
+                      <span className="capitalize">{spotlightMove.phase}</span>
+                    </span>
+                  </div>
 
-              <span className="text-xs">Critical moments</span>
-            </div>
+                  <div className="mt-3 grid grid-cols-2 gap-2.5">
+                    <div className="rounded-xl border border-border/70 bg-background/75 p-2.5">
+                      <p className="text-[10px] uppercase tracking-wider text-muted">
+                        Before
+                      </p>
+                      <p className="mt-0.5 font-mono text-base font-bold text-foreground tabular-nums">
+                        {formatEvaluation(
+                          spotlightMove.evaluationBeforeWhiteCp,
+                        )}
+                      </p>
+                    </div>
 
-            <p className="mt-3 text-2xl font-bold tabular-nums text-foreground">
-              {review.criticalMoments.length}
-            </p>
-          </Panel>
-        </div>
+                    <div className="rounded-xl border border-border/70 bg-background/75 p-2.5">
+                      <p className="text-[10px] uppercase tracking-wider text-muted">
+                        After
+                      </p>
+                      <p className="mt-0.5 font-mono text-base font-bold text-foreground tabular-nums">
+                        {formatEvaluation(
+                          spotlightMove.evaluationAfterWhiteCp,
+                        )}
+                      </p>
+                    </div>
+                  </div>
+
+                  {spotlightMove.mistakeExplanation ? (
+                    <p className="mt-3 text-xs leading-relaxed text-muted">
+                      {spotlightMove.mistakeExplanation}
+                    </p>
+                  ) : (
+                    <p className="mt-3 text-xs leading-relaxed text-muted">
+                      Best continuation suggested:{" "}
+                      <span className="font-mono font-semibold text-foreground">
+                        {spotlightMove.bestMoveUci || "—"}
+                      </span>
+                    </p>
+                  )}
+                </div>
+
+                <Link
+                  href={`/games/${gameId}?nodeId=${encodeURIComponent(spotlightMove.nodeId)}`}
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+                >
+                  Inspect move on board
+                  <ArrowRight size={14} />
+                </Link>
+              </Panel>
+            )}
+          </div>
+        )}
       </section>
 
-      {/* MOVE CLASSIFICATIONS */}
-
-      <section>
+      {/* 02 / MOVE CLASSIFICATIONS */}
+      <section id="quality" className="scroll-mt-24">
         <SectionHeading
           eyebrow="02 / Move quality"
           title="Move classifications"
-          description="See how often each player found strong moves or made inaccuracies."
+          description="See the proportional move mix and hover any category to highlight it across both players."
         />
 
         <ClassificationTable
@@ -2172,13 +2611,12 @@ export default function DetailedGameReport({
         />
       </section>
 
-      {/* PHASE ANALYSIS */}
-
-      <section>
+      {/* 03 / PHASE ANALYSIS */}
+      <section id="phases" className="scroll-mt-24">
         <SectionHeading
           eyebrow="03 / Game phases"
           title="Phase-by-phase performance"
-          description="Compare accuracy and move counts across the opening, middlegame and endgame."
+          description="Compare accuracy and momentum across the opening, middlegame, and endgame."
         />
 
         <div className="grid gap-4 lg:grid-cols-3">
@@ -2193,20 +2631,18 @@ export default function DetailedGameReport({
         </div>
       </section>
 
-      {/* PLAYER SELECTION */}
-
+      {/* PLAYER SELECTION CONTEXT BANNER */}
       <PlayerColorSwitch
         selectedColor={selectedColor}
         onChange={setSelectedColor}
       />
 
-      {/* GAME ANALYSIS BREAKDOWN */}
-
-      <section>
+      {/* 04 / GAME ANALYSIS BREAKDOWN */}
+      <section id="breakdown" className="scroll-mt-24">
         <SectionHeading
           eyebrow="04 / Game-wide performance"
           title="Game Analysis Breakdown"
-          description="Understand how effectively each player handled different aspects of chess throughout the game."
+          description={`Inspecting ${getSideName(selectedColor)}'s piece activity, tactical precision, and positional factors.`}
         />
 
         <GameAnalysisBreakdownSection
@@ -2214,9 +2650,8 @@ export default function DetailedGameReport({
         />
       </section>
 
-      {/* PAWN STRUCTURES */}
-
-      <section>
+      {/* 05 / PAWN STRUCTURES */}
+      <section id="pawns" className="scroll-mt-24">
         <SectionHeading
           eyebrow="05 / Positional understanding"
           title="Pawn structure analysis"
@@ -2230,13 +2665,12 @@ export default function DetailedGameReport({
         />
       </section>
 
-      {/* CRITICAL MOMENTS */}
-
-      <section>
+      {/* 06 / CRITICAL MOMENTS */}
+      <section id="moments" className="scroll-mt-24">
         <SectionHeading
           eyebrow="06 / Key positions"
           title="Critical moments"
-          description="Return to important positions in the game and examine the decisions that shaped it."
+          description={`Important decisions for ${getSideName(selectedColor)} where the evaluation shifted sharply.`}
         />
 
         {playerCriticalMoments.length > 0 ? (
@@ -2252,15 +2686,15 @@ export default function DetailedGameReport({
         ) : (
           <Panel>
             <p className="py-6 text-center text-sm text-muted">
-              No critical moments were recorded for this game.
+              No critical moments were recorded for{" "}
+              {getSideName(selectedColor)}.
             </p>
           </Panel>
         )}
       </section>
 
-      {/* AI REPORT */}
-
-      <section>
+      {/* 07 / AI REPORT */}
+      <section id="coaching" className="scroll-mt-24">
         <SectionHeading
           eyebrow="07 / Coaching"
           title="AI game report"
@@ -2271,26 +2705,32 @@ export default function DetailedGameReport({
       </section>
 
       {/* FOOTER */}
-
       <footer className="border-t border-border pt-5">
         <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted">
           <span>
             {review.analyzedPositions} / {review.totalPositions}{" "}
-            positions analyzed
+            positions analyzed · Analysis version {review.analysisVersion}
           </span>
 
-          <span>
-            Analysis version {review.analysisVersion}
-          </span>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-muted transition-colors hover:border-gold/40 hover:text-foreground"
+            >
+              <ArrowUp size={13} />
+              Top
+            </button>
+
+            <Link
+              href={`/games/${gameId}`}
+              className="inline-flex items-center gap-2 rounded-lg bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+            >
+              <ArrowLeft size={13} />
+              Return to workspace
+            </Link>
+          </div>
         </div>
-
-        <Link
-          href={`/games/${gameId}`}
-          className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-gold transition-colors hover:text-gold-soft"
-        >
-          <ArrowLeft size={15} />
-          Return to chess workspace
-        </Link>
       </footer>
     </div>
   );

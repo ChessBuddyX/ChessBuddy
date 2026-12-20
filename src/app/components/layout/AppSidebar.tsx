@@ -231,43 +231,43 @@ function ReviewQueueIndicator({ onNavigate }: { onNavigate: () => void }) {
   return (
     <>
       {/* Sidebar review button */}
-      <div className="mb-4 px-2.5">
-        <button
-          type="button"
-          onClick={openModal}
-          aria-label="Open game reviews"
-          aria-expanded={isOpen}
-          className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl border border-gold/25 bg-gold/8 px-3 py-2 text-left transition-colors hover:border-gold/45 hover:bg-gold/15"
+      <button
+        type="button"
+        onClick={openModal}
+        aria-label="Open game reviews"
+        aria-expanded={isOpen}
+        className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl border border-gold/25 bg-gold/8 px-2.5 py-2 text-left transition-colors hover:border-gold/45 hover:bg-gold/15"
+      >
+        <div
+          ref={triggerRef}
+          className="relative flex size-7 shrink-0 items-center justify-center rounded-lg border border-gold/30 bg-gold/15 text-gold"
         >
-          <div
-            ref={triggerRef}
-            className="relative flex size-7 shrink-0 items-center justify-center rounded-lg border border-gold/30 bg-gold/15 text-gold"
-          >
-            {activeJobs.length > 0 ? (
-              <LoaderCircle size={15} className="animate-spin" />
-            ) : (
-              <Clock3 size={15} />
-            )}
+          {activeJobs.length > 0 ? (
+            <LoaderCircle size={14} className="animate-spin" />
+          ) : (
+            <Clock3 size={14} />
+          )}
 
-            {activeJobs.length > 0 && (
-              <span className="absolute -top-1.5 -right-1.5 flex size-4 items-center justify-center rounded-full bg-gold text-[9px] font-bold text-primary-foreground">
-                {activeJobs.length}
-              </span>
-            )}
-          </div>
+          {activeJobs.length > 0 && (
+            <span className="absolute -top-1.5 -right-1.5 flex size-4 items-center justify-center rounded-full bg-gold text-[9px] font-bold text-primary-foreground">
+              {activeJobs.length}
+            </span>
+          )}
+        </div>
 
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-xs font-semibold text-foreground">
-              Game Reviews
-            </p>
-            <p className="mt-0.5 truncate text-[10px] text-muted">
-              {activeJobs.length === 0
-                ? "View review manager"
-                : `${runningCount} running · ${queuedCount} queued`}
-            </p>
-          </div>
-        </button>
-      </div>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[13px] font-semibold leading-tight text-foreground">
+            Game Reviews
+          </p>
+          <p className="mt-0.5 truncate text-[10px] leading-tight text-muted">
+            {activeJobs.length === 0
+              ? "View review manager"
+              : `${runningCount} running · ${queuedCount} queued`}
+          </p>
+        </div>
+
+        <ChevronRight size={13} className="shrink-0 text-gold/70" aria-hidden="true" />
+      </button>
 
       {/* Review Manager Portal */}
       {isOpen &&
@@ -525,28 +525,28 @@ function BrandMark({ compact = false }: { compact?: boolean }) {
     <div className="flex items-center gap-2.5">
       <div
         className={`flex shrink-0 items-center justify-center rounded-xl border border-gold/25 bg-linear-to-br from-gold/15 via-surface-elevated to-purple/15 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] ${
-          compact ? "size-9" : "size-10"
+          compact ? "size-8" : "size-9"
         }`}
       >
         <Image
           src="/favicon.svg"
           alt="ChessBuddy"
-          width={30}
-          height={30}
-          className={compact ? "size-6" : "size-7"}
+          width={28}
+          height={28}
+          className={compact ? "size-5" : "size-6"}
         />
       </div>
 
       <div className="min-w-0 leading-none">
         <span
           className={`block font-bold tracking-tight text-foreground ${
-            compact ? "text-base" : "text-lg"
+            compact ? "text-base" : "text-[17px]"
           }`}
         >
           Chess<span className="text-gold">Buddy</span>
         </span>
         {!compact && (
-          <span className="mt-1 block font-mono text-[9px] font-semibold uppercase tracking-[0.18em] text-purple/85">
+          <span className="mt-0.5 block font-mono text-[9px] font-semibold uppercase tracking-[0.18em] text-purple/85">
             Training Studio
           </span>
         )}
@@ -559,12 +559,12 @@ function SidebarContent({ onNavigate }: { onNavigate: () => void }) {
   const pathname = usePathname();
 
   return (
-    <>
+    <div className="flex min-h-0 flex-1 flex-col">
       {/* Navigation */}
-      <div className="relative flex-1 overflow-y-auto px-3.5 py-5">
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-3">
         {navigationGroups.map((group) => (
-          <div key={group.title} className="mb-6 last:mb-3">
-            <div className="mb-2.5 flex items-center gap-2 px-2.5">
+          <section key={group.title}>
+            <div className="mb-1.5 flex items-center gap-2 px-2">
               <h2 className="text-[10px] font-bold uppercase tracking-[0.18em] text-muted/85">
                 {group.title}
               </h2>
@@ -583,29 +583,29 @@ function SidebarContent({ onNavigate }: { onNavigate: () => void }) {
                         href={item.href}
                         onClick={onNavigate}
                         aria-current={active ? "page" : undefined}
-                        className={`group relative flex items-center justify-between gap-2.5 rounded-xl border px-2.5 py-2 text-sm font-medium transition-all duration-200 ${
+                        className={`group relative flex items-center justify-between gap-2 rounded-xl border px-2 py-1.5 text-[13px] font-medium transition-all duration-200 ${
                           active
-                            ? "border-gold/30 bg-surface-elevated text-foreground shadow-[0_8px_20px_rgba(0,0,0,0.28)]"
+                            ? "border-gold/30 bg-surface-elevated text-foreground shadow-[0_6px_16px_rgba(0,0,0,0.24)]"
                             : "border-transparent text-muted hover:border-border/80 hover:bg-background/70 hover:text-foreground"
                         }`}
                       >
                         {active && (
                           <span
                             aria-hidden="true"
-                            className="absolute top-2 bottom-2 left-0 w-0.5 rounded-r-full bg-gold shadow-[0_0_8px_var(--gold)]"
+                            className="absolute top-1.5 bottom-1.5 left-0 w-0.5 rounded-r-full bg-gold shadow-[0_0_8px_var(--gold)]"
                           />
                         )}
 
                         <div className="flex min-w-0 items-center gap-2.5">
                           <span
-                            className={`flex size-7 shrink-0 items-center justify-center rounded-lg border transition-colors ${
+                            className={`flex size-6.5 shrink-0 items-center justify-center rounded-lg border transition-colors ${
                               active
                                 ? "border-gold/35 bg-gold/15 text-gold"
                                 : "border-border/70 bg-background/70 text-muted group-hover:border-purple/35 group-hover:text-purple"
                             }`}
                           >
                             <Icon
-                              size={15}
+                              size={14}
                               strokeWidth={1.9}
                               aria-hidden="true"
                             />
@@ -623,7 +623,7 @@ function SidebarContent({ onNavigate }: { onNavigate: () => void }) {
                         <div className="flex shrink-0 items-center gap-1.5">
                           {item.badge && (
                             <span
-                              className={`rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${
+                              className={`rounded-full border px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none tabular-nums ${
                                 item.badgeTone === "gold"
                                   ? "border-gold/30 bg-gold/10 text-gold"
                                   : "border-purple/30 bg-purple/10 text-purple"
@@ -647,55 +647,53 @@ function SidebarContent({ onNavigate }: { onNavigate: () => void }) {
                 })}
               </ul>
             </nav>
-          </div>
+          </section>
         ))}
       </div>
 
-      {/* Review Manager */}
-      <ReviewQueueIndicator onNavigate={onNavigate} />
+      {/* Bottom utilities dock */}
+      <div className="relative shrink-0 space-y-2.5 border-t border-border/80 bg-background/20 px-3 py-2.5">
+        <ReviewQueueIndicator onNavigate={onNavigate} />
 
-      {/* Bottom information card */}
-      <div className="relative shrink-0 border-t border-border/80 p-3.5">
-        <div className="relative overflow-hidden rounded-2xl border border-purple/25 bg-linear-to-br from-surface-elevated/90 via-background to-background p-3.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+        {/* Daily training card */}
+        <div className="relative overflow-hidden rounded-xl border border-purple/25 bg-linear-to-br from-surface-elevated/90 via-background to-background p-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute -right-2 -bottom-4 select-none font-serif text-6xl text-foreground/[0.04]"
+            className="pointer-events-none absolute -right-1 -bottom-3 select-none font-serif text-5xl text-foreground/4"
           >
             ♔
           </span>
 
           <div className="relative flex items-center gap-2">
-            <span className="flex size-7 items-center justify-center rounded-lg border border-gold/30 bg-gold/10 text-gold">
-              <Crown size={14} strokeWidth={2} aria-hidden="true" />
+            <span className="flex size-6.5 shrink-0 items-center justify-center rounded-lg border border-gold/30 bg-gold/10 text-gold">
+              <Crown size={13} strokeWidth={2} aria-hidden="true" />
             </span>
 
-            <div>
-              <p className="text-xs font-bold text-foreground">
+            <div className="min-w-0">
+              <p className="truncate text-xs font-bold leading-tight text-foreground">
                 Keep improving
               </p>
-              <p className="text-[10px] text-purple">Daily tactical habit</p>
+              <p className="truncate text-[10px] leading-tight text-purple">
+                Sharpen calculation daily
+              </p>
             </div>
           </div>
-
-          <p className="relative mt-2.5 text-[11px] leading-relaxed text-muted">
-            Sharpen calculation and review every critical idea on the board.
-          </p>
 
           <Link
             href="/puzzles"
             onClick={onNavigate}
-            className="relative mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl border border-gold/35 bg-gold/10 px-3 py-1.5 text-xs font-semibold text-gold transition-all hover:border-gold hover:bg-primary hover:text-primary-foreground"
+            className="relative mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg border border-gold/35 bg-gold/10 px-2.5 py-1.5 text-xs font-semibold text-gold transition-all hover:border-gold hover:bg-primary hover:text-primary-foreground"
           >
             <Sparkles size={12} aria-hidden="true" />
             Solve Daily Puzzle
           </Link>
         </div>
 
-        <p className="mt-3 text-center font-mono text-[10px] tracking-wider text-muted/75">
+        <p className="text-center font-mono text-[10px] tracking-wider text-muted/75">
           ChessBuddy · Learn. Play. Improve.
         </p>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -731,7 +729,7 @@ export default function AppSidebar() {
         />
 
         {/* Desktop branding */}
-        <div className="relative flex h-16 shrink-0 items-center border-b border-border/80 px-4">
+        <div className="relative flex h-14 shrink-0 items-center border-b border-border/80 px-3.5">
           <Link href="/" className="transition-opacity hover:opacity-90">
             <BrandMark />
           </Link>
@@ -791,9 +789,7 @@ export default function AppSidebar() {
           </button>
         </div>
 
-        <div className="flex min-h-0 flex-1 flex-col">
-          <SidebarContent onNavigate={closeMenu} />
-        </div>
+        <SidebarContent onNavigate={closeMenu} />
       </aside>
     </>
   );

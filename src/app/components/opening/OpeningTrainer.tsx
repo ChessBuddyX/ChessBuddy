@@ -1436,13 +1436,15 @@ export default function OpeningTrainer({
 
   const classificationMoves = useMemo(
     () =>
-      classificationEngine.topMoves.map((move) => ({
-        uci: move.move,
-        score: move.evaluation * 100,
-        mate: move.mate ?? null,
-        pv: move.pv.split(" "),
-      })),
-    [classificationEngine.topMoves],
+      classificationEngine.depth >= 10
+        ? classificationEngine.topMoves.map((move) => ({
+            uci: move.move,
+            score: move.evaluation * 100,
+            mate: move.mate ?? null,
+            pv: move.pv.split(" "),
+          }))
+        : [],
+    [classificationEngine.depth, classificationEngine.topMoves],
   );
 
   const classifiedLineMove = useMoveClassification({
