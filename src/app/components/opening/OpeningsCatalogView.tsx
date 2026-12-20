@@ -43,13 +43,13 @@ const TRAIT_FILTERS: {
   label: string;
   color: string;
 }[] = [
-  { key: "tactical", label: "Tactical", color: "var(--gold)" },
-  { key: "positional", label: "Positional", color: "var(--purple)" },
-  { key: "aggressive", label: "Aggressive", color: "var(--gold-soft)" },
-  { key: "defensive", label: "Defensive", color: "var(--blue)" },
-  { key: "basic", label: "Beginner-Friendly", color: "var(--green)" },
-  { key: "theory", label: "Deep Theory", color: "var(--cream)" },
-];
+    { key: "tactical", label: "Tactical", color: "var(--gold)" },
+    { key: "positional", label: "Positional", color: "var(--purple)" },
+    { key: "aggressive", label: "Aggressive", color: "var(--gold-soft)" },
+    { key: "defensive", label: "Defensive", color: "var(--blue)" },
+    { key: "basic", label: "Beginner-Friendly", color: "var(--green)" },
+    { key: "theory", label: "Deep Theory", color: "var(--cream)" },
+  ];
 
 const TRAIT_LABEL: Record<keyof OpeningTraitScores, string> = {
   positional: "Positional",
@@ -233,9 +233,8 @@ export default function OpeningsCatalogView({
               return (
                 <span
                   key={idx}
-                  className={`size-5 rounded-xs ${
-                    (row + col) % 2 === 0 ? "bg-cream" : "bg-purple"
-                  }`}
+                  className={`size-5 rounded-xs ${(row + col) % 2 === 0 ? "bg-cream" : "bg-purple"
+                    }`}
                 />
               );
             })}
@@ -341,11 +340,10 @@ export default function OpeningsCatalogView({
                   type="button"
                   onClick={() => setSideFilter(option.value)}
                   aria-pressed={sideFilter === option.value}
-                  className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
-                    sideFilter === option.value
-                      ? "bg-primary text-primary-foreground"
-                      : "text-muted hover:text-foreground"
-                  }`}
+                  className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${sideFilter === option.value
+                    ? "bg-primary text-primary-foreground"
+                    : "text-muted hover:text-foreground"
+                    }`}
                 >
                   {option.label}
                 </button>
@@ -363,11 +361,10 @@ export default function OpeningsCatalogView({
               type="button"
               onClick={() => setTraitFilter("all")}
               aria-pressed={traitFilter === "all"}
-              className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
-                traitFilter === "all"
-                  ? "border-gold/50 bg-primary text-primary-foreground"
-                  : "border-border bg-surface text-muted hover:text-foreground"
-              }`}
+              className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${traitFilter === "all"
+                ? "border-gold/50 bg-primary text-primary-foreground"
+                : "border-border bg-surface text-muted hover:text-foreground"
+                }`}
             >
               All ({openings.length})
             </button>
@@ -382,11 +379,10 @@ export default function OpeningsCatalogView({
                     setTraitFilter(active ? "all" : item.key)
                   }
                   aria-pressed={active}
-                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
-                    active
-                      ? "border-purple/55 bg-purple/15 text-foreground"
-                      : "border-border bg-surface text-muted hover:border-purple/35 hover:text-foreground"
-                  }`}
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${active
+                    ? "border-purple/55 bg-purple/15 text-foreground"
+                    : "border-border bg-surface text-muted hover:border-purple/35 hover:text-foreground"
+                    }`}
                 >
                   <span
                     aria-hidden="true"
@@ -444,11 +440,10 @@ export default function OpeningsCatalogView({
                         </span>
 
                         <span
-                          className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
-                            opening.primarySide === "white"
-                              ? "border-cream/30 bg-cream/10 text-cream"
-                              : "border-purple/30 bg-purple/10 text-purple"
-                          }`}
+                          className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${opening.primarySide === "white"
+                            ? "border-cream/30 bg-cream/10 text-cream"
+                            : "border-purple/30 bg-purple/10 text-purple"
+                            }`}
                         >
                           {opening.primarySide}
                         </span>
@@ -561,11 +556,10 @@ export default function OpeningsCatalogView({
             <button
               type="button"
               onClick={() => setSelectedRecTag("all")}
-              className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
-                selectedRecTag === "all"
-                  ? "border-gold/50 bg-primary text-primary-foreground"
-                  : "border-border bg-background text-muted hover:text-foreground"
-              }`}
+              className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${selectedRecTag === "all"
+                ? "border-gold/50 bg-primary text-primary-foreground"
+                : "border-border bg-background text-muted hover:text-foreground"
+                }`}
             >
               All Styles
             </button>
@@ -577,11 +571,10 @@ export default function OpeningsCatalogView({
                 onClick={() =>
                   setSelectedRecTag(selectedRecTag === tag ? "all" : tag)
                 }
-                className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
-                  selectedRecTag === tag
-                    ? TAG_STYLE[tag]
-                    : "border-border bg-background text-muted hover:text-foreground"
-                }`}
+                className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${selectedRecTag === tag
+                  ? TAG_STYLE[tag]
+                  : "border-border bg-background text-muted hover:text-foreground"
+                  }`}
               >
                 {tag}
               </button>
@@ -625,11 +618,10 @@ export default function OpeningsCatalogView({
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span
-                              className={`rounded-full border px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wider ${
-                                weaponSide === "white"
-                                  ? "border-cream/30 bg-cream/10 text-cream"
-                                  : "border-purple/30 bg-purple/10 text-purple"
-                              }`}
+                              className={`rounded-full border px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wider ${weaponSide === "white"
+                                ? "border-cream/30 bg-cream/10 text-cream"
+                                : "border-purple/30 bg-purple/10 text-purple"
+                                }`}
                             >
                               {weaponSide}
                             </span>

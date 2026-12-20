@@ -887,7 +887,7 @@ body {
 
   position: relative;
 
-  padding: 96px 7% 88px;
+  padding: 88px 7% 64px;
 
   background:
     radial-gradient(
@@ -932,7 +932,8 @@ body {
 
 /* Features heading */
 
-.features-heading {
+.features-heading,
+.discovery-heading {
   max-width: 760px;
 }
 
@@ -962,10 +963,11 @@ body {
 }
 
 .features-heading h2,
+.discovery-heading h2,
 .final-cta h2 {
-  margin-top: 25px;
+  margin-top: 20px;
 
-  font-size: clamp(43px, 6.5vw, 82px);
+  font-size: clamp(40px, 6vw, 76px);
   line-height: .98;
 
   letter-spacing: -.075em;
@@ -973,19 +975,21 @@ body {
 }
 
 .features-heading h2 em,
+.discovery-heading h2 em,
 .final-cta h2 em {
   font-family: Georgia, serif;
   font-weight: 400;
   color: var(--gold-soft);
 }
 
-.features-heading > p {
-  max-width: 450px;
+.features-heading > p,
+.discovery-heading > p {
+  max-width: 520px;
 
-  margin-top: 26px;
+  margin-top: 20px;
 
   color: #aaa1b5;
-  line-height: 1.9;
+  line-height: 1.8;
   font-size: 14px;
 }
 
@@ -1197,7 +1201,7 @@ body {
 
   position: relative;
 
-  padding: 104px 20px 112px;
+  padding: 84px 20px 92px;
 
   overflow: hidden;
   text-align: center;
@@ -1862,7 +1866,7 @@ body {
   }
 
   .chess-features {
-    padding: 64px 22px;
+    padding: 56px 22px;
   }
 
   .features-heading h2,

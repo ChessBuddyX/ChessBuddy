@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Chess } from "chess.js";
 import {
   ArrowRight,
@@ -152,7 +152,7 @@ const SAMPLE_ENGINE_LINES = [
 
 const CLASSIFICATION_BADGES: {
   name: string;
-  symbol: string;
+  symbol: ReactNode;
   tone: string;
   exampleMove: string;
   evalDelta: string;
@@ -176,7 +176,13 @@ const CLASSIFICATION_BADGES: {
   },
   {
     name: "Book Theory",
-    symbol: "📖",
+    symbol: (
+      <BookOpen
+        className="size-[58%] shrink-0"
+        strokeWidth={2.5}
+        aria-hidden="true"
+      />
+    ),
     tone: "border-gold/40 bg-gold/10 text-gold",
     exampleMove: "3. Bb5",
     evalDelta: "Lichess Master",
@@ -305,7 +311,7 @@ export default function HomeDiscoveryLab() {
     <section
       id="analysis"
       aria-label="Interactive ChessBuddy Lab"
-      className="relative border-t border-white/10 bg-[#0b0812] px-4 py-20 text-foreground sm:px-6 sm:py-24 lg:px-0"
+      className="relative border-t border-white/10 bg-[#0b0812] px-4 py-14 text-foreground sm:px-6 sm:py-16 lg:px-0"
     >
       {/* Subtle ambient glow matching site palette */}
       <div
@@ -318,7 +324,7 @@ export default function HomeDiscoveryLab() {
       />
 
       <div className="relative mx-auto w-full sm:w-[92%] xl:w-[82%] max-w-380">
-        <div className="features-heading mb-12">
+        <div className="discovery-heading mb-9">
           <span className="section-label">INTERACTIVE DISCOVERY LAB</span>
 
           <h2>
@@ -344,7 +350,7 @@ export default function HomeDiscoveryLab() {
               >
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute -right-2 -bottom-4 font-serif text-7xl text-foreground/[0.03]"
+                  className="pointer-events-none absolute -right-2 -bottom-4 font-serif text-7xl text-foreground/3"
                 >
                   ♜
                 </span>
@@ -385,7 +391,7 @@ export default function HomeDiscoveryLab() {
               >
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute -right-2 -bottom-4 font-serif text-7xl text-foreground/[0.03]"
+                  className="pointer-events-none absolute -right-2 -bottom-4 font-serif text-7xl text-foreground/3"
                 >
                   ♞
                 </span>
@@ -426,7 +432,7 @@ export default function HomeDiscoveryLab() {
               >
                 <span
                   aria-hidden="true"
-                  className="pointer-events-none absolute -right-2 -bottom-4 font-serif text-7xl text-foreground/[0.03]"
+                  className="pointer-events-none absolute -right-2 -bottom-4 font-serif text-7xl text-foreground/3"
                 >
                   ♚
                 </span>
@@ -534,7 +540,7 @@ export default function HomeDiscoveryLab() {
                   return (
                     <span
                       key={idx}
-                      className={`size-4 rounded-[2px] ${
+                      className={`size-4 rounded-xs ${
                         (row + col) % 2 === 0 ? "bg-cream" : "bg-purple"
                       }`}
                     />

@@ -13,9 +13,11 @@ import {
   TrendingUp,
   AlertTriangle,
   BookOpen,
+  X,
 } from "lucide-react";
 
 export type MoveAccuracy =
+  | "Wrong"
   | "Blunder"
   | "Mistake"
   | "Inaccuracy"
@@ -132,6 +134,17 @@ const ACCURACY_STYLES: Record<
     color: "#D9534F",
     background: "rgba(217, 83, 79, 0.22)",
     symbol: "??",
+  },
+  Wrong: {
+    color: "#EF4444",
+    background: "rgba(239, 68, 68, 0.22)",
+    symbol: (
+      <X
+        className="size-[62%] shrink-0"
+        strokeWidth={3}
+        aria-hidden="true"
+      />
+    ),
   },
 };
 

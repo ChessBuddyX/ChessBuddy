@@ -9,6 +9,7 @@ import {
   Brain,
   CheckCircle2,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   Eye,
   GraduationCap,
@@ -31,6 +32,10 @@ import ChessBoard, {
 } from "@/app/components/chess/ChessBoard";
 import EvalBar from "@/app/components/Engine/EvalBar";
 import useChessEngine from "@/app/hooks/chess/useChessEngine";
+import {
+  useMoveClassification,
+  type Classification,
+} from "@/app/hooks/chess/useMoveClassification";
 import { useOpeningExplorer } from "@/app/hooks/openings/useOpeningExplorer";
 import {
   useOpeningMistakeAnalysis,
@@ -50,6 +55,17 @@ import OpeningTrapsPanel, { type ActiveTrapItem } from "./OpeningTrapsPanel";
 import OpeningWeaknessesAIPanel from "./OpeningWeaknessesAIPanel";
 
 const INITIAL_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+
+const ACCURACY_LABELS: Record<Classification, MoveAccuracy> = {
+  brilliant: "Brilliant",
+  great: "Great",
+  best: "Best",
+  book: "Book",
+  good: "Good",
+  inaccuracy: "Inaccuracy",
+  mistake: "Mistake",
+  blunder: "Blunder",
+};
 
 type TrainerTab = "lines" | "best-against" | "stats" | "traps" | "ai";
 type TrainerMode = "learn" | "test" | "random-test";
@@ -213,11 +229,6 @@ export default function OpeningTrainer({
     [],
   );
 
-  const canonicalPosition = useMemo(
-    () => getFenFromPgn(opening.firstMoves),
-    [opening.firstMoves],
-  );
-
   const [activeTab, setActiveTab] = useState<TrainerTab>(() =>
     resolveInitialTab(initialTab),
   );
@@ -233,12 +244,13 @@ export default function OpeningTrainer({
 
   const [steps, setSteps] = useState<LineStep[]>(initialSession.steps);
   const [stepIndex, setStepIndex] = useState<number>(initialSession.stepIndex);
+  const [maxReachedStep, setMaxReachedStep] = useState<number>(
+    initialSession.stepIndex,
+  );
+  const [hasUserNavigated, setHasUserNavigated] = useState(false);
   const [boardFen, setBoardFen] = useState<string>(initialSession.boardFen);
   const [lastMove, setLastMove] = useState<{ from: string; to: string } | null>(
     initialSession.lastMove,
-  );
-  const [moveAccuracy, setMoveAccuracy] = useState<MoveAccuracy | undefined>(
-    initialSession.moveAccuracy,
   );
   const [hasWrongMove, setHasWrongMove] = useState(false);
   const [isAutoPlaying, setIsAutoPlaying] = useState(false);
@@ -270,8 +282,38 @@ export default function OpeningTrainer({
   const validLastMoveRef = useRef<{ from: string; to: string } | null>(
     initialSession.lastMove,
   );
-  const validAccuracyRef = useRef<MoveAccuracy | undefined>(undefined);
   const hadMistakeRef = useRef(false);
+
+  // Active study position across Stats & Mistakes, Weaknesses & AI, and Traps:
+  // tracks the current board step once the user moves or steps (< / >), or
+  // defaults to the selected variation's position immediately on selection.
+  const selectedLinePosition = useMemo(
+    () => getFenFromPgn(selectedLine.pgn),
+    [selectedLine.pgn],
+  );
+
+  const currentBoardPgn = useMemo(() => {
+    if (stepIndex <= 0) return "";
+    return steps
+      .slice(0, stepIndex)
+      .map((step) => {
+        const moveNum = Math.floor(step.ply / 2) + 1;
+        return step.color === "w" ? `${moveNum}. ${step.san}` : step.san;
+      })
+      .join(" ");
+  }, [stepIndex, steps]);
+
+  const useBoardStepPosition =
+    hasUserNavigated && stepIndex > 0 && boardFen !== INITIAL_FEN;
+  const studyFen = useBoardStepPosition ? boardFen : selectedLinePosition.fen;
+  const studyPgn = useBoardStepPosition ? currentBoardPgn : selectedLine.pgn;
+  const studyLastMove = useBoardStepPosition
+    ? lastMove
+    : selectedLinePosition.lastMove;
+  const studyOpeningName =
+    selectedLine.variationName === "Main Line"
+      ? opening.name
+      : `${opening.name}: ${selectedLine.variationName}`;
 
   // --- Popularity & Mistake Scanner State ---
   const [explorerSource, setExplorerSource] =
@@ -288,7 +330,7 @@ export default function OpeningTrainer({
     status: explorerStatus,
     error: explorerError,
   } = useOpeningExplorer(
-    canonicalPosition.fen,
+    studyFen,
     explorerSource,
     activeTab === "stats" || activeTab === "ai",
     10,
@@ -402,24 +444,52 @@ export default function OpeningTrainer({
     };
   }, [clearAutoTimer, clearTrapTimer]);
 
-  // Combine curated traps with any dynamically detected mistakes from Stockfish scan.
+  // Combine curated traps with any dynamically detected mistakes from Stockfish scan,
+  // prioritizing traps aligned with the currently selected variation.
   const allTraps: ActiveTrapItem[] = useMemo(() => {
-    const merged: ActiveTrapItem[] = [...traps];
+    const tagKeyword = selectedLine.variationTag
+      .toLowerCase()
+      .replace(" variation", "")
+      .replace(" defense", "")
+      .trim();
+
+    const curatedWithMatch: ActiveTrapItem[] = traps.map((t) => {
+      const normalizedSetup = t.setupPgn.trim();
+      const normalizedLine = selectedLine.pgn.trim();
+      const pgnMatches =
+        normalizedSetup.startsWith(normalizedLine) ||
+        normalizedLine.startsWith(normalizedSetup);
+      const nameMatches =
+        selectedLine.variationTag !== "Main Line" &&
+        tagKeyword.length >= 4 &&
+        t.title.toLowerCase().includes(tagKeyword);
+
+      return {
+        ...t,
+        matchesVariation: pgnMatches || nameMatches,
+      };
+    });
+
+    curatedWithMatch.sort(
+      (a, b) => Number(Boolean(b.matchesVariation)) - Number(Boolean(a.matchesVariation)),
+    );
+
+    const merged: ActiveTrapItem[] = [...curatedWithMatch];
     const existingIds = new Set(merged.map((t) => t.id));
 
-    if (mistakeAnalysis.scannedFen === canonicalPosition.fen) {
+    if (mistakeAnalysis.scannedFen === studyFen) {
       for (const m of mistakeAnalysis.results) {
         if (m.evalLoss >= 1.0 && m.punishmentUci.length > 0) {
           const dynamicId = `detected-${m.uci}`;
           if (!existingIds.has(dynamicId)) {
             existingIds.add(dynamicId);
-            merged.push({
+            merged.unshift({
               id: dynamicId,
               openingSlug: opening.slug,
               title: `Punish Popular Mistake: ${m.san}`,
               motifs: ["Stockfish Detected", `-${m.evalLoss.toFixed(1)} eval`],
               difficulty: m.evalLoss >= 2.5 ? "Beginner" : "Intermediate",
-              setupPgn: opening.firstMoves,
+              setupPgn: studyPgn,
               opponentMistakeSan: m.san,
               punishmentUci: m.punishmentUci,
               punishmentSan: m.punishmentSan,
@@ -429,6 +499,7 @@ export default function OpeningTrainer({
                 from: m.uci.slice(0, 2),
                 to: m.uci.slice(2, 4),
               },
+              matchesVariation: true,
             });
           }
         }
@@ -438,18 +509,20 @@ export default function OpeningTrainer({
     for (const custom of customDetectedTraps) {
       if (!existingIds.has(custom.id)) {
         existingIds.add(custom.id);
-        merged.push(custom);
+        merged.unshift({ ...custom, matchesVariation: true });
       }
     }
 
     return merged;
   }, [
-    canonicalPosition.fen,
     customDetectedTraps,
     mistakeAnalysis.results,
     mistakeAnalysis.scannedFen,
-    opening.firstMoves,
     opening.slug,
+    selectedLine.pgn,
+    selectedLine.variationTag,
+    studyFen,
+    studyPgn,
     traps,
   ]);
 
@@ -461,6 +534,7 @@ export default function OpeningTrainer({
       nextSide: "white" | "black",
     ) => {
       clearAutoTimer();
+      clearTrapTimer();
 
       const nextSteps = parseLineSteps(line.pgn);
       const targetColor = sideCode(nextSide);
@@ -470,7 +544,10 @@ export default function OpeningTrainer({
       setSteps(nextSteps);
       setHasWrongMove(false);
       setHintLevel("none");
-      setMoveAccuracy(undefined);
+      setHasUserNavigated(false);
+      setStatsPreview(null);
+      setActiveTrap(null);
+      setTrapOutcome("idle");
       hadMistakeRef.current = false;
       setExpandedTags((previous) =>
         previous[line.variationTag]
@@ -482,8 +559,8 @@ export default function OpeningTrainer({
         validStepRef.current = 0;
         validFenRef.current = INITIAL_FEN;
         validLastMoveRef.current = null;
-        validAccuracyRef.current = undefined;
         setStepIndex(0);
+        setMaxReachedStep(0);
         setBoardFen(INITIAL_FEN);
         setLastMove(null);
         setIsAutoPlaying(false);
@@ -495,9 +572,9 @@ export default function OpeningTrainer({
       validStepRef.current = 0;
       validFenRef.current = INITIAL_FEN;
       validLastMoveRef.current = null;
-      validAccuracyRef.current = undefined;
 
       setStepIndex(0);
+      setMaxReachedStep(0);
       setBoardFen(INITIAL_FEN);
       setLastMove(null);
       setIsComplete(false);
@@ -515,9 +592,9 @@ export default function OpeningTrainer({
           validStepRef.current = nextIdx;
           validFenRef.current = firstOpp.fenAfter;
           validLastMoveRef.current = oppPlayed;
-          validAccuracyRef.current = undefined;
 
           setStepIndex(nextIdx);
+          setMaxReachedStep(nextIdx);
           setBoardFen(firstOpp.fenAfter);
           setLastMove(oppPlayed);
           setIsAutoPlaying(false);
@@ -552,7 +629,7 @@ export default function OpeningTrainer({
         setLineStatus("Your move. Play the theory line from memory.");
       }
     },
-    [clearAutoTimer],
+    [clearAutoTimer, clearTrapTimer],
   );
 
   const handleSelectLine = useCallback(
@@ -593,6 +670,93 @@ export default function OpeningTrainer({
     [mode, selectedLine, startSession],
   );
 
+  const goToStep = useCallback(
+    (targetIndex: number) => {
+      clearAutoTimer();
+      setIsAutoPlaying(false);
+
+      const clamped = Math.max(0, Math.min(steps.length, targetIndex));
+      const targetFen =
+        clamped === 0 ? INITIAL_FEN : steps[clamped - 1].fenAfter;
+      const targetLastMove =
+        clamped === 0
+          ? null
+          : {
+              from: steps[clamped - 1].from,
+              to: steps[clamped - 1].to,
+            };
+
+      validStepRef.current = clamped;
+      validFenRef.current = targetFen;
+      validLastMoveRef.current = targetLastMove;
+
+      setStepIndex(clamped);
+      setBoardFen(targetFen);
+      setLastMove(targetLastMove);
+      setHasWrongMove(false);
+      setHintLevel("none");
+      setHasUserNavigated(true);
+      setStatsPreview(null);
+
+      const finished = clamped >= steps.length;
+      setIsComplete(finished);
+
+      if (finished) {
+        setLineStatus(
+          mode === "learn"
+            ? "Line learned! Start Test mode or step back (<)."
+            : "Line complete! Reset or step back (<) to review.",
+        );
+        return;
+      }
+
+      const nextStep = steps[clamped];
+      const userColorCode = sideCode(userSide);
+      if (nextStep.color !== userColorCode) {
+        setLineStatus(
+          `Opponent plays ${formatMoveLabel(nextStep)} next (click > to step forward).`,
+        );
+      } else if (mode === "learn") {
+        setLineStatus(
+          `Play ${formatMoveLabel(nextStep)} (${nextStep.from} → ${nextStep.to})`,
+        );
+      } else {
+        setLineStatus("Your move. Play the theory line from memory.");
+      }
+    },
+    [clearAutoTimer, mode, steps, userSide],
+  );
+
+  const handleStepBack = useCallback(() => {
+    if (isAutoPlaying) return;
+    if (hasWrongMove) {
+      goToStep(validStepRef.current);
+      return;
+    }
+    if (stepIndex > 0) {
+      goToStep(stepIndex - 1);
+    }
+  }, [goToStep, hasWrongMove, isAutoPlaying, stepIndex]);
+
+  const handleStepForward = useCallback(() => {
+    const maxAllowed = mode === "learn" ? steps.length : maxReachedStep;
+    if (isAutoPlaying || hasWrongMove || stepIndex >= maxAllowed) return;
+    goToStep(stepIndex + 1);
+  }, [
+    goToStep,
+    hasWrongMove,
+    isAutoPlaying,
+    maxReachedStep,
+    mode,
+    stepIndex,
+    steps.length,
+  ]);
+
+  const handleReset = useCallback(() => {
+    if (isAutoPlaying) return;
+    startSession(selectedLine, mode, userSide);
+  }, [isAutoPlaying, mode, selectedLine, startSession, userSide]);
+
   const handleRetry = useCallback(() => {
     if (isAutoPlaying) return;
 
@@ -600,7 +764,6 @@ export default function OpeningTrainer({
       setBoardFen(validFenRef.current);
       setStepIndex(validStepRef.current);
       setLastMove(validLastMoveRef.current);
-      setMoveAccuracy(validAccuracyRef.current);
       setHasWrongMove(false);
       setHintLevel("none");
 
@@ -632,7 +795,6 @@ export default function OpeningTrainer({
     if (hasWrongMove) {
       setBoardFen(validFenRef.current);
       setLastMove(validLastMoveRef.current);
-      setMoveAccuracy(validAccuracyRef.current);
       setHasWrongMove(false);
     }
 
@@ -692,34 +854,29 @@ export default function OpeningTrainer({
         hadMistakeRef.current = true;
         setBoardFen(tempChess.fen());
         setLastMove({ from, to });
-        setMoveAccuracy("Blunder");
         setHasWrongMove(true);
         setHintLevel("none");
         setLineStatus(
           mode === "learn"
-            ? `Incorrect — play ${formatMoveLabel(expected)}. Click Retry.`
-            : "Wrong move! Click Retry to try this move again.",
+            ? `Wrong move — play ${formatMoveLabel(expected)}. Click Retry or <.`
+            : "Wrong move! Click Retry or < to try again.",
         );
         return true;
       }
 
       const nextIndex = stepIndex + 1;
-      const hasMoreUserMoves = steps
-        .slice(nextIndex)
-        .some((step) => step.color === targetColor);
-      const playerAccuracy: MoveAccuracy =
-        !hasMoreUserMoves && nextIndex >= steps.length ? "Brilliant" : "Best";
       const playerPlayed = { from, to };
 
       validStepRef.current = nextIndex;
       validFenRef.current = expected.fenAfter;
       validLastMoveRef.current = playerPlayed;
-      validAccuracyRef.current = playerAccuracy;
 
+      setHasUserNavigated(true);
+      setStatsPreview(null);
       setBoardFen(expected.fenAfter);
       setLastMove(playerPlayed);
-      setMoveAccuracy(playerAccuracy);
       setStepIndex(nextIndex);
+      setMaxReachedStep((prev) => Math.max(prev, nextIndex));
       setHintLevel("none");
 
       if (nextIndex >= steps.length) {
@@ -759,12 +916,11 @@ export default function OpeningTrainer({
           validStepRef.current = afterOppIndex;
           validFenRef.current = opponentStep.fenAfter;
           validLastMoveRef.current = oppPlayed;
-          validAccuracyRef.current = "Best";
 
           setBoardFen(opponentStep.fenAfter);
           setLastMove(oppPlayed);
-          setMoveAccuracy("Best");
           setStepIndex(afterOppIndex);
+          setMaxReachedStep((prev) => Math.max(prev, afterOppIndex));
           setIsAutoPlaying(false);
 
           if (finished) {
@@ -844,7 +1000,7 @@ export default function OpeningTrainer({
   // --- Stats Preview Handler ---
   const handlePreviewExplorerMove = useCallback(
     (uci: string, accuracy?: MoveAccuracy, bestArrow?: string) => {
-      const chess = new Chess(canonicalPosition.fen);
+      const chess = new Chess(studyFen);
       try {
         chess.move({
           from: uci.slice(0, 2),
@@ -862,7 +1018,7 @@ export default function OpeningTrainer({
         bestArrow,
       });
     },
-    [canonicalPosition.fen],
+    [studyFen],
   );
 
   // --- Trap Training Handlers ---
@@ -913,7 +1069,7 @@ export default function OpeningTrainer({
         title: `Punish Mistake: ${move.san}`,
         motifs: ["Stockfish Detected", `-${move.evalLoss.toFixed(2)} eval`],
         difficulty: move.evalLoss >= 2.5 ? "Beginner" : "Intermediate",
-        setupPgn: opening.firstMoves,
+        setupPgn: studyPgn,
         opponentMistakeSan: move.san,
         punishmentUci: move.punishmentUci,
         punishmentSan: move.punishmentSan,
@@ -923,6 +1079,7 @@ export default function OpeningTrainer({
           from: move.uci.slice(0, 2),
           to: move.uci.slice(2, 4),
         },
+        matchesVariation: true,
       };
 
       setCustomDetectedTraps((prev) =>
@@ -930,7 +1087,7 @@ export default function OpeningTrainer({
       );
       startTrapExercise(trap);
     },
-    [opening.firstMoves, opening.slug, startTrapExercise],
+    [opening.slug, startTrapExercise, studyPgn],
   );
 
   const handleRetryTrap = useCallback(() => {
@@ -1243,15 +1400,16 @@ export default function OpeningTrainer({
 
   // Choose active board display based on tab
   const isTrapBoardActive = activeTab === "traps" && Boolean(activeTrap);
+  const isTrapPreviewActive = activeTab === "traps" && !activeTrap;
   const isStatsBoardActive = activeTab === "stats";
   const isAiBoardActive = activeTab === "ai";
 
   const activeBoardFen = isTrapBoardActive
     ? trapFen
     : isStatsBoardActive
-      ? (statsPreview?.fen ?? canonicalPosition.fen)
-      : isAiBoardActive
-        ? canonicalPosition.fen
+      ? (statsPreview?.fen ?? studyFen)
+      : isAiBoardActive || isTrapPreviewActive
+        ? studyFen
         : boardFen;
 
   const activeBoardTurn: "w" | "b" =
@@ -1260,6 +1418,57 @@ export default function OpeningTrainer({
     fen: activeBoardFen,
     turn: activeBoardTurn,
   });
+
+  // Classify the last valid played move along the opening line via Stockfish + Masters Book check.
+  const lastLineStep =
+    !hasWrongMove && stepIndex > 0 ? steps[stepIndex - 1] : null;
+  const beforeLastLineFen =
+    !hasWrongMove && stepIndex > 0
+      ? stepIndex >= 2
+        ? steps[stepIndex - 2].fenAfter
+        : INITIAL_FEN
+      : null;
+
+  const classificationEngine = useChessEngine({
+    fen: beforeLastLineFen ?? activeBoardFen,
+    turn: lastLineStep?.color ?? activeBoardTurn,
+  });
+
+  const classificationMoves = useMemo(
+    () =>
+      classificationEngine.topMoves.map((move) => ({
+        uci: move.move,
+        score: move.evaluation * 100,
+        mate: move.mate ?? null,
+        pv: move.pv.split(" "),
+      })),
+    [classificationEngine.topMoves],
+  );
+
+  const classifiedLineMove = useMoveClassification({
+    fen: beforeLastLineFen ?? activeBoardFen,
+    playedMove: lastLineStep?.uci ?? "",
+    color: lastLineStep?.color ?? activeBoardTurn,
+    moves: classificationMoves,
+    beforeEvaluation: classificationEngine.positionEvaluation * 100,
+    afterEvaluation: engineState.positionEvaluation * 100,
+    afterMate: engineState.possibleMate
+      ? Number(engineState.possibleMate)
+      : null,
+  });
+
+  const genuineLineAccuracy: MoveAccuracy | undefined = hasWrongMove
+    ? "Wrong"
+    : lastLineStep && classifiedLineMove
+      ? ACCURACY_LABELS[classifiedLineMove]
+      : undefined;
+
+  const canStepBack = !isAutoPlaying && (hasWrongMove || stepIndex > 0);
+  const maxAllowedForward = mode === "learn" ? steps.length : maxReachedStep;
+  const canStepForward =
+    !isAutoPlaying && !hasWrongMove && stepIndex < maxAllowedForward;
+  const canReset =
+    !isAutoPlaying && (hasWrongMove || stepIndex > 0 || isComplete);
 
   const activeBoardProps = isTrapBoardActive
     ? {
@@ -1277,30 +1486,30 @@ export default function OpeningTrainer({
       }
     : isStatsBoardActive
       ? {
-          key: `stats-${opening.slug}`,
+          key: `stats-${opening.slug}-${selectedLine.id}`,
           position: activeBoardFen,
           bestMove:
             statsPreview?.bestArrow ??
-            (mistakeAnalysis.scannedFen === canonicalPosition.fen
+            (mistakeAnalysis.scannedFen === studyFen
               ? (mistakeAnalysis.baseBestMoveUci ?? undefined)
               : undefined),
           moveAccuracy: statsPreview?.accuracy,
-          lastMove: statsPreview?.lastMove ?? canonicalPosition.lastMove,
+          lastMove: statsPreview?.lastMove ?? studyLastMove,
           hintSquares: null,
-          boardOrientation: opening.primarySide,
+          boardOrientation: userSide,
           isDraggable: false,
           onPieceDrop: undefined,
           showAccuracy: Boolean(statsPreview?.accuracy),
         }
-      : isAiBoardActive
+      : isAiBoardActive || isTrapPreviewActive
         ? {
-            key: `ai-${opening.slug}`,
+            key: `${activeTab}-${opening.slug}-${selectedLine.id}`,
             position: activeBoardFen,
             bestMove: undefined,
             moveAccuracy: undefined,
-            lastMove: canonicalPosition.lastMove,
+            lastMove: studyLastMove,
             hintSquares: null,
-            boardOrientation: opening.primarySide,
+            boardOrientation: userSide,
             isDraggable: false,
             onPieceDrop: undefined,
             showAccuracy: false,
@@ -1309,13 +1518,13 @@ export default function OpeningTrainer({
             key: `${selectedLine.id}-${mode}-${userSide}`,
             position: activeBoardFen,
             bestMove: lineArrow,
-            moveAccuracy,
+            moveAccuracy: genuineLineAccuracy,
             lastMove,
             hintSquares: lineHintSquares,
             boardOrientation: userSide,
             isDraggable: isUserTurn,
             onPieceDrop: handleLinePieceDrop,
-            showAccuracy: Boolean(moveAccuracy),
+            showAccuracy: Boolean(genuineLineAccuracy),
           };
 
   const tabs: {
@@ -1457,7 +1666,7 @@ export default function OpeningTrainer({
                       Explorer Preview
                     </span>
                     <h2 className="truncate text-sm font-bold text-foreground sm:text-base">
-                      {opening.name} ({opening.firstMoves})
+                      {studyOpeningName} ({studyPgn})
                     </h2>
                     {statsPreview && (
                       <button
@@ -1475,7 +1684,16 @@ export default function OpeningTrainer({
                       Stockfish &amp; AI Position
                     </span>
                     <h2 className="truncate text-sm font-bold text-foreground sm:text-base">
-                      {opening.name} ({opening.firstMoves})
+                      {studyOpeningName} ({studyPgn})
+                    </h2>
+                  </div>
+                ) : isTrapPreviewActive ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-full border border-gold/30 bg-gold/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-gold">
+                      Variation Traps
+                    </span>
+                    <h2 className="truncate text-sm font-bold text-foreground sm:text-base">
+                      {studyOpeningName} ({studyPgn})
                     </h2>
                   </div>
                 ) : (
@@ -1514,8 +1732,11 @@ export default function OpeningTrainer({
                 )}
               </div>
 
-              {/* Compact Mode Switcher + Side Toggle (Lines/Learn/Test) */}
-              {!isTrapBoardActive && !isStatsBoardActive && !isAiBoardActive && (
+              {/* Side & Mode controls only on Lines / Best Against board */}
+              {!isTrapBoardActive &&
+                !isTrapPreviewActive &&
+                !isStatsBoardActive &&
+                !isAiBoardActive && (
                 <div className="flex shrink-0 flex-wrap items-center gap-2">
                   <div
                     role="group"
@@ -1609,7 +1830,10 @@ export default function OpeningTrainer({
             </div>
 
             {/* Slim Status & Action Controls Row (Lines / Best Against mode) */}
-            {!isTrapBoardActive && !isStatsBoardActive && !isAiBoardActive && (
+            {!isTrapBoardActive &&
+              !isTrapPreviewActive &&
+              !isStatsBoardActive &&
+              !isAiBoardActive && (
               <div className="shrink-0 pt-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-border bg-surface-elevated px-3 py-2">
                   <div className="flex min-w-0 flex-1 items-center gap-2.5">
@@ -1636,21 +1860,54 @@ export default function OpeningTrainer({
                   </div>
 
                   <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                    <div
+                      role="group"
+                      aria-label="Step through opening moves"
+                      className="inline-flex items-center rounded-lg border border-border bg-background p-0.5"
+                    >
+                      <button
+                        type="button"
+                        onClick={handleStepBack}
+                        disabled={!canStepBack}
+                        aria-label="Previous move"
+                        title="1 move back (<)"
+                        className="inline-flex cursor-pointer items-center justify-center rounded-md px-2 py-1 text-cream transition-colors hover:bg-surface-elevated hover:text-gold disabled:cursor-not-allowed disabled:opacity-35"
+                      >
+                        <ChevronLeft size={14} />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleStepForward}
+                        disabled={!canStepForward}
+                        aria-label="Next move"
+                        title="1 move forward (>)"
+                        className="inline-flex cursor-pointer items-center justify-center rounded-md px-2 py-1 text-cream transition-colors hover:bg-surface-elevated hover:text-gold disabled:cursor-not-allowed disabled:opacity-35"
+                      >
+                        <ChevronRight size={14} />
+                      </button>
+                    </div>
+
+                    {hasWrongMove && (
+                      <button
+                        type="button"
+                        onClick={handleRetry}
+                        disabled={isAutoPlaying}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-gold/55 bg-gold/15 px-2.5 py-1.5 text-xs font-semibold text-gold transition-all hover:bg-gold/25 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        <RotateCcw size={13} />
+                        Retry
+                      </button>
+                    )}
+
                     <button
                       type="button"
-                      onClick={handleRetry}
-                      disabled={
-                        isAutoPlaying ||
-                        (!hasWrongMove && stepIndex === 0 && !isComplete)
-                      }
-                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-all disabled:cursor-not-allowed disabled:opacity-40 ${
-                        hasWrongMove
-                          ? "border-gold/55 bg-gold/15 text-gold hover:bg-gold/25"
-                          : "border-border bg-background text-cream hover:border-purple/40 hover:text-foreground"
-                      }`}
+                      onClick={handleReset}
+                      disabled={!canReset}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-semibold text-cream transition-all hover:border-purple/40 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
                     >
                       <RotateCcw size={13} />
-                      {hasWrongMove ? "Retry Move" : "Restart"}
+                      Reset
                     </button>
 
                     {mode !== "learn" && (
@@ -2113,8 +2370,8 @@ export default function OpeningTrainer({
             {activeTab === "stats" && (
               <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-4">
                 <OpeningStatsAndMistakesPanel
-                  openingName={opening.name}
-                  explorerFen={canonicalPosition.fen}
+                  openingName={studyOpeningName}
+                  explorerFen={studyFen}
                   source={explorerSource}
                   onSourceChange={(nextSource) => {
                     setExplorerSource(nextSource);
@@ -2129,7 +2386,7 @@ export default function OpeningTrainer({
                     runScan: () => {
                       if (explorerData?.moves.length) {
                         void mistakeAnalysis.runScan(
-                          canonicalPosition.fen,
+                          studyFen,
                           explorerData.moves,
                         );
                       }
@@ -2144,7 +2401,7 @@ export default function OpeningTrainer({
             {activeTab === "traps" && (
               <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-4">
                 <OpeningTrapsPanel
-                  openingName={opening.name}
+                  openingName={studyOpeningName}
                   traps={allTraps}
                   activeTrapId={activeTrap?.id ?? null}
                   trapStatus={trapStatus}
@@ -2165,14 +2422,14 @@ export default function OpeningTrainer({
             {activeTab === "ai" && (
               <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-4">
                 <OpeningWeaknessesAIPanel
-                  openingName={opening.name}
-                  ecoRange={opening.ecoRange}
-                  primarySide={opening.primarySide}
-                  fen={canonicalPosition.fen}
-                  pgn={opening.firstMoves}
+                  openingName={studyOpeningName}
+                  ecoRange={selectedLine.eco}
+                  primarySide={userSide}
+                  fen={studyFen}
+                  pgn={studyPgn}
                   engineState={engineState}
                   analyzedPopularMoves={
-                    mistakeAnalysis.scannedFen === canonicalPosition.fen
+                    mistakeAnalysis.scannedFen === studyFen
                       ? mistakeAnalysis.results
                       : []
                   }

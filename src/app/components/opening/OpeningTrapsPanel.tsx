@@ -16,6 +16,8 @@ export interface ActiveTrapItem extends OpeningTrap {
   /** Present for dynamic traps generated from Stockfish mistake scans. */
   customStartFen?: string;
   customLastMove?: { from: string; to: string };
+  /** Highlights traps aligned with the currently selected variation. */
+  matchesVariation?: boolean;
 }
 
 interface OpeningTrapsPanelProps {
@@ -204,6 +206,12 @@ export default function OpeningTrapsPanel({
                         {trap.difficulty}
                       </span>
 
+                      {trap.matchesVariation && (
+                        <span className="rounded-full border border-gold/35 bg-gold/10 px-2 py-0.5 text-[10px] font-semibold text-gold">
+                          Current Variation
+                        </span>
+                      )}
+
                       {isSolved && (
                         <span className="inline-flex items-center gap-1 rounded-full border border-green/30 bg-green/10 px-2 py-0.5 text-[10px] font-semibold text-green">
                           <CheckCircle2 size={11} />
@@ -245,6 +253,12 @@ export default function OpeningTrapsPanel({
                           {trap.punishmentSan[0]}
                         </span>
                       </p>
+                      {trap.matchesVariation && (
+                        <span className="rounded-full border border-gold/35 bg-gold/10 px-2 py-0.5 text-[10px] font-semibold text-gold">
+                          Current Variation
+                        </span>
+                      )}
+
                       {isSolved && (
                         <p className="font-mono text-[11px] text-cream/90">
                           Sequence: {trap.punishmentSan.join(" ")}

@@ -33,6 +33,93 @@ interface PuzzleData {
 type HintLevel = "none" | "piece" | "move";
 type PuzzleOutcome = "playing" | "playing-solution" | "solved" | "solution";
 
+const PUZZLE_PIECE_VALUE: Record<string, number> = {
+  p: 1,
+  n: 3,
+  b: 3,
+  r: 5,
+  q: 9,
+  k: 0,
+};
+
+function getSideMaterialDiff(game: Chess, color: "w" | "b"): number {
+  let diff = 0;
+
+  for (const row of game.board()) {
+    for (const piece of row) {
+      if (!piece) continue;
+      const val = PUZZLE_PIECE_VALUE[piece.type] ?? 0;
+      diff += piece.color === color ? val : -val;
+    }
+  }
+
+  return diff;
+}
+
+/**
+ * Classifies a correct player puzzle move as "Brilliant" only when it performs
+ * a genuine material or mating sacrifice along the remaining solution line.
+ */
+function classifyPuzzleMove(
+  fenBeforeMove: string,
+  remainingSolution: string[],
+): MoveAccuracy {
+  if (remainingSolution.length < 2) {
+    return "Best";
+  }
+
+  let sim: Chess;
+  try {
+    sim = new Chess(fenBeforeMove);
+  } catch {
+    return "Best";
+  }
+
+  const mover = sim.turn();
+  const beforeDiff = getSideMaterialDiff(sim, mover);
+  const firstUci = remainingSolution[0];
+  const targetSquare = firstUci.slice(2, 4);
+
+  let gainedByPlayed = 0;
+  let lostOnReply = 0;
+  let settledDiff: number | null = null;
+
+  const limit = Math.min(remainingSolution.length, 8);
+
+  for (let i = 0; i < limit; i++) {
+    const uci = remainingSolution[i];
+
+    try {
+      const mv = sim.move({
+        from: uci.slice(0, 2),
+        to: uci.slice(2, 4),
+        ...(uci[4] ? { promotion: uci[4] as PromotionPiece } : {}),
+      });
+
+      if (i === 0 && mv.captured) {
+        gainedByPlayed = PUZZLE_PIECE_VALUE[mv.captured] ?? 0;
+      }
+
+      if (i === 1 && mv.captured && mv.to === targetSquare) {
+        lostOnReply = PUZZLE_PIECE_VALUE[mv.captured] ?? 0;
+      }
+
+      if (i >= 1 && !mv.captured) {
+        settledDiff = getSideMaterialDiff(sim, mover);
+      }
+    } catch {
+      break;
+    }
+  }
+
+  const materialSacrifice =
+    settledDiff !== null && beforeDiff - settledDiff >= 2;
+  const matingOrTacticalSacrifice =
+    lostOnReply >= 3 && lostOnReply - gainedByPlayed >= 2;
+
+  return materialSacrifice || matingOrTacticalSacrifice ? "Brilliant" : "Best";
+}
+
 export default function PuzzlesPage() {
   const [puzzle, setPuzzle] = useState<PuzzleData | null>(null);
   const [puzzleMode, setPuzzleMode] = useState<"daily" | "next">("daily");
@@ -296,9 +383,14 @@ export default function PuzzlesPage() {
       }
 
       try {
+        const fenBeforeMove = chess.fen();
         const from = moveUci.slice(0, 2);
         const to = moveUci.slice(2, 4);
         const promotion = moveUci[4] as PromotionPiece | undefined;
+        const isPlayerTurn = nextIndex % 2 === 0;
+        const accuracy: MoveAccuracy = isPlayerTurn
+          ? classifyPuzzleMove(fenBeforeMove, puzzle.solution.slice(nextIndex))
+          : "Best";
 
         chess.move({
           from,
@@ -308,9 +400,6 @@ export default function PuzzlesPage() {
 
         const played = { from, to };
         const isFinal = nextIndex + 1 >= puzzle.solution.length;
-        const isPlayerTurn = nextIndex % 2 === 0;
-        const accuracy: MoveAccuracy =
-          isFinal && isPlayerTurn ? "Brilliant" : "Best";
 
         lastValidMoveRef.current = played;
         lastValidAccuracyRef.current = accuracy;
@@ -386,6 +475,12 @@ export default function PuzzlesPage() {
         return true;
       }
 
+      const fenBeforeMove = chess.fen();
+      const playerAccuracy = classifyPuzzleMove(
+        fenBeforeMove,
+        puzzle.solution.slice(solutionIndexRef.current),
+      );
+
       try {
         chess.move({
           from,
@@ -399,7 +494,6 @@ export default function PuzzlesPage() {
 
       const playerMove = { from, to };
       const isFinalMove = solutionIndexRef.current + 1 >= puzzle.solution.length;
-      const playerAccuracy: MoveAccuracy = isFinalMove ? "Brilliant" : "Best";
 
       lastValidMoveRef.current = playerMove;
       lastValidAccuracyRef.current = playerAccuracy;
