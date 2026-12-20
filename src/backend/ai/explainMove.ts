@@ -5,12 +5,35 @@ import axios from "axios";
 import {
   explainMoveRequestSchema,
   moveExplanationSchema,
+  moveAvatarSchema,
   type ExplainMoveRequest,
-} from "@/backend/ai/moveExplanation-validation";
+} from "@/backend/ai/validation/moveExplanation-validation";
 
 import { buildMoveExplanationPrompt } from "./moveExplanationPrompt";
 
-function uciLineToSan(fen: string, pv: string): string[] {
+// --------------------------------------------------
+// AVATAR EMOTION
+// --------------------------------------------------
+
+const EMOTION_BY_CLASSIFICATION = {
+  brilliant: "excited",
+  great: "impressed",
+  best: "impressed",
+  good: "happy",
+  book: "calm",
+  inaccuracy: "concerned",
+  mistake: "disappointed",
+  blunder: "shocked",
+} as const;
+
+// --------------------------------------------------
+// CONVERT STOCKFISH UCI LINE TO SAN
+// --------------------------------------------------
+
+function uciLineToSan(
+  fen: string,
+  pv: string,
+): string[] {
   const chess = new Chess(fen);
   const sanMoves: string[] = [];
 
@@ -37,10 +60,52 @@ function uciLineToSan(fen: string, pv: string): string[] {
   return sanMoves;
 }
 
-export async function explainMove(input: ExplainMoveRequest) {
+// --------------------------------------------------
+// GENERATE AVATAR FROM AI COACH EXPLANATION
+// --------------------------------------------------
+
+function createAvatarCommentary(
+  verdict: string,
+  classification: ExplainMoveRequest["classification"],
+) {
+  // Use the AI Coach verdict as the Avatar's main reaction.
+  // This ensures both components explain the same chess idea.
+  let commentary = verdict.trim();
+
+  // Keep only the first two sentences.
+  const sentences =
+    commentary.match(/[^.!?]+[.!?]+|[^.!?]+$/g) ?? [];
+
+  commentary = sentences
+    .slice(0, 2)
+    .join(" ")
+    .trim();
+
+  // Keep the spoken commentary reasonably short.
+  if (commentary.length > 240) {
+    commentary = commentary.slice(0, 237).trimEnd() + "...";
+  }
+
+  return moveAvatarSchema.parse({
+    commentary,
+    emotion: EMOTION_BY_CLASSIFICATION[classification],
+  });
+}
+
+// --------------------------------------------------
+// MAIN AI COACH SERVICE
+// --------------------------------------------------
+
+export async function explainMove(
+  input: ExplainMoveRequest,
+) {
   const data = explainMoveRequestSchema.parse(input);
 
-  if (data.engineAfter.depth < 10 || !data.engineAfter.topMoves.length) {
+  // Make sure Stockfish analysis is ready.
+  if (
+    data.engineAfter.depth < 10 ||
+    !data.engineAfter.topMoves.length
+  ) {
     throw new Error("Stockfish analysis is not ready.");
   }
 
@@ -50,6 +115,10 @@ export async function explainMove(input: ExplainMoveRequest) {
   if (!apiKey || !model) {
     throw new Error("LLM environment variables are missing.");
   }
+
+  // --------------------------------------------------
+  // PREPARE ENGINE LINES
+  // --------------------------------------------------
 
   const engineLinesInSan = {
     bestLine: uciLineToSan(
@@ -61,11 +130,25 @@ export async function explainMove(input: ExplainMoveRequest) {
       move: line.move,
       evaluation: line.evaluation,
       mate: line.mate,
-      pv: uciLineToSan(data.position.fenAfter, line.pv),
+      pv: uciLineToSan(
+        data.position.fenAfter,
+        line.pv,
+      ),
     })),
   };
 
-  const prompt = buildMoveExplanationPrompt(data, engineLinesInSan);
+  // --------------------------------------------------
+  // BUILD AI COACH PROMPT
+  // --------------------------------------------------
+
+  const prompt = buildMoveExplanationPrompt(
+    data,
+    engineLinesInSan,
+  );
+
+  // --------------------------------------------------
+  // CALL GROQ ONCE
+  // --------------------------------------------------
 
   let result;
 
@@ -100,7 +183,11 @@ export async function explainMove(input: ExplainMoveRequest) {
     if (axios.isAxiosError(error)) {
       console.error(
         "Groq API Error:",
-        JSON.stringify(error.response?.data ?? error.message, null, 2),
+        JSON.stringify(
+          error.response?.data ?? error.message,
+          null,
+          2,
+        ),
       );
 
       throw new Error(
@@ -112,9 +199,17 @@ export async function explainMove(input: ExplainMoveRequest) {
     throw error;
   }
 
-  const generatedText = result.choices?.[0]?.message?.content;
+  // --------------------------------------------------
+  // PARSE AI COACH RESPONSE
+  // --------------------------------------------------
 
-  if (!generatedText || typeof generatedText !== "string") {
+  const generatedText =
+    result.choices?.[0]?.message?.content;
+
+  if (
+    !generatedText ||
+    typeof generatedText !== "string"
+  ) {
     throw new Error("LLM returned an empty response.");
   }
 
@@ -126,5 +221,23 @@ export async function explainMove(input: ExplainMoveRequest) {
     throw new Error("LLM returned invalid JSON.");
   }
 
-  return moveExplanationSchema.parse(parsed);
+  const explanation = moveExplanationSchema.parse(parsed);
+
+  // --------------------------------------------------
+  // GENERATE AVATAR FROM THE SAME RESPONSE
+  // --------------------------------------------------
+
+  const avatar = createAvatarCommentary(
+    explanation.verdict,
+    data.classification,
+  );
+
+  // --------------------------------------------------
+  // RETURN BOTH
+  // --------------------------------------------------
+
+  return {
+    ...explanation,
+    avatar,
+  };
 }

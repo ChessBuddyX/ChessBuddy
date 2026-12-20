@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { withAuth } from "@/backend/lib/auth/withAuth";
 
 import { explainMove } from "@/backend/ai/explainMove";
-import { explainMoveRequestSchema } from "@/backend/ai/moveExplanation-validation";
+import { explainMoveRequestSchema } from "@/backend/ai/validation/moveExplanation-validation";
 
 export const POST = withAuth(
     async (request: NextRequest) => {

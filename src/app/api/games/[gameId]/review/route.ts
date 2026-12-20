@@ -1,8 +1,8 @@
 
 import { withAuth } from "@/backend/lib/auth/withAuth";
 
-import { getGameReview } from "@/backend/lib/games/review/getGameReview";
-import { saveGameReview } from "@/backend/lib/games/review/saveGameReview";
+import { getGameReview } from "@/backend/lib/game-review/getGameReview";
+import { saveGameReview } from "@/backend/lib/game-review/saveGameReview";
 
 interface RouteContext {
   params: Promise<{ gameId: string }>;

@@ -1,0 +1,615 @@
+
+import mongoose from "mongoose";
+import { NextResponse } from "next/server";
+import { createHash } from "node:crypto";
+import { z } from "zod";
+
+import { getMainline } from "@/backend/lib/games/getMainline";
+import { connectDB } from "@/backend/lib/mongodb";
+
+import Game from "@/backend/models/Game";
+import GameReview from "@/backend/models/GameReview";
+
+import {
+  CLASSIFICATIONS,
+  PAWN_STRUCTURE_FEATURES,
+  PHASES,
+} from "@/types/game-review";
+
+import type {
+  MoveClassification,
+} from "@/types/game-review";
+
+// --------------------------------------------------
+// TYPES
+// --------------------------------------------------
+
+interface AuthUser {
+  userId: string;
+}
+
+interface RouteContext {
+  params: Promise<{ gameId: string }>;
+}
+
+// --------------------------------------------------
+// VALIDATION SCHEMAS
+// --------------------------------------------------
+
+const reviewMoveSchema = z.object({
+  nodeId: z.string().min(1),
+  ply: z.number().int().positive(),
+
+  classification: z.enum(CLASSIFICATIONS),
+
+  phase: z.enum(PHASES),
+
+  mistakeExplanation: z
+    .string()
+    .max(1000)
+    .optional(),
+
+  evaluationBeforeWhiteCp: z.number(),
+  evaluationAfterWhiteCp: z.number(),
+
+  expectedPointsLoss: z.number().min(0).max(1),
+
+  bestMoveUci: z.string().min(1),
+  bestLineUci: z.array(z.string()),
+});
+
+// --------------------------------------------------
+// PHASE ACCURACY
+// --------------------------------------------------
+
+const phaseAccuracySchema = z.object({
+  opening: z.object({
+    accuracy: z.number().min(0).max(100),
+  }),
+
+  middlegame: z.object({
+    accuracy: z.number().min(0).max(100),
+  }),
+
+  endgame: z.object({
+    accuracy: z.number().min(0).max(100),
+  }),
+});
+
+// --------------------------------------------------
+// PIECE ACTIVITY ANALYSIS
+// --------------------------------------------------
+
+const pieceActivityAnalysisSchema = z.object({
+  score: z.number().min(0).max(100).optional(),
+
+  sampledPositions: z.number().int().min(0),
+
+  mobility: z.number().min(0).max(100),
+
+  squareControl: z.number().min(0).max(100),
+
+  centralization: z.number().min(0).max(100),
+
+  coordination: z.number().min(0).max(100),
+
+  outposts: z.number().min(0).max(100),
+
+  restriction: z.number().min(0).max(100),
+});
+
+// --------------------------------------------------
+// TACTICAL PLAY ANALYSIS
+// --------------------------------------------------
+
+const tacticalPlayAnalysisSchema = z.object({
+  score: z.number().min(0).max(100).optional(),
+
+  opportunities: z.number().int().min(0),
+
+  successful: z.number().int().min(0),
+
+  missed: z.number().int().min(0),
+
+  defensiveResources: z.number().int().min(0),
+
+  tacticalErrors: z.number().int().min(0),
+});
+
+// --------------------------------------------------
+// EXCHANGE QUALITY ANALYSIS
+// --------------------------------------------------
+
+const exchangeQualityAnalysisSchema = z.object({
+  score: z.number().min(0).max(100).optional(),
+
+  totalExchanges: z.number().int().min(0),
+
+  favorable: z.number().int().min(0),
+
+  equal: z.number().int().min(0),
+
+  unfavorable: z.number().int().min(0),
+});
+
+// --------------------------------------------------
+// PAWN STRUCTURE ANALYSIS
+// --------------------------------------------------
+
+const pawnStructureAnalysisSchema = z.object({
+  score: z.number().min(0).max(100).optional(),
+
+  sampledPositions: z.number().int().min(0),
+
+  doubledPawns: z.number().int().min(0),
+
+  isolatedPawns: z.number().int().min(0),
+
+  backwardPawns: z.number().int().min(0),
+
+  passedPawns: z.number().int().min(0),
+
+  connectedPawns: z.number().int().min(0),
+
+  pawnIslands: z.number().int().min(0),
+});
+
+// --------------------------------------------------
+// OTHER GAME METRICS
+// --------------------------------------------------
+
+const gameMetricAnalysisSchema = z.object({
+  score: z.number().min(0).max(100).optional(),
+});
+
+// --------------------------------------------------
+// COMPLETE GAME ANALYSIS BREAKDOWN
+// --------------------------------------------------
+
+const gameAnalysisBreakdownSchema = z.object({
+  pieceActivity: pieceActivityAnalysisSchema,
+
+  tacticalPlay: tacticalPlayAnalysisSchema,
+
+  exchangeQuality: exchangeQualityAnalysisSchema,
+
+  pawnStructure: pawnStructureAnalysisSchema,
+
+  kingSafety: gameMetricAnalysisSchema,
+
+  positionalPlay: gameMetricAnalysisSchema,
+
+  spaceControl: gameMetricAnalysisSchema,
+
+  development: gameMetricAnalysisSchema,
+});
+
+// --------------------------------------------------
+// PAWN STRUCTURE SNAPSHOTS
+// --------------------------------------------------
+
+const pawnStructureFeatureSchema = z.object({
+  type: z.enum(PAWN_STRUCTURE_FEATURES),
+
+  color: z.enum(["white", "black"]),
+
+  squares: z.array(z.string()),
+
+  description: z.string().min(1).max(500),
+});
+
+const pawnStructureSnapshotSchema = z.object({
+  nodeId: z.string().min(1),
+
+  ply: z.number().int().min(0),
+
+  fen: z.string().min(1),
+
+  features: z.array(pawnStructureFeatureSchema),
+});
+
+// --------------------------------------------------
+// CRITICAL MOMENTS
+// --------------------------------------------------
+
+const criticalMomentSchema = z.object({
+  nodeId: z.string().min(1),
+
+  ply: z.number().int().positive(),
+
+  fen: z.string().min(1),
+
+  sideToMove: z.enum(["white", "black"]),
+
+  moveUci: z.string().min(1),
+
+  reason: z.string().min(1).max(500),
+
+  classification: z
+    .enum(CLASSIFICATIONS)
+    .optional(),
+
+  evaluationBeforeWhiteCp: z.number(),
+
+  evaluationAfterWhiteCp: z.number(),
+});
+
+// --------------------------------------------------
+// AI REPORT
+// --------------------------------------------------
+
+const aiReportSchema = z.object({
+  summary: z.string().min(1).max(2000),
+
+  strengths: z.array(z.string()),
+
+  weaknesses: z.array(z.string()),
+
+  recommendations: z.array(z.string()),
+
+  generatedAt: z.coerce.date(),
+});
+
+// --------------------------------------------------
+// COMPLETE SAVE REVIEW SCHEMA
+// --------------------------------------------------
+
+const saveReviewSchema = z.object({
+  mainlineSignature: z.string().length(64),
+
+  engineVersion: z.string().min(1).max(100),
+
+  analysisVersion: z.number().int().positive(),
+
+  depth: z.number().int().positive(),
+
+  multiPV: z.number().int().positive(),
+
+  whiteAccuracy: z.number().min(0).max(100),
+
+  blackAccuracy: z.number().min(0).max(100),
+
+  whitePhases: phaseAccuracySchema,
+
+  blackPhases: phaseAccuracySchema,
+
+  // New game-wide analysis.
+  whiteAnalysis: gameAnalysisBreakdownSchema,
+
+  blackAnalysis: gameAnalysisBreakdownSchema,
+
+  moves: z.array(reviewMoveSchema),
+
+  pawnStructures: z
+    .array(pawnStructureSnapshotSchema)
+    .default([]),
+
+  criticalMoments: z
+    .array(criticalMomentSchema)
+    .default([]),
+
+  aiReport: aiReportSchema.optional(),
+});
+
+// --------------------------------------------------
+// HELPERS
+// --------------------------------------------------
+
+function createEmptyCounts(): Record<MoveClassification, number> {
+  return {
+    brilliant: 0,
+    great: 0,
+    best: 0,
+    good: 0,
+    inaccuracy: 0,
+    mistake: 0,
+    blunder: 0,
+    book: 0,
+  };
+}
+
+function createEmptyPhaseStats() {
+  return {
+    accuracy: 0,
+    moveCount: 0,
+    counts: createEmptyCounts(),
+  };
+}
+
+function createEmptyPlayerPhases() {
+  return {
+    opening: createEmptyPhaseStats(),
+    middlegame: createEmptyPhaseStats(),
+    endgame: createEmptyPhaseStats(),
+  };
+}
+
+// --------------------------------------------------
+// SAVE GAME REVIEW
+// --------------------------------------------------
+
+export async function saveGameReview(
+  request: Request,
+  user: AuthUser,
+  context: RouteContext,
+) {
+  try {
+    await connectDB();
+
+    const { gameId } = await context.params;
+
+    // ------------------------------------------
+    // VALIDATE GAME ID
+    // ------------------------------------------
+
+    if (!mongoose.isValidObjectId(gameId)) {
+      return NextResponse.json(
+        { error: "Invalid game ID." },
+        { status: 400 },
+      );
+    }
+
+    // ------------------------------------------
+    // VERIFY GAME OWNERSHIP
+    // ------------------------------------------
+
+    const game = await Game.findOne({
+      _id: gameId,
+      userId: user.userId,
+    });
+
+    if (!game) {
+      return NextResponse.json(
+        { error: "Game not found." },
+        { status: 404 },
+      );
+    }
+
+    // ------------------------------------------
+    // VALIDATE REQUEST BODY
+    // ------------------------------------------
+
+    const body = await request.json();
+
+    const parsed = saveReviewSchema.safeParse(body);
+
+    if (!parsed.success) {
+      return NextResponse.json(
+        {
+          error: "Invalid review data.",
+          details: parsed.error.flatten(),
+        },
+        { status: 400 },
+      );
+    }
+
+    const data = parsed.data;
+
+    // ------------------------------------------
+    // VERIFY MAINLINE SIGNATURE
+    // ------------------------------------------
+
+    const gameData = game.toObject({
+      flattenMaps: true,
+    });
+
+    const mainline = getMainline(gameData.nodes);
+
+    const currentSignature = createHash("sha256")
+      .update(mainline.signaturePayload)
+      .digest("hex");
+
+    if (data.mainlineSignature !== currentSignature) {
+      return NextResponse.json(
+        {
+          error: "The game's mainline has changed.",
+          code: "MAINLINE_CHANGED",
+        },
+        { status: 409 },
+      );
+    }
+
+    // ------------------------------------------
+    // VERIFY MOVE COUNT
+    // ------------------------------------------
+
+    if (data.moves.length !== mainline.moves.length) {
+      return NextResponse.json(
+        {
+          error: "Review move count does not match the game mainline.",
+        },
+        { status: 400 },
+      );
+    }
+
+    // ------------------------------------------
+    // INITIALIZE STATISTICS
+    // ------------------------------------------
+
+    const whiteCounts = createEmptyCounts();
+    const blackCounts = createEmptyCounts();
+
+    const whitePhases = createEmptyPlayerPhases();
+    const blackPhases = createEmptyPlayerPhases();
+
+    // ------------------------------------------
+    // VERIFY MOVES AND CALCULATE COUNTS
+    // ------------------------------------------
+
+    for (let i = 0; i < mainline.moves.length; i++) {
+      const actualMove = mainline.moves[i];
+      const reviewedMove = data.moves[i];
+
+      if (
+        reviewedMove.nodeId !== actualMove.nodeId ||
+        reviewedMove.ply !== actualMove.ply
+      ) {
+        return NextResponse.json(
+          {
+            error: "Review moves do not match the game mainline.",
+            invalidPly: reviewedMove.ply,
+          },
+          { status: 400 },
+        );
+      }
+
+      const isWhite = actualMove.move.color === "w";
+
+      const playerCounts = isWhite
+        ? whiteCounts
+        : blackCounts;
+
+      const playerPhases = isWhite
+        ? whitePhases
+        : blackPhases;
+
+      // Overall classification counts.
+      playerCounts[reviewedMove.classification]++;
+
+      // Phase-specific statistics.
+      const phaseStats = playerPhases[reviewedMove.phase];
+
+      phaseStats.moveCount++;
+
+      phaseStats.counts[reviewedMove.classification]++;
+    }
+
+    // ------------------------------------------
+    // APPLY PHASE ACCURACY
+    // ------------------------------------------
+
+    const phaseAccuracyByColor = {
+      white: data.whitePhases,
+      black: data.blackPhases,
+    };
+
+    const playerPhasesByColor = {
+      white: whitePhases,
+      black: blackPhases,
+    };
+
+    for (const color of ["white", "black"] as const) {
+      for (const phase of PHASES) {
+        playerPhasesByColor[color][phase].accuracy =
+          playerPhasesByColor[color][phase].moveCount > 0
+            ? phaseAccuracyByColor[color][phase].accuracy
+            : 0;
+      }
+    }
+
+    // ------------------------------------------
+    // PREPARE MOVES FOR DATABASE
+    // ------------------------------------------
+
+    const moves = data.moves.map((move) => ({
+      nodeId: move.nodeId,
+      ply: move.ply,
+      classification: move.classification,
+      phase: move.phase,
+      mistakeExplanation: move.mistakeExplanation,
+
+      evaluationBeforeWhiteCp: move.evaluationBeforeWhiteCp,
+      evaluationAfterWhiteCp: move.evaluationAfterWhiteCp,
+
+      expectedPointsLoss: move.expectedPointsLoss,
+
+      bestMoveUci: move.bestMoveUci,
+      bestLineUci: move.bestLineUci,
+    }));
+
+    // ------------------------------------------
+    // PREPARE REVIEW UPDATE
+    // ------------------------------------------
+
+    const updateSet: Record<string, unknown> = {
+      mainlineSignature: currentSignature,
+
+      engineVersion: data.engineVersion,
+      analysisVersion: data.analysisVersion,
+
+      depth: data.depth,
+      multiPV: data.multiPV,
+
+      status: "completed",
+
+      analyzedPositions: mainline.positions.length,
+      totalPositions: mainline.positions.length,
+
+      white: {
+        accuracy: data.whiteAccuracy,
+        counts: whiteCounts,
+        phases: whitePhases,
+
+        // New game-wide analysis.
+        analysis: data.whiteAnalysis,
+      },
+
+      black: {
+        accuracy: data.blackAccuracy,
+        counts: blackCounts,
+        phases: blackPhases,
+
+        // New game-wide analysis.
+        analysis: data.blackAnalysis,
+      },
+
+      moves,
+
+      pawnStructures: data.pawnStructures,
+
+      criticalMoments: data.criticalMoments,
+    };
+
+    // Only save the AI report when one was supplied.
+    if (data.aiReport) {
+      updateSet.aiReport = data.aiReport;
+    }
+
+    // ------------------------------------------
+    // SAVE REVIEW
+    // ------------------------------------------
+
+    const updateQuery: {
+      $set: Record<string, unknown>;
+      $unset: Record<string, 1>;
+    } = {
+      $set: updateSet,
+
+      $unset: {
+        failureReason: 1,
+      },
+    };
+
+    // Remove an older report if this new review
+    // has not generated its AI report yet.
+    if (!data.aiReport) {
+      updateQuery.$unset.aiReport = 1;
+    }
+
+    const review = await GameReview.findOneAndUpdate(
+      {
+        gameId: game._id,
+        userId: user.userId,
+      },
+      updateQuery,
+      {
+        new: true,
+        upsert: true,
+        runValidators: true,
+        setDefaultsOnInsert: true,
+      },
+    );
+
+    return NextResponse.json({
+      success: true,
+      review,
+    });
+  } catch (error) {
+    console.error("SAVE GAME REVIEW ERROR:", error);
+
+    return NextResponse.json(
+      { error: "Failed to save game review." },
+      { status: 500 },
+    );
+  }
+}

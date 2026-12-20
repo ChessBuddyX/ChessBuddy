@@ -1,0 +1,235 @@
+
+import mongoose from "mongoose";
+import { NextResponse } from "next/server";
+import { createHash } from "node:crypto";
+
+import { connectDB } from "@/backend/lib/mongodb";
+import { getMainline } from "@/backend/lib/games/getMainline";
+
+import Game from "@/backend/models/Game";
+import GameReview from "@/backend/models/GameReview";
+
+// --------------------------------------------------
+// TYPES
+// --------------------------------------------------
+
+interface AuthUser {
+  userId: string;
+}
+
+interface RouteContext {
+  params: Promise<{ gameId: string }>;
+}
+
+// Keep this synchronized with the analysis version
+// used by the review analysis pipeline.
+const ANALYSIS_VERSION = 1;
+
+// --------------------------------------------------
+// GET GAME REVIEW
+// --------------------------------------------------
+
+export async function getGameReview(
+  request: Request,
+  user: AuthUser,
+  context: RouteContext
+) {
+  try {
+    await connectDB();
+
+    const { gameId } = await context.params;
+
+    // ----------------------------------------------
+    // VALIDATE GAME ID
+    // ----------------------------------------------
+
+    if (!mongoose.isValidObjectId(gameId)) {
+      return NextResponse.json(
+        { error: "Invalid game ID." },
+        { status: 400 }
+      );
+    }
+
+    // ----------------------------------------------
+    // DETERMINE REQUESTED VIEW
+    // ----------------------------------------------
+
+    const searchParams = new URL(request.url).searchParams;
+    const view = searchParams.get("view") ?? "summary";
+
+    if (view !== "summary" && view !== "details") {
+      return NextResponse.json(
+        { error: "Invalid review view." },
+        { status: 400 }
+      );
+    }
+
+    // ----------------------------------------------
+    // VERIFY GAME OWNERSHIP
+    // ----------------------------------------------
+
+    const game = await Game.findOne({
+      _id: gameId,
+      userId: user.userId,
+    });
+
+    if (!game) {
+      return NextResponse.json(
+        { error: "Game not found." },
+        { status: 404 }
+      );
+    }
+
+    // ----------------------------------------------
+    // VERIFY MAINLINE SIGNATURE
+    // ----------------------------------------------
+
+    const gameData = game.toObject({
+      flattenMaps: true,
+    });
+
+    const mainline = getMainline(gameData.nodes);
+
+    const currentSignature = createHash("sha256")
+      .update(mainline.signaturePayload)
+      .digest("hex");
+
+    // ----------------------------------------------
+    // FETCH REVIEW
+    // ----------------------------------------------
+
+    const reviewQuery = GameReview.findOne({
+      gameId: game._id,
+      userId: user.userId,
+    });
+
+    // ----------------------------------------------
+    // SUMMARY PROJECTION
+    // ----------------------------------------------
+
+    if (view === "summary") {
+      reviewQuery.select({
+        mainlineSignature: 1,
+        analysisVersion: 1,
+        status: 1,
+
+        // Overall player performance.
+        "white.accuracy": 1,
+        "white.counts": 1,
+        "white.analysis": 1,
+
+        "black.accuracy": 1,
+        "black.counts": 1,
+        "black.analysis": 1,
+
+        // Move information for the evaluation graph.
+        "moves.ply": 1,
+        "moves.classification": 1,
+        "moves.evaluationBeforeWhiteCp": 1,
+        "moves.evaluationAfterWhiteCp": 1,
+      });
+    }
+
+    // Details view intentionally retrieves the full document.
+    const review = await reviewQuery.lean();
+
+    // ----------------------------------------------
+    // CHECK REVIEW EXISTENCE
+    // ----------------------------------------------
+
+    if (!review) {
+      return NextResponse.json({
+        review: null,
+        needsAnalysis: true,
+        reason: "not_found",
+      });
+    }
+
+    // ----------------------------------------------
+    // CHECK MAINLINE SIGNATURE
+    // ----------------------------------------------
+
+    if (review.mainlineSignature !== currentSignature) {
+      return NextResponse.json({
+        review: null,
+        needsAnalysis: true,
+        reason: "mainline_changed",
+      });
+    }
+
+    // ----------------------------------------------
+    // CHECK ANALYSIS VERSION
+    // ----------------------------------------------
+
+    if (review.analysisVersion !== ANALYSIS_VERSION) {
+      return NextResponse.json({
+        review: null,
+        needsAnalysis: true,
+        reason: "analysis_version_changed",
+      });
+    }
+
+    // ----------------------------------------------
+    // CHECK REVIEW STATUS
+    // ----------------------------------------------
+
+    if (review.status !== "completed") {
+      return NextResponse.json({
+        review: null,
+        needsAnalysis: true,
+        reason: "incomplete",
+      });
+    }
+
+    // ----------------------------------------------
+    // RETURN COMPLETE REVIEW
+    // ----------------------------------------------
+
+    if (view === "details") {
+      return NextResponse.json({
+        review,
+        needsAnalysis: false,
+        reason: null,
+      });
+    }
+
+    // ----------------------------------------------
+    // RETURN LIGHTWEIGHT SUMMARY
+    // ----------------------------------------------
+
+    return NextResponse.json({
+      review: {
+        white: {
+          ...review.white,
+          analysis: review.white.analysis,
+        },
+
+        black: {
+          ...review.black,
+          analysis: review.black.analysis,
+        },
+
+        moves: review.moves.map((move) => ({
+          ply: move.ply,
+          classification: move.classification,
+
+          evaluationBeforeWhiteCp:
+            move.evaluationBeforeWhiteCp,
+
+          evaluationAfterWhiteCp:
+            move.evaluationAfterWhiteCp,
+        })),
+      },
+
+      needsAnalysis: false,
+      reason: null,
+    });
+  } catch (error) {
+    console.error("GET GAME REVIEW ERROR:", error);
+
+    return NextResponse.json(
+      { error: "Failed to retrieve game review." },
+      { status: 500 }
+    );
+  }
+}

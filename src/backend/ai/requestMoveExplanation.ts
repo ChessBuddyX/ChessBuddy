@@ -2,17 +2,25 @@
 import type { VariationNode } from "@/app/hooks/chess/useChessGame";
 import type { EngineAnalysisState } from "@/types/engine";
 
+import type { Classification } from "@/app/hooks/chess/useMoveClassification";
+
+import type {
+  MoveExplanationResult,
+} from "@/backend/ai/validation/moveExplanation-validation";
+
 interface RequestMoveExplanationParams {
   node: VariationNode;
   parentNode: VariationNode;
   analysis: EngineAnalysisState;
+  classification: Classification;
 }
 
 export default async function requestMoveExplanation({
   node,
   parentNode,
   analysis,
-}: RequestMoveExplanationParams) {
+  classification,
+}: RequestMoveExplanationParams): Promise<MoveExplanationResult> {
   if (!node.move) {
     throw new Error("No move is selected.");
   }
@@ -39,7 +47,10 @@ export default async function requestMoveExplanation({
     playedMove: {
       san: move.san,
       uci: `${move.from}${move.to}${move.promotion ?? ""}`,
-      color: move.color === "w" ? "white" as const : "black" as const,
+      color:
+        move.color === "w"
+          ? ("white" as const)
+          : ("black" as const),
     },
 
     engineAfter: {
@@ -52,6 +63,7 @@ export default async function requestMoveExplanation({
       topMoves: analysis.topMoves.slice(0, 3),
     },
 
+    classification,
     previousMoves: [],
   };
 
@@ -71,5 +83,5 @@ export default async function requestMoveExplanation({
     );
   }
 
-  return result.explanation;
+  return result.explanation as MoveExplanationResult;
 }
