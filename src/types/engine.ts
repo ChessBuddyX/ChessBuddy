@@ -1,7 +1,6 @@
 export interface UseChessEngineProps {
   fen: string;
   turn: "w" | "b";
-  enabled?: boolean;
 }
 
 export interface EngineLine {

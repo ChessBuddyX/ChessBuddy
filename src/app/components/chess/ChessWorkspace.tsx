@@ -169,6 +169,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
 
   const [activeTab, setActiveTab] = useState<SidebarTab>("analysis");
   const [showAnalysis, setShowAnalysis] = useState(false);
+  const [showAvatar, setShowAvatar] = useState(false);
   const [isHistoryCollapsed, setIsHistoryCollapsed] = useState(false);
 
   // --------------------------------------------------
@@ -291,7 +292,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
     bestLine,
     possibleMate,
     topMoves,
-    isAnalyzing: isEngineAnalyzing,
+    isComplete: isAfterEngineComplete,
   } = useChessEngine({
     fen,
     turn,
@@ -333,18 +334,14 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
   const classificationEngine = useChessEngine({
     fen: previousFen ?? fen,
     turn: moverColor ?? turn,
-    enabled: Boolean(previousFen) && (showAnalysis || activeTab === "coach"),
   });
 
-  const classificationMoves =
-    classificationEngine.depth >= 10
-      ? classificationEngine.topMoves.map((move) => ({
-          uci: move.move,
-          score: move.evaluation * 100,
-          mate: move.mate ?? null,
-          pv: move.pv.split(" "),
-        }))
-      : [];
+  const classificationMoves = classificationEngine.topMoves.map((move) => ({
+    uci: move.move,
+    score: move.evaluation * 100,
+    mate: move.mate ?? null,
+    pv: move.pv.split(" "),
+  }));
 
   const moveAccuracy = useMoveClassification({
     fen: previousFen ?? fen,
@@ -352,7 +349,21 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
     color: moverColor ?? turn,
     moves: classificationMoves,
     beforeEvaluation: classificationEngine.positionEvaluation * 100,
+    beforeMate: classificationEngine.possibleMate
+      ? Number(classificationEngine.possibleMate)
+      : null,
+    afterEvaluation: positionEvaluation * 100,
+    afterMate: possibleMate ? Number(possibleMate) : null,
+    scorePerspective: "white",
   });
+
+  const isAfterEngineReady =
+    depth >= 10 || isAfterEngineComplete || Boolean(possibleMate);
+
+  const isBeforeEngineReady =
+    classificationEngine.depth >= 10 ||
+    classificationEngine.isComplete ||
+    Boolean(classificationEngine.possibleMate);
 
   const chessMoveAccuracy = moveAccuracy
     ? ACCURACY_LABELS[moveAccuracy]
@@ -514,17 +525,15 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
   // --------------------------------------------------
 
   useEffect(() => {
-    if (!showAnalysis) return;
+    if (!showAnalysis && !showAvatar) return;
 
     if (!currentNode.move || !parentNode) return;
 
     if (!previousFen || !moveAccuracy) return;
 
-    // Wait for Stockfish analysis of the position after the move.
-    if (depth < 10) return;
-
-    // Wait for Stockfish analysis of the position before the move.
-    if (classificationEngine.depth < 10) return;
+    // Wait for Stockfish analysis (or forced-mate / terminal completion) of both positions.
+    if (!isAfterEngineReady) return;
+    if (!isBeforeEngineReady) return;
 
     // Don't request if this move already has a cached result.
     if (explanationCache.current.has(currentNodeId)) return;
@@ -535,13 +544,14 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
     void loadMoveExplanation();
   }, [
     showAnalysis,
+    showAvatar,
     currentNodeId,
     currentNode.move,
     parentNode,
     previousFen,
     moveAccuracy,
-    depth,
-    classificationEngine.depth,
+    isAfterEngineReady,
+    isBeforeEngineReady,
     loadMoveExplanation,
   ]);
 
@@ -621,28 +631,42 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
               {turn === "w" ? "White to move" : "Black to move"}
             </span>
 
-            <button
-              type="button"
-              onClick={() =>
-                setBoardOrientation((current) =>
-                  current === "white" ? "black" : "white",
-                )
-              }
-              className="flex size-8 cursor-pointer items-center justify-center rounded-lg border border-border bg-background text-gold transition-colors hover:border-gold/50 hover:bg-gold hover:text-primary-foreground"
-              title="Flip board"
-              aria-label="Flip board"
-            >
-              ⇅
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowAvatar((previous) => !previous)}
+                aria-pressed={showAvatar}
+                title={
+                  showAvatar
+                    ? "Disable ChessBuddy AI Avatar"
+                    : "Enable ChessBuddy AI Avatar"
+                }
+                className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors ${showAvatar
+                    ? "border-gold/50 bg-gold/15 text-gold shadow-[0_0_12px_rgba(250,204,21,0.12)]"
+                    : "border-border bg-background text-muted hover:border-purple/40 hover:text-foreground"
+                  }`}
+              >
+                <span>Buddy?</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() =>
+                  setBoardOrientation((current) =>
+                    current === "white" ? "black" : "white",
+                  )
+                }
+                className="flex size-8 cursor-pointer items-center justify-center rounded-lg border border-border bg-background text-gold transition-colors hover:border-gold/50 hover:bg-gold hover:text-primary-foreground"
+                title="Flip board"
+                aria-label="Flip board"
+              >
+                ⇅
+              </button>
+            </div>
           </div>
 
           <div className="flex min-h-0 flex-1 items-center justify-center">
-            <div
-              className={`mx-auto flex w-full max-w-2xl items-stretch gap-2.5 sm:gap-3.5 ${showAnalysis
-                  ? "xl:max-w-[min(35rem,max(16rem,calc(100dvh-20.5rem)))]"
-                  : "xl:max-w-[min(42rem,max(18rem,calc(100dvh-13.5rem)))]"
-                }`}
-            >
+            <div className="mx-auto flex w-full max-w-2xl items-stretch gap-2.5 sm:gap-3.5 xl:max-w-[min(42rem,max(18rem,calc(100dvh-13.5rem)))]">
               <div className="min-w-0 flex-1">
                 <ChessBoard
                   position={fen}
@@ -666,17 +690,16 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
             </div>
           </div>
 
-          {/* Compact AI Avatar synced with Analysis toggle */}
-          {showAnalysis && (
-            <div className="shrink-0">
-              <AIAvatar
-                moveId={currentNodeId}
-                classification={moveAccuracy}
-                commentary={avatarCommentary as AvatarCommentary | null}
-                loading={avatarLoading}
-                enabled={showAnalysis}
-              />
-            </div>
+          {/* Floating draggable & resizable AI Avatar window */}
+          {showAvatar && (
+            <AIAvatar
+              moveId={currentNodeId}
+              classification={moveAccuracy}
+              commentary={avatarCommentary as AvatarCommentary | null}
+              loading={avatarLoading}
+              enabled={showAvatar}
+              onClose={() => setShowAvatar(false)}
+            />
           )}
         </div>
 
@@ -749,18 +772,18 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
                     </div>
                   </div>
 
-                  <span className="shrink-0 whitespace-nowrap text-xs text-muted">
-                    Stockfish 19 Lite
-                  </span>
+                  <div className="flex shrink-0 flex-col items-end gap-0.5">
+                    <span className="whitespace-nowrap text-xs text-muted">
+                      Stockfish 19 Lite
+                    </span>
+                    <span className="rounded-md border border-gold/25 bg-gold/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-gold tabular-nums">
+                      Depth {depth}
+                    </span>
+                  </div>
                 </div>
 
                 {showAnalysis && (
-                  <EngineLines
-                    lines={topMoves}
-                    depth={depth > 0 ? depth : undefined}
-                    isAnalyzing={isEngineAnalyzing}
-                    className="bg-transparent"
-                  />
+                  <EngineLines lines={topMoves} className="bg-transparent" />
                 )}
               </div>
             )}
@@ -797,9 +820,10 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
                       !currentNode.move ||
                       !moveAccuracy ||
                       explaining ||
-                      depth < 10 ||
-                      classificationEngine.depth < 10 ||
-                      !topMoves.some((line) => line.multipv === 1)
+                      !isAfterEngineReady ||
+                      !isBeforeEngineReady ||
+                      (!isAfterEngineComplete &&
+                        !topMoves.some((line) => line.multipv === 1))
                     }
                     className="group flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-gold/30 bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground shadow-[0_4px_20px_rgba(250,204,21,0.08)] transition-all duration-200 hover:border-gold/60 hover:shadow-[0_4px_24px_rgba(250,204,21,0.16)] disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
                   >

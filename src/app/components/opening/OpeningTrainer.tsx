@@ -1436,15 +1436,13 @@ export default function OpeningTrainer({
 
   const classificationMoves = useMemo(
     () =>
-      classificationEngine.depth >= 10
-        ? classificationEngine.topMoves.map((move) => ({
-            uci: move.move,
-            score: move.evaluation * 100,
-            mate: move.mate ?? null,
-            pv: move.pv.split(" "),
-          }))
-        : [],
-    [classificationEngine.depth, classificationEngine.topMoves],
+      classificationEngine.topMoves.map((move) => ({
+        uci: move.move,
+        score: move.evaluation * 100,
+        mate: move.mate ?? null,
+        pv: move.pv.split(" "),
+      })),
+    [classificationEngine.topMoves],
   );
 
   const classifiedLineMove = useMoveClassification({
@@ -1453,10 +1451,14 @@ export default function OpeningTrainer({
     color: lastLineStep?.color ?? activeBoardTurn,
     moves: classificationMoves,
     beforeEvaluation: classificationEngine.positionEvaluation * 100,
+    beforeMate: classificationEngine.possibleMate
+      ? Number(classificationEngine.possibleMate)
+      : null,
     afterEvaluation: engineState.positionEvaluation * 100,
     afterMate: engineState.possibleMate
       ? Number(engineState.possibleMate)
       : null,
+    scorePerspective: "white",
   });
 
   const genuineLineAccuracy: MoveAccuracy | undefined = hasWrongMove

@@ -277,12 +277,17 @@ function detectPerspective(
   beforeEvaluation: number,
   afterEvaluation: number | undefined,
   color: "w" | "b",
+  beforeMate?: number | null,
+  afterMate?: number | null,
 ): "mover" | "white" {
   if (color === "w") return "mover";
 
+  const hasBeforeMate = beforeMate !== null && beforeMate !== undefined && beforeMate !== 0;
+  const hasAfterMate = afterMate !== null && afterMate !== undefined && afterMate !== 0;
+
   if (
     !moves.length ||
-    !Number.isFinite(beforeEvaluation)
+    (!Number.isFinite(beforeEvaluation) && !hasBeforeMate)
   ) {
     return "mover";
   }
@@ -298,20 +303,32 @@ function detectPerspective(
   const moverBest = getScore(moverSorted[0]);
   const whiteBest = getScore(whiteSorted[0]);
 
-  const moverGap = Math.abs(beforeEvaluation - moverBest);
-  const whiteGap = Math.abs(-beforeEvaluation - whiteBest);
+  const beforeRef = scoreFrom(
+    Number.isFinite(beforeEvaluation) ? beforeEvaluation : 0,
+    beforeMate,
+  );
+
+  const moverGap = Math.abs(beforeRef - moverBest);
+  const whiteGap = Math.abs(-beforeRef - whiteBest);
 
   if (whiteGap < moverGap) return "white";
   if (moverGap < whiteGap) return "mover";
 
   if (
-    afterEvaluation !== undefined &&
-    Number.isFinite(afterEvaluation)
+    (afterEvaluation !== undefined && Number.isFinite(afterEvaluation)) ||
+    hasAfterMate
   ) {
-    const moverAfterGap = Math.abs(afterEvaluation - moverBest);
-    const whiteAfterGap = Math.abs(-afterEvaluation - whiteBest);
+    const afterRef = scoreFrom(
+      afterEvaluation !== undefined && Number.isFinite(afterEvaluation)
+        ? afterEvaluation
+        : 0,
+      afterMate,
+    );
+    const moverAfterGap = Math.abs(afterRef - moverBest);
+    const whiteAfterGap = Math.abs(-afterRef - whiteBest);
 
     if (whiteAfterGap < moverAfterGap) return "white";
+    if (moverAfterGap < whiteAfterGap) return "mover";
   }
 
   return "mover";
@@ -374,6 +391,48 @@ export function classifyMoveDetailed(
 
   if (input.isEngineComplete === false) return null;
 
+  const playedMove = normalizeUci(fen, input.playedMove);
+
+  // Check if the played move delivers immediate checkmate on the board.
+  let deliversCheckmate = false;
+  try {
+    const checkGame = new Chess(fen);
+    const from = playedMove.slice(0, 2);
+    const to = playedMove.slice(2, 4);
+    const promo =
+      playedMove.length >= 5
+        ? (playedMove[4] as "q" | "r" | "b" | "n")
+        : undefined;
+    if (checkGame.move({ from, to, ...(promo ? { promotion: promo } : {}) })) {
+      deliversCheckmate = checkGame.isCheckmate();
+    }
+  } catch {
+    // Ignore invalid FEN/move notation.
+  }
+
+  if (deliversCheckmate) {
+    if (
+      isBrilliantMove(
+        brilliantVerification,
+        fen,
+        true,
+        true,
+        0,
+        1,
+      )
+    ) {
+      return {
+        classification: "brilliant",
+        reason: "brilliant checkmate sacrifice",
+      };
+    }
+
+    return {
+      classification: "best",
+      reason: "delivers checkmate",
+    };
+  }
+
   if (!input.moves.length) return null;
 
   const scorePerspective: "mover" | "white" =
@@ -383,9 +442,9 @@ export function classifyMoveDetailed(
       beforeEvaluation,
       afterEvaluation,
       color,
+      beforeMate,
+      afterMate,
     );
-
-  const playedMove = normalizeUci(fen, input.playedMove);
 
   const flip =
     scorePerspective === "white" && color === "b";
@@ -462,17 +521,25 @@ export function classifyMoveDetailed(
   if (isTop && candScore !== null) {
     playedScore = candScore;
   } else if (afterScore !== null && candScore !== null) {
-    const gap = Math.abs(
-      expectedPoints(afterScore) -
-      expectedPoints(candScore),
-    );
+    const candIsWinningMate = isMateScore(candScore) && candScore > 0;
+    const afterHasMate = isMateScore(afterScore);
 
-    if (gap <= T.sourceTolerance) {
+    // If MultiPV before the move already proved forced mate and the after-position hasn't resolved mate yet, trust MultiPV.
+    if (candIsWinningMate && !afterHasMate && afterScore >= 0) {
       playedScore = candScore;
     } else {
-      playedScore = afterScore;
-      candidateTrusted = false;
-      scoreNote = " (bar and MultiPV disagree, bar used)";
+      const gap = Math.abs(
+        expectedPoints(afterScore) -
+        expectedPoints(candScore),
+      );
+
+      if (gap <= T.sourceTolerance) {
+        playedScore = candScore;
+      } else {
+        playedScore = afterScore;
+        candidateTrusted = false;
+        scoreNote = " (bar and MultiPV disagree, bar used)";
+      }
     }
   } else if (afterScore !== null) {
     playedScore = afterScore;
@@ -486,12 +553,14 @@ export function classifyMoveDetailed(
 
   const playedEP = expectedPoints(playedScore);
 
-  const beforeScore = Number.isFinite(beforeEvaluation)
-    ? scoreFrom(
-        sign * beforeEvaluation,
-        beforeMate === null ? null : sign * beforeMate,
-      )
-    : null;
+  const beforeScore =
+    Number.isFinite(beforeEvaluation) ||
+    (beforeMate !== null && beforeMate !== 0)
+      ? scoreFrom(
+          sign * (Number.isFinite(beforeEvaluation) ? beforeEvaluation : 0),
+          beforeMate === null ? null : sign * beforeMate,
+        )
+      : null;
 
   const beforeEP =
     beforeScore === null
@@ -542,6 +611,14 @@ export function classifyMoveDetailed(
     return {
       classification: "best",
       reason: "engine top move",
+    };
+  }
+
+  // Any move that still forces checkmate for the mover is winning and must never be marked bad.
+  if (isMateScore(playedScore) && playedScore > 0) {
+    return {
+      classification: "good",
+      reason: "maintains forced checkmate",
     };
   }
 
@@ -605,6 +682,7 @@ export function useMoveClassification({
   color,
   moves,
   beforeEvaluation,
+  beforeMate,
   afterEvaluation,
   afterMate,
   scorePerspective,
@@ -629,6 +707,7 @@ export function useMoveClassification({
         color,
         moves,
         beforeEvaluation,
+        beforeMate,
         afterEvaluation,
         afterMate,
         scorePerspective,
@@ -644,6 +723,7 @@ export function useMoveClassification({
     color,
     moves,
     beforeEvaluation,
+    beforeMate,
     afterEvaluation,
     afterMate,
     scorePerspective,

@@ -1,4 +1,5 @@
 
+import { Chess } from "chess.js";
 import type { VariationNode } from "@/app/hooks/chess/useChessGame";
 import type { EngineAnalysisState } from "@/types/engine";
 
@@ -29,9 +30,22 @@ export default async function requestMoveExplanation({
     throw new Error("Waiting for Stockfish analysis...");
   }
 
+  let isTerminal = false;
+  try {
+    isTerminal = new Chess(node.fen).isGameOver();
+  } catch {
+    isTerminal = false;
+  }
+
+  const hasMate =
+    Boolean(analysis.possibleMate) ||
+    analysis.topMoves.some((line) => line.mate !== null);
+
   if (
-    analysis.depth < 10 ||
-    !analysis.topMoves.some((line) => line.multipv === 1)
+    !isTerminal &&
+    !hasMate &&
+    (analysis.depth < 10 ||
+      !analysis.topMoves.some((line) => line.multipv === 1))
   ) {
     throw new Error("Stockfish analysis is not ready yet.");
   }

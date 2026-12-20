@@ -47,7 +47,7 @@ export const explainMoveRequestSchema = z.object({
   engineAfter: z.object({
     positionEvaluation: z.number(),
     possibleMate: z.number().nullable(),
-    depth: z.number().int().min(1).max(100),
+    depth: z.number().int().min(0).max(100),
     bestLine: z.string(),
     topMoves: z.array(engineLineSchema).max(10),
   }),

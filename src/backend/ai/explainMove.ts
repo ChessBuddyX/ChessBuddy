@@ -101,10 +101,22 @@ export async function explainMove(
 ) {
   const data = explainMoveRequestSchema.parse(input);
 
-  // Make sure Stockfish analysis is ready.
+  let isTerminal = false;
+  try {
+    isTerminal = new Chess(data.position.fenAfter).isGameOver();
+  } catch {
+    isTerminal = false;
+  }
+
+  const hasMate =
+    data.engineAfter.possibleMate !== null ||
+    data.engineAfter.topMoves.some((line) => line.mate !== null);
+
+  // Make sure Stockfish analysis is ready (mate searches and game-over positions finish below depth 10).
   if (
-    data.engineAfter.depth < 10 ||
-    !data.engineAfter.topMoves.length
+    !isTerminal &&
+    !hasMate &&
+    (data.engineAfter.depth < 10 || !data.engineAfter.topMoves.length)
   ) {
     throw new Error("Stockfish analysis is not ready.");
   }
