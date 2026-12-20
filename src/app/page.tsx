@@ -19,6 +19,13 @@ const features = [
     href: "/play",
     description:
       "Play chess on an interactive board with legal move validation and upcoming multiplayer modes.",
+    detail:
+      "Enter games cleanly with instant legal-move enforcement, piece promotion choices, and responsive board orientation.",
+    points: [
+      "Challenge computer mode or prepare offline",
+      "Smooth drag-and-drop & click-to-move controls",
+      "Dedicated game modes built in ChessBuddy",
+    ],
   },
   {
     icon: "♞",
@@ -26,6 +33,13 @@ const features = [
     href: "/games",
     description:
       "Real-time multi-PV engine evaluation bars, move classification badges, and full variation trees.",
+    detail:
+      "Inspect every critical turning point with live centipawn evaluation, candidate engine lines, and move accuracy labels.",
+    points: [
+      "Multi-PV Stockfish 19 Lite engine lines",
+      "Book, Best, Great, Brilliant & Blunder badges",
+      "Branch variations freely without overwriting moves",
+    ],
   },
   {
     icon: "♝",
@@ -33,6 +47,13 @@ const features = [
     href: "/openings",
     description:
       "Explore 21 foundational openings with 6-axis style radars, Lichess statistics, and tactical traps.",
+    detail:
+      "Learn named variations step-by-step, drill interactive trap punishments, and discover surprise weapons for either color.",
+    points: [
+      "Interactive Learn, Test & Randomized drills",
+      "Lichess popularity stats & Stockfish mistake scans",
+      "Best Against counter-openings & Line Finder",
+    ],
   },
   {
     icon: "♜",
@@ -40,6 +61,13 @@ const features = [
     href: "/puzzles",
     description:
       "Train daily and practice puzzles with animated opponent setups, progressive hints, and solution playback.",
+    detail:
+      "Build pattern recognition with daily Lichess tactics and unlimited follow-up puzzles tailored for calculation growth.",
+    points: [
+      "Animated opponent opening blunder setup",
+      "Piece highlight hints & optional move reveal",
+      "Genuine sacrifice detection & solution replay",
+    ],
   },
   {
     icon: "♛",
@@ -47,6 +75,13 @@ const features = [
     href: "/#analysis",
     description:
       "Understand why moves succeed or fail with natural-language strategic plans and concrete refutations.",
+    detail:
+      "Bridge raw engine numbers and real chess understanding with structured breakdowns grounded in Stockfish output.",
+    points: [
+      "Beginner-friendly strategic plan explanations",
+      "Opening weaknesses & tactical idea summaries",
+      "Opponent response & learning takeaway cards",
+    ],
   },
   {
     icon: "♚",
@@ -54,6 +89,13 @@ const features = [
     href: "/games",
     description:
       "Save your games, import PGNs cleanly, and return to any position or variation whenever you want.",
+    detail:
+      "Keep all your analyzed games organized in one persistent library with instant search, inline rename, and PGN import.",
+    points: [
+      "One-paste PGN game import into workspace",
+      "Autosave with conflict detection & manual save",
+      "Filter library by Active or Fresh boards",
+    ],
   },
 ];
 
@@ -184,6 +226,8 @@ export default function Home() {
 
   const [scrollProgress, setScrollProgress] = useState(0);
   const [viewportWidth, setViewportWidth] = useState(0);
+  const [hoveredFeature, setHoveredFeature] = useState<number | null>(null);
+  const [activeFeature, setActiveFeature] = useState<number | null>(null);
 
   /* ---------------------------------
      LENIS SMOOTH SCROLL
@@ -875,29 +919,101 @@ export default function Home() {
           </div>
 
           <div className="feature-grid">
-            {features.map((feature, index) => (
-              <Link
-                key={feature.title}
-                href={feature.href}
-                className="feature-item flex flex-col no-underline"
-                onPointerMove={handleFeaturePointerMove}
-                onPointerLeave={handleFeaturePointerLeave}
-              >
-                <span className="feature-number">0{index + 1}</span>
+            {features.map((feature, index) => {
+              const isActive = activeFeature === index;
 
-                <span className="feature-icon" aria-hidden="true">
-                  {feature.icon}
-                </span>
+              return (
+                <article
+                  key={feature.title}
+                  className={`feature-item feature-card-reveal ${
+                    hoveredFeature === index ? "feature-hovered" : ""
+                  } ${
+                    hoveredFeature !== null && hoveredFeature !== index
+                      ? "feature-dimmed"
+                      : ""
+                  } ${isActive ? "feature-active" : ""}`}
+                  style={
+                    {
+                      "--card-delay": `${index * 180}ms`,
+                    } as CSSProperties
+                  }
+                  onPointerEnter={(event) => {
+                    if (event.pointerType === "mouse") {
+                      setHoveredFeature(index);
+                    }
+                  }}
+                  onPointerMove={(event) => {
+                    handleFeaturePointerMove(event);
 
-                <h3>{feature.title}</h3>
+                    const rect = event.currentTarget.getBoundingClientRect();
 
-                <p>{feature.description}</p>
+                    event.currentTarget.style.setProperty(
+                      "--mouse-x",
+                      `${event.clientX - rect.left}px`,
+                    );
 
-                <span className="feature-arrow" aria-hidden="true">
-                  ↗
-                </span>
-              </Link>
-            ))}
+                    event.currentTarget.style.setProperty(
+                      "--mouse-y",
+                      `${event.clientY - rect.top}px`,
+                    );
+                  }}
+                  onPointerLeave={(event) => {
+                    handleFeaturePointerLeave(event);
+                    setHoveredFeature(null);
+                  }}
+                >
+                  <div className="feature-card-inner">
+                    <div className="feature-card-top">
+                      <span className="feature-number">0{index + 1}</span>
+
+                      <span className="feature-icon" aria-hidden="true">
+                        {feature.icon}
+                      </span>
+                    </div>
+
+                    <h3>{feature.title}</h3>
+
+                    <p>{feature.description}</p>
+
+                    <div
+                      className={`feature-expanded ${isActive ? "expanded" : ""}`}
+                      id={`feature-details-${index}`}
+                      aria-hidden={!isActive}
+                    >
+                      <p>{feature.detail}</p>
+
+                      <ul>
+                        {feature.points.map((point) => (
+                          <li key={point}>
+                            <span>✦</span>
+                            {point}
+                          </li>
+                        ))}
+                      </ul>
+
+                      <Link
+                        href={feature.href}
+                        className="mt-3.5 inline-flex items-center gap-1.5 rounded-lg border border-gold/35 bg-gold/10 px-3 py-1.5 text-xs font-semibold text-gold no-underline transition-colors hover:bg-primary hover:text-primary-foreground"
+                      >
+                        Open {feature.title} →
+                      </Link>
+                    </div>
+
+                    <button
+                      type="button"
+                      className="feature-explore"
+                      onClick={() => setActiveFeature(isActive ? null : index)}
+                      aria-expanded={isActive}
+                      aria-controls={`feature-details-${index}`}
+                    >
+                      {isActive ? "Show less" : "Explore feature"}
+
+                      <span className={isActive ? "arrow-rotated" : ""}>↗</span>
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         </div>
       </section>

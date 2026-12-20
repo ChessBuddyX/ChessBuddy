@@ -1002,6 +1002,7 @@ body {
 
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
 
   gap: 17px;
   perspective: 1200px;
@@ -1013,8 +1014,8 @@ body {
   transform: translateY(48px);
 
   transition:
-    opacity 0.85s ease,
-    transform 0.9s cubic-bezier(0.16, 1, 0.3, 1);
+    opacity 0.7s ease,
+    transform 0.8s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .features-inner.is-visible .features-heading {
@@ -1022,8 +1023,22 @@ body {
   transform: translateY(0);
 }
 
+@keyframes feature-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(36px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .features-inner.is-visible .feature-item {
   opacity: 1;
+  animation: feature-card-in 0.65s cubic-bezier(0.16, 1, 0.3, 1) backwards;
+  animation-delay: var(--card-delay, 0ms);
 
   transform:
     perspective(900px)
@@ -1035,8 +1050,8 @@ body {
 .feature-item {
   position: relative;
 
-  min-height: 280px;
-  padding: 32px 28px;
+  min-height: 270px;
+  padding: 28px 26px;
 
   overflow: hidden;
 
@@ -1061,7 +1076,7 @@ body {
   transform-style: preserve-3d;
 
   transition:
-    opacity 0.7s ease,
+    opacity 220ms ease,
     transform 140ms cubic-bezier(0.2, 0.8, 0.2, 1),
     border-color 220ms ease,
     box-shadow 220ms ease,
@@ -1073,15 +1088,19 @@ body {
 
 .feature-item::before {
   content: "";
-
   position: absolute;
-  right: 22px;
-  top: 22px;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
 
-  color: rgba(250, 204, 21, .75);
-  font-size: 14px;
-
-  transition: transform .4s ease;
+  background: radial-gradient(
+    240px circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
+    rgba(250, 204, 21, .14),
+    rgba(185, 155, 255, .09) 45%,
+    transparent 75%
+  );
+  opacity: 0;
+  transition: opacity 220ms ease;
 }
 
 .feature-item::after {
@@ -1103,7 +1122,8 @@ body {
   pointer-events: none;
 }
 
-.feature-item:hover {
+.feature-item:hover,
+.feature-hovered {
   border-color: rgba(250, 204, 21, .45);
 
   background: linear-gradient(
@@ -1114,11 +1134,37 @@ body {
 
   box-shadow:
     0 20px 50px rgba(0, 0, 0, .28),
-    0 0 25px rgba(250, 204, 21, .045);
+    0 0 25px rgba(250, 204, 21, .06);
 }
 
-.feature-item:hover::before {
-  transform: rotate(45deg) scale(1.25);
+.feature-hovered::before {
+  opacity: 1;
+}
+
+.features-inner.is-visible .feature-dimmed {
+  opacity: 0.55;
+}
+
+.feature-active {
+  border-color: rgba(250, 204, 21, .6);
+  box-shadow:
+    0 22px 54px rgba(0, 0, 0, .38),
+    0 0 28px rgba(185, 155, 255, .12);
+}
+
+.feature-card-inner {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.feature-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .feature-number {
@@ -1131,16 +1177,28 @@ body {
 }
 
 .feature-icon {
-  display: block;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  border: 1px solid rgba(185, 155, 255, .25);
+  background: rgba(185, 155, 255, .09);
+  color: var(--gold);
 
-  margin-top: 35px;
-
-  font-size: 32px;
+  font-size: 24px;
   line-height: 1;
+  transition: transform 220ms ease, border-color 220ms ease;
+}
+
+.feature-item:hover .feature-icon {
+  transform: scale(1.06);
+  border-color: rgba(250, 204, 21, .45);
 }
 
 .feature-item h3 {
-  margin-top: 22px;
+  margin-top: 20px;
 
   color: #f0e9dc;
 
@@ -1150,30 +1208,96 @@ body {
 }
 
 .feature-item p {
-  margin-top: 13px;
-
-  max-width: 270px;
+  margin-top: 10px;
 
   color: #aaa1b5;
 
   font-size: 13px;
-  line-height: 1.9;
+  line-height: 1.75;
 }
 
-.feature-arrow {
-  position: absolute;
+.feature-expanded {
+  max-height: 0;
+  opacity: 0;
+  overflow: hidden;
+  transition:
+    max-height 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 220ms ease,
+    margin-top 280ms ease,
+    padding-top 280ms ease;
+}
 
-  right: 25px;
-  bottom: 25px;
+.feature-expanded.expanded {
+  max-height: 360px;
+  opacity: 1;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, .09);
+}
 
-  font-size: 19px;
+.feature-expanded p {
+  margin-top: 0;
+  color: #dfd6ea;
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+
+.feature-expanded ul {
+  margin-top: 10px;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.feature-expanded li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 12px;
+  color: #bfb5cf;
+  line-height: 1.5;
+}
+
+.feature-expanded li span {
   color: var(--gold);
-
-  transition: transform .3s ease;
+  font-size: 10px;
+  line-height: 1.7;
+  flex-shrink: 0;
 }
 
-.feature-item:hover .feature-arrow {
-  transform: translate(4px, -4px);
+.feature-explore {
+  margin-top: auto;
+  padding-top: 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  background: transparent;
+  border: none;
+  padding-inline: 0;
+  padding-bottom: 0;
+  color: var(--gold);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .04em;
+  cursor: pointer;
+  transition: color 200ms ease;
+}
+
+.feature-explore:hover {
+  color: var(--foreground);
+}
+
+.feature-explore span {
+  display: inline-block;
+  font-size: 14px;
+  transition: transform 240ms ease;
+}
+
+.feature-explore .arrow-rotated {
+  transform: rotate(180deg);
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -1887,10 +2011,6 @@ body {
   .feature-item {
     min-height: 235px;
     padding: 27px 23px;
-  }
-
-  .feature-icon {
-    margin-top: 24px;
   }
 
   .final-cta {
