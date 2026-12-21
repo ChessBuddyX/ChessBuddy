@@ -11,9 +11,28 @@ const puzzleSchema = new Schema<Puzzle>(
       maxlength: 150,
     },
 
+    // Position where the player starts solving.
     fen: {
       type: String,
       required: true,
+    },
+
+    // Position before the opponent's initial setup move.
+    initialFen: {
+      type: String,
+      default: null,
+    },
+
+    // Opponent's move that leads to the puzzle position.
+    lastMove: {
+      from: {
+        type: String,
+        default: null,
+      },
+      to: {
+        type: String,
+        default: null,
+      },
     },
 
     sideToMove: {
@@ -63,10 +82,12 @@ const puzzleSchema = new Schema<Puzzle>(
       ref: "User",
       default: null,
     },
+
     externalId: {
-    type: String,
-    default: null,
-},
+      type: String,
+      default: null,
+    },
+
     sourceGameId: {
       type: Schema.Types.ObjectId,
       ref: "Game",
@@ -122,8 +143,7 @@ const puzzleSchema = new Schema<Puzzle>(
   }
 );
 
-// Normal library puzzles can optionally have an external puzzle ID.
-// This prevents importing the same external puzzle more than once.
+// Normal library puzzles.
 puzzleSchema.index({ source: 1, isActive: 1, rating: 1 });
 
 // A user's mistake from a particular game node should only be generated once.
@@ -142,15 +162,18 @@ puzzleSchema.index(
 );
 
 puzzleSchema.index({ userId: 1, createdAt: -1 });
+
+// Prevent duplicate external puzzles.
 puzzleSchema.index(
-    { externalId: 1 },
-    {
-        unique: true,
-        partialFilterExpression: {
-            externalId: { $type: "string" },
-        },
-    }
+  { externalId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      externalId: { $type: "string" },
+    },
+  }
 );
+
 const Puzzle =
   (models.Puzzle as mongoose.Model<Puzzle>) ||
   model<Puzzle>("Puzzle", puzzleSchema);

@@ -1,3 +1,4 @@
+
 import { NextResponse } from "next/server";
 
 import { connectDB } from "@/backend/lib/mongodb";
@@ -10,7 +11,9 @@ export const GET = withAuth(
 
     const progress = await UserPuzzleProgressModel.findOne({
       userId: user.userId,
-    }).lean();
+    })
+      .select("journey")
+      .lean();
 
     return NextResponse.json({
       success: true,

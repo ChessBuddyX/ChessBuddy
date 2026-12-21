@@ -1,6 +1,8 @@
 
 import type { Types } from "mongoose";
 
+// ─── Enums / Union Types ─────────────────────────────────────
+
 export type PuzzleSource = "library" | "mistake";
 
 export type PuzzleDifficulty = "easy" | "medium" | "hard";
@@ -19,14 +21,24 @@ export type PuzzleClassification =
   | "blunder"
   | "book";
 
+export type DailyPuzzleStatus = "draft" | "published";
+
+// ─── Puzzle ──────────────────────────────────────────────────
+
 export interface Puzzle {
   _id: Types.ObjectId;
 
   title?: string;
 
   fen: string;
+  initialFen?: string | null;
+
   sideToMove: "w" | "b";
 
+  lastMove?: {
+    from: string;
+    to: string;
+  } | null;
 
   // UCI moves: first move is the expected solution.
   solutionMoves: string[];
@@ -40,18 +52,22 @@ export interface Puzzle {
   // Present only for puzzles generated from a user's game.
   userId?: Types.ObjectId;
   sourceGameId?: Types.ObjectId;
-  externalId?:string | null;
   sourceReviewId?: Types.ObjectId;
   sourceNodeId?: string;
   sourcePly?: number;
   playedMoveUci?: string;
   classification?: PuzzleClassification;
 
+  // External puzzle reference, if applicable.
+  externalId?: string | null;
+
   isActive: boolean;
 
   createdAt: Date;
   updatedAt: Date;
 }
+
+// ─── Daily Puzzle ────────────────────────────────────────────
 
 export interface DailyPuzzleItem {
   puzzleId: Types.ObjectId;
@@ -66,7 +82,7 @@ export interface DailyPuzzle {
 
   puzzles: DailyPuzzleItem[];
 
-  status: "draft" | "published";
+  status: DailyPuzzleStatus;
 
   publishedAt?: Date;
 
@@ -74,49 +90,52 @@ export interface DailyPuzzle {
   updatedAt: Date;
 }
 
+// ─── Daily Puzzle Completion ─────────────────────────────────
+
 export interface DailyPuzzleCompletion {
   dateKey: string;
   puzzleId: Types.ObjectId;
   completedAt: Date;
 }
 
+// ─── Journey Progress ────────────────────────────────────────
+
 export interface JourneyProgress {
   journeyId: string;
+
   status: JourneyStatus;
+
   completedPuzzleIds: Types.ObjectId[];
+
   unlockedAt?: Date;
   completedAt?: Date;
 }
 
+// ─── User Puzzle Progress ────────────────────────────────────
+export interface PracticeQueueProgress {
+  batchNumber: number;
+  puzzleIds: Types.ObjectId[];
+  completedPuzzleIds: Types.ObjectId[];
+  assignedAt: Date | null;
+
+  // Temporary lease used while generating a batch.
+  generationToken: string | null;
+  generationLockUntil: Date | null;
+}
 export interface UserPuzzleProgress {
   _id: Types.ObjectId;
 
   userId: Types.ObjectId;
 
+  // Only successfully solved daily puzzles are recorded here.
   dailyCompletions: DailyPuzzleCompletion[];
+  practiceQueue: PracticeQueueProgress;
 
   journey: JourneyProgress[];
 
+  // Aggregate puzzle statistics.
   totalSolved: number;
   totalAttempted: number;
-
-  createdAt: Date;
-  updatedAt: Date;
-}
-
-export interface PuzzleAttempt {
-  _id: Types.ObjectId;
-
-  userId: Types.ObjectId;
-  puzzleId: Types.ObjectId;
-
-  solved: boolean;
-  movesPlayed: string[];
-
-  hintsUsed: number;
-
-  startedAt: Date;
-  completedAt?: Date;
 
   createdAt: Date;
   updatedAt: Date;
