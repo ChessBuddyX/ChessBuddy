@@ -1,0 +1,158 @@
+
+import mongoose, { Schema, model, models } from "mongoose";
+
+import type { Puzzle } from "@/types/puzzle";
+
+const puzzleSchema = new Schema<Puzzle>(
+  {
+    title: {
+      type: String,
+      trim: true,
+      maxlength: 150,
+    },
+
+    fen: {
+      type: String,
+      required: true,
+    },
+
+    sideToMove: {
+      type: String,
+      enum: ["w", "b"],
+      required: true,
+    },
+
+    solutionMoves: {
+      type: [String],
+      required: true,
+      validate: {
+        validator: (moves: string[]) => moves.length > 0,
+        message: "A puzzle must have at least one solution move.",
+      },
+    },
+
+    rating: {
+      type: Number,
+      default: 1200,
+      min: 100,
+      max: 4000,
+    },
+
+    difficulty: {
+      type: String,
+      enum: ["easy", "medium", "hard"],
+      default: "medium",
+      required: true,
+    },
+
+    themes: {
+      type: [String],
+      default: [],
+    },
+
+    source: {
+      type: String,
+      enum: ["library", "mistake"],
+      required: true,
+      default: "library",
+    },
+
+    // Personal mistake puzzle ownership.
+    userId: {
+      type: Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+    },
+    externalId: {
+    type: String,
+    default: null,
+},
+    sourceGameId: {
+      type: Schema.Types.ObjectId,
+      ref: "Game",
+      default: null,
+    },
+
+    sourceReviewId: {
+      type: Schema.Types.ObjectId,
+      ref: "GameReview",
+      default: null,
+    },
+
+    sourceNodeId: {
+      type: String,
+      default: null,
+    },
+
+    sourcePly: {
+      type: Number,
+      min: 1,
+      default: null,
+    },
+
+    playedMoveUci: {
+      type: String,
+      default: null,
+    },
+
+    classification: {
+      type: String,
+      enum: [
+        "brilliant",
+        "great",
+        "best",
+        "good",
+        "inaccuracy",
+        "mistake",
+        "blunder",
+        "book",
+      ],
+      default: null,
+    },
+
+    isActive: {
+      type: Boolean,
+      default: true,
+    },
+  },
+  {
+    timestamps: true,
+    versionKey: false,
+    minimize: false,
+  }
+);
+
+// Normal library puzzles can optionally have an external puzzle ID.
+// This prevents importing the same external puzzle more than once.
+puzzleSchema.index({ source: 1, isActive: 1, rating: 1 });
+
+// A user's mistake from a particular game node should only be generated once.
+puzzleSchema.index(
+  {
+    userId: 1,
+    sourceGameId: 1,
+    sourceNodeId: 1,
+  },
+  {
+    unique: true,
+    partialFilterExpression: {
+      source: "mistake",
+    },
+  }
+);
+
+puzzleSchema.index({ userId: 1, createdAt: -1 });
+puzzleSchema.index(
+    { externalId: 1 },
+    {
+        unique: true,
+        partialFilterExpression: {
+            externalId: { $type: "string" },
+        },
+    }
+);
+const Puzzle =
+  (models.Puzzle as mongoose.Model<Puzzle>) ||
+  model<Puzzle>("Puzzle", puzzleSchema);
+
+export default Puzzle;
