@@ -40,7 +40,7 @@ export interface Puzzle {
   // Present only for puzzles generated from a user's game.
   userId?: Types.ObjectId;
   sourceGameId?: Types.ObjectId;
-  externalId:string;
+  externalId?:string | null;
   sourceReviewId?: Types.ObjectId;
   sourceNodeId?: string;
   sourcePly?: number;
