@@ -41,53 +41,75 @@ export const GET = withAuth(async (_request, user) => {
   try {
     await connectDB();
 
-    // 1. Fetch today's puzzle directly from Lichess.
+    const dateKey = getPuzzleDateKey();
     const parsed = await fetchDailyPuzzle();
 
-    const dateKey = getPuzzleDateKey();
+    // Create the puzzle if it doesn't already exist.
+    const puzzle = await Puzzle.findOneAndUpdate(
+      {
+        externalId: parsed.id,
+      },
+      {
+        $setOnInsert: {
+          title: `Daily Puzzle - ${dateKey}`,
+          fen: parsed.fen,
+          initialFen: parsed.initialFen,
+          sideToMove: getPuzzleSideToMove(parsed.fen),
+          lastMove: parsed.lastMove,
+          solutionMoves: parsed.solution,
+          rating: parsed.rating,
+          difficulty:
+            parsed.rating < 1200
+              ? "beginner"
+              : parsed.rating < 1800
+                ? "intermediate"
+                : "advanced",
+          themes: parsed.themes,
+          source: "library",
+          externalId: parsed.id,
+          isActive: true,
+        },
+      },
+      {
+        upsert: true,
+        returnDocument: "after",
+        setDefaultsOnInsert: true,
+      },
+    );
 
-    // 2. Check whether this puzzle was previously saved.
-    // This is read-only. It does not create a Puzzle document.
-    const savedPuzzle = await Puzzle.findOne({
-      externalId: parsed.id,
-      isActive: true,
-    }).select("_id");
-
-    // 3. Check whether this user completed today's puzzle.
-    let completion = null;
-
-    if (savedPuzzle) {
-      const userProgress = await UserPuzzleProgress.findOne({
-        userId: user.userId,
-      });
-
-      completion = userProgress?.dailyCompletions.find(
-        (entry) =>
-          entry.dateKey === dateKey &&
-          entry.puzzleId.toString() ===
-            savedPuzzle._id.toString(),
-      ) ?? null;
+    if (!puzzle) {
+      throw new Error("Unable to retrieve daily puzzle");
     }
 
-    // 4. Return the puzzle without saving anything.
+    // Find this user's completion for today's puzzle.
+    const userProgress = await UserPuzzleProgress.findOne({
+      userId: user.userId,
+    }).lean();
+
+    const completion =
+      userProgress?.dailyCompletions.find(
+        (entry) =>
+          entry.dateKey === dateKey &&
+          entry.puzzleId.toString() === puzzle._id.toString(),
+      ) ?? null;
+
     return NextResponse.json({
+      success: true,
+
       id: parsed.id,
+      _id: puzzle._id.toString(),
+      databaseId: puzzle._id.toString(),
 
-      // Only available if the puzzle was saved after completion.
-      ...(savedPuzzle
-        ? { _id: savedPuzzle._id.toString() }
-        : {}),
+      fen: puzzle.fen,
+      initialFen: puzzle.initialFen,
+      lastMove: puzzle.lastMove,
+      sideToMove: puzzle.sideToMove,
 
-      fen: parsed.fen,
-      initialFen: parsed.initialFen,
-      lastMove: parsed.lastMove,
-      sideToMove: getPuzzleSideToMove(parsed.fen),
-
-      rating: parsed.rating,
-      themes: parsed.themes,
+      rating: puzzle.rating,
+      themes: puzzle.themes,
       plays: 0,
 
-      solution: parsed.solution,
+      solution: puzzle.solutionMoves,
       initialPly: 0,
 
       progress: {
@@ -103,7 +125,10 @@ export const GET = withAuth(async (_request, user) => {
     console.error("Daily puzzle API error:", error);
 
     return NextResponse.json(
-      { error: "Unable to fetch daily puzzle" },
+      {
+        success: false,
+        message: "Unable to fetch daily puzzle",
+      },
       { status: 500 },
     );
   }

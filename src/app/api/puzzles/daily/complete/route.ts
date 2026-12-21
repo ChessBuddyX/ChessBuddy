@@ -4,13 +4,12 @@ import mongoose from "mongoose";
 
 import { connectDB } from "@/backend/lib/mongodb";
 import { withAuth } from "@/backend/lib/auth/withAuth";
+import { getPuzzleDateKey } from "@/backend/lib/puzzles/puzzleApi";
 
 import {
   parseLichessPuzzle,
   type LichessPuzzleResponse,
 } from "@/backend/lib/puzzles/parseLichessPuzzle";
-
-import { getPuzzleDateKey } from "@/backend/lib/puzzles/puzzleApi";
 
 import Puzzle from "@/backend/models/Puzzle";
 import UserPuzzleProgressModel from "@/backend/models/UserPuzzleProgress";
@@ -68,6 +67,7 @@ export const POST = withAuth(
     try {
       await connectDB();
 
+      // 1. Validate request body.
       let body: unknown;
 
       try {
@@ -94,34 +94,40 @@ export const POST = withAuth(
 
       const { puzzleId, moves } = body;
 
-      // Fetch today's trusted Lichess puzzle.
-      const parsed = await fetchDailyPuzzle();
-
+      const userId = new mongoose.Types.ObjectId(user.userId);
+      const puzzleObjectId = new mongoose.Types.ObjectId(puzzleId);
       const dateKey = getPuzzleDateKey();
 
-      // Find the puzzle created by the daily GET route.
+      // 2. Fetch today's trusted Lichess puzzle.
+      const dailyPuzzle = await fetchDailyPuzzle();
+
+      // 3. Verify that the submitted database puzzle
+      // actually represents today's Lichess puzzle.
       const puzzle = await Puzzle.findOne({
-        _id: puzzleId,
-        externalId: parsed.id,
+        _id: puzzleObjectId,
+        externalId: dailyPuzzle.id,
         source: "library",
         isActive: true,
-      });
+      }).lean();
 
       if (!puzzle) {
         return NextResponse.json(
           {
             success: false,
-            message: "Today's daily puzzle was not found",
+            message: "This puzzle is not today's daily puzzle",
           },
           { status: 404 },
         );
       }
 
-      // Verify the complete solution using the trusted Lichess response.
+      // 4. Validate the submitted solution against
+      // the solution stored in MongoDB.
+      const solutionMoves = puzzle.solutionMoves;
+
       const solved =
-        moves.length === parsed.solution.length &&
+        moves.length === solutionMoves.length &&
         moves.every(
-          (move, index) => move === parsed.solution[index],
+          (move, index) => move === solutionMoves[index],
         );
 
       if (!solved) {
@@ -135,60 +141,87 @@ export const POST = withAuth(
         );
       }
 
-      // Create the user's progress document if it doesn't exist.
+      // 5. Ensure the user's progress document exists.
       await UserPuzzleProgressModel.updateOne(
-        {
-          userId: user.userId,
-        },
+        { userId },
         {
           $setOnInsert: {
-            userId: user.userId,
+            userId,
             dailyCompletions: [],
             journey: [],
+            practiceQueue: [],
             totalSolved: 0,
             totalAttempted: 0,
           },
         },
-        {
-          upsert: true,
-        },
+        { upsert: true },
       );
 
-      // Record daily completion exactly once.
-      const result = await UserPuzzleProgressModel.updateOne(
-        {
-          userId: user.userId,
-          dailyCompletions: {
-            $not: {
-              $elemMatch: {
-                dateKey,
-                puzzleId: puzzle._id,
+      // 6. Atomically save completion only once
+      // for this user, date, and puzzle.
+      const completedAt = new Date();
+
+      const updateResult =
+        await UserPuzzleProgressModel.updateOne(
+          {
+            userId,
+            dailyCompletions: {
+              $not: {
+                $elemMatch: {
+                  dateKey,
+                  puzzleId: puzzleObjectId,
+                },
               },
             },
           },
-        },
-        {
-          $push: {
-            dailyCompletions: {
-              dateKey,
-              puzzleId: puzzle._id,
-              completedAt: new Date(),
+          {
+            $push: {
+              dailyCompletions: {
+                dateKey,
+                puzzleId: puzzleObjectId,
+                completedAt,
+              },
             },
           },
-        },
-      );
+        );
 
-      const alreadyCompleted = result.modifiedCount === 0;
+      const alreadyCompleted =
+        updateResult.modifiedCount === 0;
 
-      const userProgress = await UserPuzzleProgressModel.findOne({
-        userId: user.userId,
-      });
+      // 7. Read the actual persisted completion.
+      const userProgress =
+        await UserPuzzleProgressModel.findOne(
+          {
+            userId,
+            dailyCompletions: {
+              $elemMatch: {
+                dateKey,
+                puzzleId: puzzleObjectId,
+              },
+            },
+          },
+          {
+            dailyCompletions: {
+              $elemMatch: {
+                dateKey,
+                puzzleId: puzzleObjectId,
+              },
+            },
+          },
+        ).lean();
 
-      const completion = userProgress?.dailyCompletions.find(
-        (entry) =>
-          entry.dateKey === dateKey &&
-          entry.puzzleId.toString() === puzzle._id.toString(),
-      );
+      const completion =
+        userProgress?.dailyCompletions?.[0];
+
+      if (!completion) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: "Unable to persist puzzle completion",
+          },
+          { status: 500 },
+        );
+      }
 
       return NextResponse.json({
         success: true,
@@ -198,10 +231,8 @@ export const POST = withAuth(
           ? "Daily puzzle already completed"
           : "Daily puzzle completed successfully",
         progress: {
-          completed: Boolean(completion),
-          completedAt: completion?.completedAt
-            ? completion.completedAt.toISOString()
-            : null,
+          completed: true,
+          completedAt: completion.completedAt.toISOString(),
         },
       });
     } catch (error) {

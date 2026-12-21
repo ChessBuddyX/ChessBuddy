@@ -1,22 +1,35 @@
+
 import mongoose, { Schema, model, models } from "mongoose";
+
 import type { UserPuzzleProgress } from "@/types/puzzle";
 
 const dailyCompletionSchema = new Schema(
   {
-    dateKey: { type: String, required: true },
+    dateKey: {
+      type: String,
+      required: true,
+    },
     puzzleId: {
       type: Schema.Types.ObjectId,
       ref: "Puzzle",
       required: true,
     },
-    completedAt: { type: Date, default: Date.now },
+    completedAt: {
+      type: Date,
+      default: Date.now,
+    },
   },
-  { _id: false },
+  {
+    _id: false,
+  },
 );
 
 const journeyProgressSchema = new Schema(
   {
-    journeyId: { type: String, required: true },
+    journeyId: {
+      type: String,
+      required: true,
+    },
     status: {
       type: String,
       enum: ["locked", "unlocked", "completed"],
@@ -28,10 +41,18 @@ const journeyProgressSchema = new Schema(
       ref: "Puzzle",
       default: [],
     },
-    unlockedAt: { type: Date, default: null },
-    completedAt: { type: Date, default: null },
+    unlockedAt: {
+      type: Date,
+      default: null,
+    },
+    completedAt: {
+      type: Date,
+      default: null,
+    },
   },
-  { _id: false },
+  {
+    _id: false,
+  },
 );
 
 const practiceQueueSchema = new Schema(
@@ -55,16 +76,10 @@ const practiceQueueSchema = new Schema(
       type: Date,
       default: null,
     },
-    generationToken: {
-      type: String,
-      default: null,
-    },
-    generationLockUntil: {
-      type: Date,
-      default: null,
-    },
   },
-  { _id: false },
+  {
+    _id: false,
+  },
 );
 
 const userPuzzleProgressSchema = new Schema<UserPuzzleProgress>(
@@ -104,7 +119,10 @@ const userPuzzleProgressSchema = new Schema<UserPuzzleProgress>(
   },
 );
 
-userPuzzleProgressSchema.index({ userId: 1 }, { unique: true });
+userPuzzleProgressSchema.index(
+  { userId: 1 },
+  { unique: true },
+);
 
 const UserPuzzleProgressModel =
   (models.UserPuzzleProgress as mongoose.Model<UserPuzzleProgress>) ||

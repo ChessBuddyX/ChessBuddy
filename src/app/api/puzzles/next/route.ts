@@ -1,5 +1,4 @@
 
-import { randomUUID } from "crypto";
 import { NextResponse } from "next/server";
 import type { Types } from "mongoose";
 
@@ -17,13 +16,7 @@ import Puzzle from "@/backend/models/Puzzle";
 import UserPuzzleProgressModel from "@/backend/models/UserPuzzleProgress";
 
 const PRACTICE_BATCH_SIZE = 10;
-const GENERATION_LEASE_MS = 2 * 60 * 1000;
 const LICHESS_REQUEST_TIMEOUT_MS = 30_000;
-
-const WAIT_INTERVAL_MS = 500;
-
-// Wait long enough for the current lease to expire, plus a buffer.
-const MAX_WAIT_MS = GENERATION_LEASE_MS + 30_000;
 
 interface PracticePuzzleResponse {
   id: string;
@@ -41,11 +34,6 @@ interface PracticePuzzleResponse {
   } | null;
   completed: boolean;
 }
-
-type WaitResult =
-  | { kind: "batch"; response: NextResponse }
-  | { kind: "lock" }
-  | null;
 
 function isLichessPuzzleResponse(
   value: unknown,
@@ -165,6 +153,44 @@ async function fetchLichessBatch(): Promise<LichessPuzzleResponse[]> {
   return uniquePuzzles;
 }
 
+async function createOrReusePuzzle(
+  rawPuzzle: LichessPuzzleResponse,
+) {
+  const parsed = parseLichessPuzzle(rawPuzzle);
+
+  const savedPuzzle = await Puzzle.findOneAndUpdate(
+    {
+      externalId: parsed.id,
+    },
+    {
+      $setOnInsert: {
+        initialFen: parsed.initialFen,
+        fen: parsed.fen,
+        lastMove: parsed.lastMove,
+        sideToMove: getPuzzleSideToMove(parsed.fen),
+        solutionMoves: parsed.solution,
+        rating: parsed.rating,
+        difficulty: "medium",
+        themes: parsed.themes,
+        source: "library",
+        externalId: parsed.id,
+        isActive: true,
+      },
+    },
+    {
+      returnDocument: "after",
+      upsert: true,
+      setDefaultsOnInsert: true,
+    },
+  );
+
+  if (!savedPuzzle) {
+    throw new Error(`Unable to save Lichess puzzle ${parsed.id}.`);
+  }
+
+  return savedPuzzle;
+}
+
 async function getSavedPracticeBatch(
   puzzleIds: Types.ObjectId[],
   completedIds: Types.ObjectId[],
@@ -221,42 +247,6 @@ async function getSavedPracticeBatch(
   return orderedPuzzles;
 }
 
-async function createOrReusePuzzle(
-  rawPuzzle: LichessPuzzleResponse,
-) {
-  const parsed = parseLichessPuzzle(rawPuzzle);
-
-  const savedPuzzle = await Puzzle.findOneAndUpdate(
-    { externalId: parsed.id },
-    {
-      $setOnInsert: {
-        initialFen: parsed.initialFen,
-        fen: parsed.fen,
-        lastMove: parsed.lastMove,
-        sideToMove: getPuzzleSideToMove(parsed.fen),
-        solutionMoves: parsed.solution,
-        rating: parsed.rating,
-        difficulty: "medium",
-        themes: parsed.themes,
-        source: "library",
-        externalId: parsed.id,
-        isActive: true,
-      },
-    },
-    {
-      returnDocument: "after",
-      upsert: true,
-      setDefaultsOnInsert: true,
-    },
-  );
-
-  if (!savedPuzzle) {
-    throw new Error(`Unable to save Lichess puzzle ${parsed.id}.`);
-  }
-
-  return savedPuzzle;
-}
-
 function hasUnfinishedPuzzles(
   puzzleIds: Types.ObjectId[],
   completedIds: Types.ObjectId[],
@@ -298,113 +288,15 @@ async function createBatchResponse(
   });
 }
 
-async function tryAcquireGenerationLock(
-  userId: string,
-  generationToken: string,
-): Promise<boolean> {
-  const now = new Date();
-
-  const result =
-    await UserPuzzleProgressModel.collection.updateOne(
-      {
-        userId,
-        $or: [
-          { "practiceQueue.generationLockUntil": null },
-          {
-            "practiceQueue.generationLockUntil": {
-              $exists: false,
-            },
-          },
-          {
-            "practiceQueue.generationLockUntil": {
-              $lte: now,
-            },
-          },
-        ],
-      },
-      {
-        $set: {
-          "practiceQueue.generationToken": generationToken,
-          "practiceQueue.generationLockUntil": new Date(
-            now.getTime() + GENERATION_LEASE_MS,
-          ),
-        },
-      },
-    );
-
-  return result.matchedCount === 1;
-}
-
-async function waitForGeneratedBatchOrLock(
-  userId: string,
-  generationToken: string,
-): Promise<WaitResult> {
-  const startedAt = Date.now();
-
-  while (Date.now() - startedAt < MAX_WAIT_MS) {
-    await new Promise<void>((resolve) => {
-      setTimeout(resolve, WAIT_INTERVAL_MS);
-    });
-
-    const progress = await UserPuzzleProgressModel.findOne({
-      userId,
-    })
-      .select("practiceQueue")
-      .lean();
-
-    if (!progress) {
-      continue;
-    }
-
-    const queue = progress.practiceQueue;
-    const puzzleIds = queue?.puzzleIds ?? [];
-    const completedIds = queue?.completedPuzzleIds ?? [];
-
-    // Another request has successfully generated and assigned a batch.
-    if (hasUnfinishedPuzzles(puzzleIds, completedIds)) {
-      const response = await createBatchResponse(
-        puzzleIds,
-        completedIds,
-        queue.batchNumber,
-        queue.assignedAt,
-      );
-
-      return {
-        kind: "batch",
-        response,
-      };
-    }
-
-    // The previous owner may have failed. Try acquiring its expired lock.
-    const acquired = await tryAcquireGenerationLock(
-      userId,
-      generationToken,
-    );
-
-    if (acquired) {
-      console.info(
-        "Practice generation lock acquired after waiting:",
-        {
-          userId,
-          generationToken,
-        },
-      );
-
-      return { kind: "lock" };
-    }
-  }
-
-  return null;
-}
-
 export const GET = withAuth(async (_request, user) => {
-  let generationToken: string | null = null;
-
   try {
     await connectDB();
 
+    // Create the user's progress document if it does not exist.
     await UserPuzzleProgressModel.updateOne(
-      { userId: user.userId },
+      {
+        userId: user.userId,
+      },
       {
         $setOnInsert: {
           userId: user.userId,
@@ -417,12 +309,12 @@ export const GET = withAuth(async (_request, user) => {
             puzzleIds: [],
             completedPuzzleIds: [],
             assignedAt: null,
-            generationToken: null,
-            generationLockUntil: null,
           },
         },
       },
-      { upsert: true },
+      {
+        upsert: true,
+      },
     );
 
     const progress = await UserPuzzleProgressModel.findOne({
@@ -434,10 +326,10 @@ export const GET = withAuth(async (_request, user) => {
     }
 
     const queue = progress.practiceQueue;
-    const puzzleIds = queue?.puzzleIds ?? [];
-    const completedIds = queue?.completedPuzzleIds ?? [];
+    const puzzleIds = queue.puzzleIds ?? [];
+    const completedIds = queue.completedPuzzleIds ?? [];
 
-    // Return the existing batch while it still has unfinished puzzles.
+    // If the current batch is unfinished, return it.
     if (hasUnfinishedPuzzles(puzzleIds, completedIds)) {
       return createBatchResponse(
         puzzleIds,
@@ -447,59 +339,10 @@ export const GET = withAuth(async (_request, user) => {
       );
     }
 
-    generationToken = randomUUID();
-
-    // First attempt to acquire the generation lock.
-    let lockAcquired = await tryAcquireGenerationLock(
-      user.userId,
-      generationToken,
-    );
-
-    if (!lockAcquired) {
-      console.info(
-        "Practice batch generation already in progress:",
-        { userId: user.userId },
-      );
-
-      // Wait for the other request, but retry the lock after it expires.
-      const waitResult = await waitForGeneratedBatchOrLock(
-        user.userId,
-        generationToken,
-      );
-
-      if (!waitResult) {
-        generationToken = null;
-
-        return NextResponse.json(
-          {
-            success: false,
-            message:
-              "Practice batch generation is taking longer than expected. Please try again.",
-          },
-          { status: 503 },
-        );
-      }
-
-      if (waitResult.kind === "batch") {
-        generationToken = null;
-        return waitResult.response;
-      }
-
-      lockAcquired = true;
-    }
-
-    if (!lockAcquired) {
-      throw new Error("Unable to acquire Practice generation lock.");
-    }
-
-    console.info("Practice generation lock acquired:", {
-      userId: user.userId,
-      generationToken,
-    });
-
-    // Fetch and save the next 10 puzzles.
+    // All puzzles are completed. Fetch a new random batch.
     const rawPuzzles = await fetchLichessBatch();
 
+    // Save or reuse all 10 puzzles.
     const savedPuzzles = await Promise.all(
       rawPuzzles.map(createOrReusePuzzle),
     );
@@ -514,90 +357,111 @@ export const GET = withAuth(async (_request, user) => {
 
     const assignedAt = new Date();
 
-    // Assign the batch only if this request still owns the lock.
-    const assignmentResult =
-      await UserPuzzleProgressModel.collection.updateOne(
+    /*
+     * ATOMIC COMPARE-AND-SWAP
+     *
+     * This update succeeds only if the user's queue still matches
+     * the exact state we read before fetching the new batch.
+     *
+     * If another request has already assigned a batch, this
+     * condition will no longer match.
+     */
+    const assignedProgress =
+      await UserPuzzleProgressModel.findOneAndUpdate(
         {
           userId: user.userId,
-          "practiceQueue.generationToken": generationToken,
+
+          "practiceQueue.batchNumber": queue.batchNumber,
+
+          "practiceQueue.puzzleIds": puzzleIds,
+
+          "practiceQueue.completedPuzzleIds": completedIds,
         },
         {
           $set: {
             "practiceQueue.puzzleIds": newPuzzleIds,
             "practiceQueue.completedPuzzleIds": [],
             "practiceQueue.assignedAt": assignedAt,
-            "practiceQueue.generationToken": null,
-            "practiceQueue.generationLockUntil": null,
           },
           $inc: {
             "practiceQueue.batchNumber": 1,
           },
         },
-      );
+        {
+          returnDocument: "after",
+        },
+      ).lean();
 
-    if (assignmentResult.matchedCount !== 1) {
-      throw new Error(
-        "Practice batch assignment failed: generation lock is no longer owned by this request.",
+    // This request lost the race to another request.
+    if (!assignedProgress) {
+      const latestProgress =
+        await UserPuzzleProgressModel.findOne({
+          userId: user.userId,
+        })
+          .select("practiceQueue")
+          .lean();
+
+      if (!latestProgress) {
+        throw new Error(
+          "Unable to retrieve Practice progress after concurrent assignment.",
+        );
+      }
+
+      const latestQueue = latestProgress.practiceQueue;
+      const latestPuzzleIds = latestQueue.puzzleIds ?? [];
+      const latestCompletedIds =
+        latestQueue.completedPuzzleIds ?? [];
+
+      // Return the batch assigned by the winning request.
+      if (
+        hasUnfinishedPuzzles(
+          latestPuzzleIds,
+          latestCompletedIds,
+        )
+      ) {
+        console.info(
+          "Another request assigned the Practice batch:",
+          {
+            userId: user.userId,
+            batchNumber: latestQueue.batchNumber,
+          },
+        );
+
+        return createBatchResponse(
+          latestPuzzleIds,
+          latestCompletedIds,
+          latestQueue.batchNumber,
+          latestQueue.assignedAt,
+        );
+      }
+
+      // The queue changed, but no unfinished batch is available.
+      return NextResponse.json(
+        {
+          success: false,
+          message:
+            "Your Practice queue changed. Please try loading Practice again.",
+        },
+        {
+          status: 409,
+        },
       );
     }
-
-    // Assignment released the lock.
-    generationToken = null;
-
-    const updatedProgress = await UserPuzzleProgressModel.findOne({
-      userId: user.userId,
-    })
-      .select("practiceQueue.batchNumber")
-      .lean();
-
-    if (!updatedProgress) {
-      throw new Error(
-        "Practice progress could not be retrieved after batch assignment.",
-      );
-    }
-
-    const puzzles = await getSavedPracticeBatch(
-      newPuzzleIds,
-      [],
-    );
 
     console.info("Practice batch assigned successfully:", {
       userId: user.userId,
-      batchNumber: updatedProgress.practiceQueue.batchNumber,
-      puzzleCount: puzzles.length,
+      batchNumber:
+        assignedProgress.practiceQueue.batchNumber,
+      puzzleCount: newPuzzleIds.length,
     });
 
-    return NextResponse.json({
-      success: true,
-      batchNumber: updatedProgress.practiceQueue.batchNumber,
+    return createBatchResponse(
+      newPuzzleIds,
+      [],
+      assignedProgress.practiceQueue.batchNumber,
       assignedAt,
-      puzzles,
-      completedCount: 0,
-      totalCount: puzzles.length,
-    });
+    );
   } catch (error) {
-    if (generationToken) {
-      await UserPuzzleProgressModel.collection
-        .updateOne(
-          {
-            userId: user.userId,
-            "practiceQueue.generationToken": generationToken,
-          },
-          {
-            $set: {
-              "practiceQueue.generationToken": null,
-              "practiceQueue.generationLockUntil": null,
-            },
-          },
-        )
-        .catch((releaseError: unknown) => {
-          console.error(
-            "Unable to release Practice generation lock:",
-            releaseError,
-          );
-        });
-    }
-
     console.error("Practice batch API error:", error);
 
     return NextResponse.json(
@@ -605,7 +469,9 @@ export const GET = withAuth(async (_request, user) => {
         success: false,
         message: "Unable to load your Practice village.",
       },
-      { status: 500 },
+      {
+        status: 500,
+      },
     );
   }
 });

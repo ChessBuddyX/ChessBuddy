@@ -1,9 +1,15 @@
+
 "use client";
 
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import {
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import {
   BookOpen,
@@ -11,6 +17,7 @@ import {
   Clock3,
   Crown,
   GraduationCap,
+  House,
   Library,
   LoaderCircle,
   Menu,
@@ -171,7 +178,6 @@ function ReviewQueueIndicator({ onNavigate }: { onNavigate: () => void }) {
     }, 900);
   };
 
-  // Expand the modal from the sidebar button's dimensions and position.
   useEffect(() => {
     if (!isOpen) return;
 
@@ -206,7 +212,6 @@ function ReviewQueueIndicator({ onNavigate }: { onNavigate: () => void }) {
     return () => cancelAnimationFrame(firstFrame);
   }, [isOpen]);
 
-  // Escape key closes review manager.
   useEffect(() => {
     if (!isOpen) return;
 
@@ -230,17 +235,16 @@ function ReviewQueueIndicator({ onNavigate }: { onNavigate: () => void }) {
 
   return (
     <>
-      {/* Sidebar review button */}
       <button
         type="button"
         onClick={openModal}
         aria-label="Open game reviews"
         aria-expanded={isOpen}
-        className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl border border-gold/25 bg-gold/8 px-2.5 py-2 text-left transition-colors hover:border-gold/45 hover:bg-gold/15"
+        className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl border border-gold/25 px-2.5 py-2 text-left transition-colors hover:border-gold/45 hover:bg-gold/15"
       >
         <div
           ref={triggerRef}
-          className="relative flex size-7 shrink-0 items-center justify-center rounded-lg border border-gold/30 bg-gold/15 text-gold"
+          className="relative flex size-7 shrink-0 items-center justify-center rounded-lg border border-gold/30 text-gold"
         >
           {activeJobs.length > 0 ? (
             <LoaderCircle size={14} className="animate-spin" />
@@ -266,10 +270,13 @@ function ReviewQueueIndicator({ onNavigate }: { onNavigate: () => void }) {
           </p>
         </div>
 
-        <ChevronRight size={13} className="shrink-0 text-gold/70" aria-hidden="true" />
+        <ChevronRight
+          size={13}
+          className="shrink-0 text-gold/70"
+          aria-hidden="true"
+        />
       </button>
 
-      {/* Review Manager Portal */}
       {isOpen &&
         typeof document !== "undefined" &&
         createPortal(
@@ -285,7 +292,6 @@ function ReviewQueueIndicator({ onNavigate }: { onNavigate: () => void }) {
               }
             }}
           >
-            {/* Animated window shell */}
             <div
               ref={dialogRef}
               role="dialog"
@@ -312,7 +318,6 @@ function ReviewQueueIndicator({ onNavigate }: { onNavigate: () => void }) {
               }}
               className="border border-border bg-surface shadow-2xl"
             >
-              {/* Content fades in after the window expands */}
               <div
                 ref={panelRef}
                 style={{
@@ -322,7 +327,6 @@ function ReviewQueueIndicator({ onNavigate }: { onNavigate: () => void }) {
                 }}
                 className="flex max-h-[80dvh] flex-col"
               >
-                {/* Header */}
                 <div className="flex shrink-0 items-center justify-between border-b border-border px-5 py-4">
                   <div className="flex items-center gap-3">
                     <div className="flex size-10 items-center justify-center rounded-xl bg-gold/10 text-gold">
@@ -352,7 +356,6 @@ function ReviewQueueIndicator({ onNavigate }: { onNavigate: () => void }) {
                   </button>
                 </div>
 
-                {/* Summary */}
                 <div className="grid shrink-0 grid-cols-3 gap-3 border-b border-border p-5">
                   <div className="rounded-xl border border-border bg-background p-3">
                     <p className="text-xs text-muted">Total active</p>
@@ -376,7 +379,6 @@ function ReviewQueueIndicator({ onNavigate }: { onNavigate: () => void }) {
                   </div>
                 </div>
 
-                {/* Active reviews */}
                 <div className="min-h-0 flex-1 overflow-y-auto p-5">
                   <div className="mb-4 flex items-center justify-between">
                     <h3 className="text-sm font-semibold text-foreground">
@@ -497,7 +499,6 @@ function ReviewQueueIndicator({ onNavigate }: { onNavigate: () => void }) {
                   )}
                 </div>
 
-                {/* Footer */}
                 <div className="flex shrink-0 items-center justify-between border-t border-border px-5 py-3">
                   <p className="text-[11px] text-muted">
                     Reviews continue while you navigate the app.
@@ -557,10 +558,22 @@ function BrandMark({ compact = false }: { compact?: boolean }) {
 
 function SidebarContent({ onNavigate }: { onNavigate: () => void }) {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
+
+  const [puzzlesExpanded, setPuzzlesExpanded] = useState(
+    pathname.startsWith("/puzzles"),
+  );
+
+  const activePuzzleTab =
+    searchParams.get("tab") === "practice" ? "practice" : "daily";
+
+  const handlePuzzleNavigate = () => {
+    setPuzzlesExpanded(false);
+    onNavigate();
+  };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {/* Navigation */}
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-3">
         {navigationGroups.map((group) => (
           <section key={group.title}>
@@ -568,7 +581,10 @@ function SidebarContent({ onNavigate }: { onNavigate: () => void }) {
               <h2 className="text-[10px] font-bold uppercase tracking-[0.18em] text-muted/85">
                 {group.title}
               </h2>
-              <span className="h-px flex-1 bg-border/60" aria-hidden="true" />
+              <span
+                className="h-px flex-1 bg-border/60"
+                aria-hidden="true"
+              />
             </div>
 
             <nav aria-label={group.title}>
@@ -576,6 +592,131 @@ function SidebarContent({ onNavigate }: { onNavigate: () => void }) {
                 {group.items.map((item) => {
                   const Icon = item.icon;
                   const active = isRouteActive(pathname, item.href);
+
+                  if (item.label === "Puzzles") {
+                    const puzzleActive = pathname.startsWith("/puzzles");
+
+                    const puzzleBadge =
+                      puzzleActive && activePuzzleTab === "practice"
+                        ? "Practice"
+                        : "Daily";
+
+                    return (
+                      <li key={item.label}>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPuzzlesExpanded((expanded) => !expanded)
+                          }
+                          aria-expanded={puzzlesExpanded}
+                          className={`group relative flex w-full items-center justify-between gap-2 rounded-xl border px-2 py-1.5 text-left text-[13px] font-medium transition-all duration-200 ${
+                            puzzleActive
+                              ? "border-gold/30 bg-surface-elevated text-foreground shadow-[0_6px_16px_rgba(0,0,0,0.24)]"
+                              : "border-transparent text-muted hover:border-border/80 hover:bg-background/70 hover:text-foreground"
+                          }`}
+                        >
+                          {puzzleActive && (
+                            <span
+                              aria-hidden="true"
+                              className="absolute top-1.5 bottom-1.5 left-0 w-0.5 rounded-r-full bg-gold shadow-[0_0_8px_var(--gold)]"
+                            />
+                          )}
+
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <span
+                              className={`flex size-6.5 shrink-0 items-center justify-center rounded-lg border transition-colors ${
+                                puzzleActive
+                                  ? "border-gold/35 bg-gold/15 text-gold"
+                                  : "border-border/70 bg-background/70 text-muted group-hover:border-purple/35 group-hover:text-purple"
+                              }`}
+                            >
+                              <Icon
+                                size={14}
+                                strokeWidth={1.9}
+                                aria-hidden="true"
+                              />
+                            </span>
+
+                            <span
+                              className={`truncate ${
+                                puzzleActive
+                                  ? "font-semibold text-foreground"
+                                  : ""
+                              }`}
+                            >
+                              Puzzles
+                            </span>
+                          </div>
+
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            {item.badge && (
+                              <span
+                                className={`rounded-full border px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none ${
+                                  puzzleActive && activePuzzleTab === "practice"
+                                    ? "border-purple/30 bg-purple/10 text-purple"
+                                    : "border-gold/30 bg-gold/10 text-gold"
+                                }`}
+                              >
+                                {puzzleActive ? puzzleBadge : item.badge}
+                              </span>
+                            )}
+
+                            <ChevronRight
+                              size={13}
+                              className={`text-gold transition-transform ${
+                                puzzlesExpanded ? "rotate-90" : ""
+                              }`}
+                              aria-hidden="true"
+                            />
+                          </div>
+                        </button>
+
+                        {puzzlesExpanded && (
+                          <ul className="ml-5 mt-1 space-y-1 border-l border-border/70 pl-3">
+                            <li>
+                              <Link
+                                href="/puzzles?tab=daily"
+                                onClick={handlePuzzleNavigate}
+                                aria-current={
+                                  puzzleActive && activePuzzleTab === "daily"
+                                    ? "page"
+                                    : undefined
+                                }
+                                className={`flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors ${
+                                  puzzleActive && activePuzzleTab === "daily"
+                                    ? "bg-gold/10 text-gold"
+                                    : "text-muted hover:bg-background/70 hover:text-foreground"
+                                }`}
+                              >
+                                <Sparkles size={13} />
+                                Daily Puzzle
+                              </Link>
+                            </li>
+
+                            <li>
+                              <Link
+                                href="/puzzles?tab=practice"
+                                onClick={handlePuzzleNavigate}
+                                aria-current={
+                                  puzzleActive && activePuzzleTab === "practice"
+                                    ? "page"
+                                    : undefined
+                                }
+                                className={`flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs font-medium transition-colors ${
+                                  puzzleActive && activePuzzleTab === "practice"
+                                    ? "bg-purple/10 text-purple"
+                                    : "text-muted hover:bg-background/70 hover:text-foreground"
+                                }`}
+                              >
+                                <House size={13} />
+                                Practice Puzzles
+                              </Link>
+                            </li>
+                          </ul>
+                        )}
+                      </li>
+                    );
+                  }
 
                   return (
                     <li key={item.label}>
@@ -651,11 +792,9 @@ function SidebarContent({ onNavigate }: { onNavigate: () => void }) {
         ))}
       </div>
 
-      {/* Bottom utilities dock */}
       <div className="relative shrink-0 space-y-2.5 border-t border-border/80 bg-background/20 px-3 py-2.5">
         <ReviewQueueIndicator onNavigate={onNavigate} />
 
-        {/* Daily training card */}
         <div className="relative overflow-hidden rounded-xl border border-purple/25 bg-linear-to-br from-surface-elevated/90 via-background to-background p-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
           <span
             aria-hidden="true"
@@ -665,7 +804,7 @@ function SidebarContent({ onNavigate }: { onNavigate: () => void }) {
           </span>
 
           <div className="relative flex items-center gap-2">
-            <span className="flex size-6.5 shrink-0 items-center justify-center rounded-lg border border-gold/30 bg-gold/10 text-gold">
+            <span className="flex size-6.5 shrink-0 items-center justify-center rounded-lg border border-gold/30 text-gold">
               <Crown size={13} strokeWidth={2} aria-hidden="true" />
             </span>
 
@@ -680,9 +819,9 @@ function SidebarContent({ onNavigate }: { onNavigate: () => void }) {
           </div>
 
           <Link
-            href="/puzzles"
+            href="/puzzles?tab=daily"
             onClick={onNavigate}
-            className="relative mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg border border-gold/35 bg-gold/10 px-2.5 py-1.5 text-xs font-semibold text-gold transition-all hover:border-gold hover:bg-primary hover:text-primary-foreground"
+            className="relative mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg border border-gold/35 px-2.5 py-1.5 text-xs font-semibold text-gold transition-all hover:border-gold hover:bg-primary hover:text-primary-foreground"
           >
             <Sparkles size={12} aria-hidden="true" />
             Solve Daily Puzzle
@@ -728,14 +867,15 @@ export default function AppSidebar() {
           className="pointer-events-none absolute -right-12 -bottom-16 size-36 rounded-full bg-gold/8 blur-2xl"
         />
 
-        {/* Desktop branding */}
         <div className="relative flex h-14 shrink-0 items-center border-b border-border/80 px-3.5">
           <Link href="/" className="transition-opacity hover:opacity-90">
             <BrandMark />
           </Link>
         </div>
 
-        <SidebarContent onNavigate={closeMenu} />
+        <Suspense fallback={<div className="min-h-0 flex-1" />}>
+          <SidebarContent onNavigate={closeMenu} />
+        </Suspense>
       </aside>
 
       {/* Mobile header */}
@@ -765,7 +905,7 @@ export default function AppSidebar() {
         }`}
       />
 
-      {/* Mobile sidebar - slides from right */}
+      {/* Mobile sidebar */}
       <aside
         id="mobile-sidebar"
         aria-label="Mobile navigation"
@@ -789,7 +929,9 @@ export default function AppSidebar() {
           </button>
         </div>
 
-        <SidebarContent onNavigate={closeMenu} />
+        <Suspense fallback={<div className="min-h-0 flex-1" />}>
+          <SidebarContent onNavigate={closeMenu} />
+        </Suspense>
       </aside>
     </>
   );

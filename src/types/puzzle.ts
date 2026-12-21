@@ -27,29 +27,19 @@ export type DailyPuzzleStatus = "draft" | "published";
 
 export interface Puzzle {
   _id: Types.ObjectId;
-
   title?: string;
-
   fen: string;
   initialFen?: string | null;
-
   sideToMove: "w" | "b";
-
   lastMove?: {
     from: string;
     to: string;
   } | null;
-
-  // UCI moves: first move is the expected solution.
   solutionMoves: string[];
-
   rating: number;
   difficulty: PuzzleDifficulty;
   themes: string[];
-
   source: PuzzleSource;
-
-  // Present only for puzzles generated from a user's game.
   userId?: Types.ObjectId;
   sourceGameId?: Types.ObjectId;
   sourceReviewId?: Types.ObjectId;
@@ -57,12 +47,8 @@ export interface Puzzle {
   sourcePly?: number;
   playedMoveUci?: string;
   classification?: PuzzleClassification;
-
-  // External puzzle reference, if applicable.
   externalId?: string | null;
-
   isActive: boolean;
-
   createdAt: Date;
   updatedAt: Date;
 }
@@ -76,16 +62,10 @@ export interface DailyPuzzleItem {
 
 export interface DailyPuzzle {
   _id: Types.ObjectId;
-
-  // Calendar date in YYYY-MM-DD format.
   dateKey: string;
-
   puzzles: DailyPuzzleItem[];
-
   status: DailyPuzzleStatus;
-
   publishedAt?: Date;
-
   createdAt: Date;
   updatedAt: Date;
 }
@@ -102,41 +82,131 @@ export interface DailyPuzzleCompletion {
 
 export interface JourneyProgress {
   journeyId: string;
-
   status: JourneyStatus;
-
   completedPuzzleIds: Types.ObjectId[];
-
-  unlockedAt?: Date;
-  completedAt?: Date;
+  unlockedAt?: Date | null;
+  completedAt?: Date | null;
 }
 
-// ─── User Puzzle Progress ────────────────────────────────────
+// ─── Practice Queue ─────────────────────────────────────────
+
 export interface PracticeQueueProgress {
   batchNumber: number;
   puzzleIds: Types.ObjectId[];
   completedPuzzleIds: Types.ObjectId[];
   assignedAt: Date | null;
-
-  // Temporary lease used while generating a batch.
-  generationToken: string | null;
-  generationLockUntil: Date | null;
 }
+
+// ─── User Puzzle Progress ────────────────────────────────────
+
 export interface UserPuzzleProgress {
   _id: Types.ObjectId;
-
   userId: Types.ObjectId;
-
-  // Only successfully solved daily puzzles are recorded here.
   dailyCompletions: DailyPuzzleCompletion[];
-  practiceQueue: PracticeQueueProgress;
-
   journey: JourneyProgress[];
-
-  // Aggregate puzzle statistics.
+  practiceQueue: PracticeQueueProgress;
   totalSolved: number;
   totalAttempted: number;
-
   createdAt: Date;
   updatedAt: Date;
+}
+
+// ─── Puzzle Attempt ──────────────────────────────────────────
+
+export interface PuzzleAttempt {
+  _id: Types.ObjectId;
+  userId: Types.ObjectId;
+  puzzleId: Types.ObjectId;
+  solved: boolean;
+  movesPlayed: string[];
+  hintsUsed: number;
+  startedAt: Date;
+  completedAt?: Date;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+// ─── Puzzle API / Page Types ─────────────────────────────────
+
+export interface PuzzleProgress {
+  completed: boolean;
+  attempts: number;
+  hintsUsed: number;
+  completedAt: string | null;
+}
+
+export interface PuzzleData {
+  id: string;
+  _id?: string;
+  databaseId?: string;
+  initialFen?: string;
+  fen: string;
+  rating: number;
+  themes: string[];
+  plays: number;
+  solution: string[];
+  initialPly: number;
+  lastMove?: {
+    from: string;
+    to: string;
+  } | null;
+  progress: PuzzleProgress;
+}
+
+export interface PracticeBatchPuzzle
+  extends Omit<PuzzleData, "progress"> {
+  databaseId: string;
+  completed: boolean;
+  completedAt: string | null;
+}
+
+export interface PracticeBatchResponse {
+  batchNumber: number;
+  puzzles: PracticeBatchPuzzle[];
+}
+
+export interface DailyCompleteResponse {
+  success: boolean;
+  solved: boolean;
+  alreadyCompleted: boolean;
+  message: string;
+  progress: {
+    completed: boolean;
+    completedAt: string | null;
+  };
+}
+
+export interface PuzzleCompleteResponse {
+  success: boolean;
+  solved: boolean;
+  message: string;
+  alreadyCompleted?: boolean;
+  progress?: {
+    completed: boolean;
+    completedAt: string | null;
+  };
+}
+
+// ─── Puzzle Session Types ────────────────────────────────────
+
+export type PuzzleKind = "daily" | "practice";
+
+export type HintLevel = "none" | "piece" | "move";
+
+export type PuzzleOutcome =
+  | "playing"
+  | "playing-solution"
+  | "solved"
+  | "solution";
+
+export type MainTab = "daily" | "practice";
+
+export type VillageStatus = "locked" | "unlocked" | "completed";
+
+export interface VillagePuzzle {
+  puzzleId: string;
+  position: number;
+  status: VillageStatus;
+  rating: number;
+  themes: string[];
 }
