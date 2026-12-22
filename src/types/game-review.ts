@@ -28,7 +28,49 @@ export interface PieceActivityAnalysis {
   outposts: number;
   restriction: number;
 }
+export interface SpaceControlMetrics {
+  score: number;
+  centralControl: number;
+  territoryControl: number;
+  pawnSpace: number;
+  opponentRestriction: number;
+}
 
+export interface SpaceControlSnapshot extends SpaceControlMetrics {
+  nodeId: string;
+  ply: number;
+}
+
+export interface SpaceControlAnalysis extends SpaceControlMetrics {
+  sampledPositions: number;
+  timeline: SpaceControlSnapshot[];
+}
+
+export interface DevelopmentSnapshot {
+  nodeId: string;
+  ply: number;
+  score: number;
+  minorPiecesDeveloped: number;
+  minorPiecesAvailable: number;
+  castled: boolean;
+  rooksConnected: boolean;
+  queenDeveloped: boolean;
+  repeatedPieceMoves: number;
+}
+
+export interface DevelopmentAnalysis {
+  score: number;
+  sampledPositions: number;
+  completed: boolean;
+  completionPly: number | null;
+  minorPiecesDeveloped: number;
+  minorPiecesAvailable: number;
+  castled: boolean;
+  rooksConnected: boolean;
+  queenDeveloped: boolean;
+  repeatedPieceMoves: number;
+  timeline: DevelopmentSnapshot[];
+}
 export type TacticalColor = "w" | "b";
 
 export type TacticalEventType =
@@ -97,8 +139,8 @@ export interface GameAnalysisBreakdown {
     pawnStructure: PawnStructureAnalysis;
     kingSafety: Record<string, unknown>;
     positionalPlay: Record<string, unknown>;
-    spaceControl: Record<string, unknown>;
-    development: Record<string, unknown>;
+    spaceControl: SpaceControlAnalysis;
+development: DevelopmentAnalysis;
 }
 
 export const PAWN_STRUCTURE_FEATURES = [

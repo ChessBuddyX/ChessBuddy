@@ -19,6 +19,10 @@ import type {
 import type {
   TacticalPlayEvent,
   TacticalEventType,
+  SpaceControlAnalysis,
+  DevelopmentAnalysis,
+  SpaceControlSnapshot,
+  DevelopmentSnapshot,
 } from "@/types/game-review";
 import {
   CLASSIFICATIONS,
@@ -436,7 +440,63 @@ const gameMetricAnalysisSchema = new Schema<GameMetricAnalysis>(
     _id: false,
   }
 );
+const spaceControlSnapshotSchema = new Schema<SpaceControlSnapshot>(
+  {
+    nodeId: { type: String, required: true },
+    ply: { type: Number, required: true, min: 0 },
+    score: { type: Number, required: true, min: 0, max: 100 },
+    centralControl: { type: Number, required: true, min: 0, max: 100 },
+    territoryControl: { type: Number, required: true, min: 0, max: 100 },
+    pawnSpace: { type: Number, required: true, min: 0, max: 100 },
+    opponentRestriction: { type: Number, required: true, min: 0, max: 100 },
+  },
+  { _id: false },
+);
 
+const spaceControlAnalysisSchema = new Schema<SpaceControlAnalysis>(
+  {
+    score: { type: Number, required: true, min: 0, max: 100 },
+    centralControl: { type: Number, required: true, min: 0, max: 100 },
+    territoryControl: { type: Number, required: true, min: 0, max: 100 },
+    pawnSpace: { type: Number, required: true, min: 0, max: 100 },
+    opponentRestriction: { type: Number, required: true, min: 0, max: 100 },
+    sampledPositions: { type: Number, required: true, min: 0 },
+    timeline: { type: [spaceControlSnapshotSchema], default: [] },
+  },
+  { _id: false },
+);
+
+const developmentSnapshotSchema = new Schema<DevelopmentSnapshot>(
+  {
+    nodeId: { type: String, required: true },
+    ply: { type: Number, required: true, min: 0 },
+    score: { type: Number, required: true, min: 0, max: 100 },
+    minorPiecesDeveloped: { type: Number, required: true, min: 0 },
+    minorPiecesAvailable: { type: Number, required: true, min: 0 },
+    castled: { type: Boolean, required: true },
+    rooksConnected: { type: Boolean, required: true },
+    queenDeveloped: { type: Boolean, required: true },
+    repeatedPieceMoves: { type: Number, required: true, min: 0 },
+  },
+  { _id: false },
+);
+
+const developmentAnalysisSchema = new Schema<DevelopmentAnalysis>(
+  {
+    score: { type: Number, required: true, min: 0, max: 100 },
+    sampledPositions: { type: Number, required: true, min: 0 },
+    completed: { type: Boolean, required: true },
+    completionPly: { type: Number, default: null, min: 0 },
+    minorPiecesDeveloped: { type: Number, required: true, min: 0 },
+    minorPiecesAvailable: { type: Number, required: true, min: 0 },
+    castled: { type: Boolean, required: true },
+    rooksConnected: { type: Boolean, required: true },
+    queenDeveloped: { type: Boolean, required: true },
+    repeatedPieceMoves: { type: Number, required: true, min: 0 },
+    timeline: { type: [developmentSnapshotSchema], default: [] },
+  },
+  { _id: false },
+);
 // Complete analysis breakdown for one player
 
 const gameAnalysisBreakdownSchema = new Schema(
@@ -472,12 +532,12 @@ const gameAnalysisBreakdownSchema = new Schema(
     },
 
     spaceControl: {
-      type: gameMetricAnalysisSchema,
+      type: spaceControlAnalysisSchema,
       default: () => ({}),
     },
 
     development: {
-      type: gameMetricAnalysisSchema,
+      type: developmentAnalysisSchema,
       default: () => ({}),
     },
   },

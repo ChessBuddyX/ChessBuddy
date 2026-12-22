@@ -7,7 +7,10 @@ import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
 
 import EvaluationGraph from "@/app/components/review/EvaluationGraph";
-
+import type {
+  SpaceControlAnalysis,
+  DevelopmentAnalysis,
+} from "@/types/game-review";
 import {
   AlertCircle,
   AlertTriangle,
@@ -358,16 +361,50 @@ function normalizeGameAnalysis(
     },
 
     spaceControl: {
-      ...(getOptionalScore(analysis?.spaceControl?.score) !== undefined
-        ? { score: getOptionalScore(analysis?.spaceControl?.score) }
-        : {}),
-    },
+  score: getOptionalScore(analysis?.spaceControl?.score) ?? 0,
+  centralControl: getSafeAccuracy(
+    analysis?.spaceControl?.centralControl ?? 0,
+  ),
+  territoryControl: getSafeAccuracy(
+    analysis?.spaceControl?.territoryControl ?? 0,
+  ),
+  pawnSpace: getSafeAccuracy(
+    analysis?.spaceControl?.pawnSpace ?? 0,
+  ),
+  opponentRestriction: getSafeAccuracy(
+    analysis?.spaceControl?.opponentRestriction ?? 0,
+  ),
+  sampledPositions: getSafeCount(
+    analysis?.spaceControl?.sampledPositions,
+  ),
+  timeline: Array.isArray(analysis?.spaceControl?.timeline)
+    ? analysis.spaceControl.timeline
+    : [],
+},
 
-    development: {
-      ...(getOptionalScore(analysis?.development?.score) !== undefined
-        ? { score: getOptionalScore(analysis?.development?.score) }
-        : {}),
-    },
+development: {
+  score: getOptionalScore(analysis?.development?.score) ?? 0,
+  sampledPositions: getSafeCount(
+    analysis?.development?.sampledPositions,
+  ),
+  completed: analysis?.development?.completed ?? false,
+  completionPly: analysis?.development?.completionPly ?? null,
+  minorPiecesDeveloped: getSafeCount(
+    analysis?.development?.minorPiecesDeveloped,
+  ),
+  minorPiecesAvailable: getSafeCount(
+    analysis?.development?.minorPiecesAvailable,
+  ),
+  castled: analysis?.development?.castled ?? false,
+  rooksConnected: analysis?.development?.rooksConnected ?? false,
+  queenDeveloped: analysis?.development?.queenDeveloped ?? false,
+  repeatedPieceMoves: getSafeCount(
+    analysis?.development?.repeatedPieceMoves,
+  ),
+  timeline: Array.isArray(analysis?.development?.timeline)
+    ? analysis.development.timeline
+    : [],
+},
   };
 }
 
@@ -1390,6 +1427,281 @@ function ComingSoonMetricCard({
   );
 }
 
+function MetricBar({
+  label,
+  value,
+  color = "#b99bff",
+}: {
+  label: string;
+  value: number;
+  color?: string;
+}) {
+  const safeValue = getSafeAccuracy(value);
+
+  return (
+    <div>
+      <div className="mb-1.5 flex items-center justify-between gap-3">
+        <span className="text-sm text-white/65">{label}</span>
+        <span className="text-sm font-medium tabular-nums text-white">
+          {Math.round(safeValue)}%
+        </span>
+      </div>
+
+      <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
+        <div
+          className="h-full rounded-full transition-all duration-300"
+          style={{
+            width: `${safeValue}%`,
+            backgroundColor: color,
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
+function MetricTimeline({
+  timeline,
+}: {
+  timeline: Array<{
+    nodeId: string;
+    ply: number;
+    score: number;
+  }>;
+}) {
+  if (timeline.length === 0) {
+    return (
+      <p className="text-xs text-white/35">
+        No timeline positions available.
+      </p>
+    );
+  }
+
+  // Keep the timeline readable without discarding the final position.
+  const visible = timeline.filter(
+    (_, index) =>
+      index % Math.max(1, Math.ceil(timeline.length / 12)) === 0 ||
+      index === timeline.length - 1,
+  );
+
+  return (
+    <div>
+      <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-white/40">
+        Performance over the game
+      </p>
+
+      <div className="flex h-24 items-end gap-1.5">
+        {visible.map((item, index) => (
+          <div
+            key={`${item.nodeId}-${item.ply}`}
+            className="group relative flex h-full min-w-0 flex-1 items-end"
+            title={`Move ${Math.ceil(item.ply / 2)} · ${Math.round(item.score)}%`}
+          >
+            <div
+              className="w-full rounded-t-sm bg-[#b99bff]/80 transition-all group-hover:bg-[#facc15]"
+              style={{
+                height: `${Math.max(3, getSafeAccuracy(item.score))}%`,
+              }}
+            />
+            {index === 0 || index === visible.length - 1 ? (
+              <span className="absolute -bottom-5 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] text-white/35">
+                {item.ply === 0
+                  ? "Start"
+                  : `Move ${Math.ceil(item.ply / 2)}`}
+              </span>
+            ) : null}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function SpaceControlCard({
+  analysis,
+}: {
+  analysis: SpaceControlAnalysis;
+}) {
+  const [isExpanded, setIsExpanded] = useState(false);
+
+  const metrics = [
+    { label: "Central control", value: analysis.centralControl },
+    { label: "Territory control", value: analysis.territoryControl },
+    { label: "Pawn-supported space", value: analysis.pawnSpace },
+    { label: "Opponent restriction", value: analysis.opponentRestriction },
+  ];
+
+  return (
+    <div className="rounded-2xl border border-white/10 bg-[#151020] p-5">
+      <button
+        type="button"
+        onClick={() => setIsExpanded((previous) => !previous)}
+        className="flex w-full items-center justify-between gap-4 text-left"
+        aria-expanded={isExpanded}
+      >
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-medium text-white/60">
+            Space Control
+          </p>
+          <p className="mt-1 text-xs text-white/40">
+            Central influence, territory and pawn-supported space
+          </p>
+
+          <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/10">
+            <div
+              className="h-full rounded-full bg-[#facc15] transition-all duration-500"
+              style={{ width: `${getSafeAccuracy(analysis.score)}%` }}
+            />
+          </div>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-3">
+          <span className="text-3xl font-semibold tabular-nums text-white">
+            {Math.round(analysis.score)}%
+          </span>
+          <ChevronRight
+            className={`h-5 w-5 text-white/50 transition-transform ${
+              isExpanded ? "rotate-90" : ""
+            }`}
+          />
+        </div>
+      </button>
+
+      {isExpanded && (
+        <div className="mt-5 space-y-5 border-t border-white/10 pt-4">
+          <div className="space-y-4">
+            {metrics.map((metric) => (
+              <MetricBar
+                key={metric.label}
+                label={metric.label}
+                value={metric.value}
+              />
+            ))}
+          </div>
+
+          <MetricTimeline timeline={analysis.timeline} />
+
+          <p className="text-[11px] text-white/35">
+            Based on {analysis.sampledPositions} positions.
+            Space Control measures territorial influence, not engine evaluation.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DevelopmentCard({
+  analysis,
+}: {
+  analysis: DevelopmentAnalysis;
+}) {
+  const [isExpanded, setIsExpanded] = useState(false);
+
+  const metrics = [
+    {
+      label: "Minor pieces developed",
+      value:
+        analysis.minorPiecesAvailable === 0
+          ? "—"
+          : `${analysis.minorPiecesDeveloped}/${analysis.minorPiecesAvailable}`,
+    },
+    {
+      label: "Castled",
+      value: analysis.castled ? "Yes" : "No",
+    },
+    {
+      label: "Rooks connected",
+      value: analysis.rooksConnected ? "Yes" : "No",
+    },
+    {
+      label: "Queen developed",
+      value: analysis.queenDeveloped ? "Yes" : "No",
+    },
+    {
+      label: "Repeated piece moves",
+      value: String(analysis.repeatedPieceMoves),
+    },
+  ];
+
+  return (
+    <div className="rounded-2xl border border-white/10 bg-[#151020] p-5">
+      <button
+        type="button"
+        onClick={() => setIsExpanded((previous) => !previous)}
+        className="flex w-full items-center justify-between gap-4 text-left"
+        aria-expanded={isExpanded}
+      >
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-medium text-white/60">
+            Development
+          </p>
+          <p className="mt-1 text-xs text-white/40">
+            Piece development, king safety and opening efficiency
+          </p>
+
+          <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/10">
+            <div
+              className="h-full rounded-full bg-[#b99bff] transition-all duration-500"
+              style={{ width: `${getSafeAccuracy(analysis.score)}%` }}
+            />
+          </div>
+        </div>
+
+        <div className="flex shrink-0 items-center gap-3">
+          <span className="text-3xl font-semibold tabular-nums text-white">
+            {Math.round(analysis.score)}%
+          </span>
+          <ChevronRight
+            className={`h-5 w-5 text-white/50 transition-transform ${
+              isExpanded ? "rotate-90" : ""
+            }`}
+          />
+        </div>
+      </button>
+
+      {isExpanded && (
+        <div className="mt-5 space-y-5 border-t border-white/10 pt-4">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {metrics.map((metric) => (
+              <div
+                key={metric.label}
+                className="rounded-xl border border-white/5 bg-white/3 p-3"
+              >
+                <p className="text-[11px] leading-relaxed text-white/45">
+                  {metric.label}
+                </p>
+                <p className="mt-1 text-lg font-semibold tabular-nums text-white">
+                  {metric.value}
+                </p>
+              </div>
+            ))}
+          </div>
+
+          <MetricTimeline timeline={analysis.timeline} />
+
+          <div className="rounded-xl border border-white/5 bg-white/3 p-3">
+            <p className="text-xs text-white/55">
+              {analysis.completed
+                ? `All surviving minor pieces were developed by move ${
+                    analysis.completionPly === null
+                      ? "—"
+                      : Math.ceil(analysis.completionPly / 2)
+                  }.`
+                : "Full minor-piece development was not reached during the measured opening phase."}
+            </p>
+          </div>
+
+          <p className="text-[11px] text-white/35">
+            Based on {analysis.sampledPositions} opening and early-middlegame positions.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+
 function GameAnalysisBreakdownSection({
   player,
 }: {
@@ -1399,6 +1711,7 @@ function GameAnalysisBreakdownSection({
 
   return (
     <div className="space-y-4">
+      {/* Full-width cards */}
       <PieceActivityCard
         activity={analysis.pieceActivity}
       />
@@ -1407,6 +1720,7 @@ function GameAnalysisBreakdownSection({
         tactical={analysis.tacticalPlay}
       />
 
+      {/* Three-column grid for remaining metrics */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <ComingSoonMetricCard
           title="Exchange Quality"
@@ -1427,21 +1741,19 @@ function GameAnalysisBreakdownSection({
           title="Positional Play"
           description="Long-term positional decisions, piece placement and strategic improvements."
         />
-
-        <ComingSoonMetricCard
-          title="Space Control"
-          description="How effectively the player controlled territory and restricted the opponent."
-        />
-
-        <ComingSoonMetricCard
-          title="Development"
-          description="Opening development, piece activation and coordination."
-        />
       </div>
+
+      {/* Full-width cards */}
+      <SpaceControlCard
+        analysis={analysis.spaceControl}
+      />
+
+      <DevelopmentCard
+        analysis={analysis.development}
+      />
     </div>
   );
 }
-
 // --------------------------------------------------
 // PAWN STRUCTURES
 // --------------------------------------------------

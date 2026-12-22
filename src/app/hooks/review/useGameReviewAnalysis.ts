@@ -21,7 +21,13 @@ import {
     finalizePieceActivity,
     type PieceActivityAccumulator,
 } from "@/backend/lib/game-review/analysis/pieceActivityAnalysis";
+import {
+  analyzeGameSpaceControl,
+} from "@/backend/lib/game-review/analysis/spaceControlAnalysis";
 
+import {
+  analyzeGameDevelopment,
+} from "@/backend/lib/game-review/analysis/developmentAnalysis";
 import {
     createTacticalPlayAccumulator,
     addTacticalPlaySample,
@@ -216,6 +222,9 @@ async function executeGameReview(
         throwIfCancelled();
 
         const totalMoves = mainline.moves.length;
+        const spaceControl = analyzeGameSpaceControl(mainline);
+
+const development = analyzeGameDevelopment(mainline);
 
         onProgress({
             currentMove: 0,
@@ -787,14 +796,18 @@ opponentMadeTacticalError =
         // ------------------------------------------
 
         const whiteAnalysis = createGameAnalysisBreakdown(
-            whitePieceActivity,
-            whiteTacticalPlay,
-        );
+  whitePieceActivity,
+  whiteTacticalPlay,
+  spaceControl.white,
+  development.white,
+);
 
-        const blackAnalysis = createGameAnalysisBreakdown(
-            blackPieceActivity,
-            blackTacticalPlay,
-        );
+const blackAnalysis = createGameAnalysisBreakdown(
+  blackPieceActivity,
+  blackTacticalPlay,
+  spaceControl.black,
+  development.black,
+);
 
         // ------------------------------------------
         // SAVE REVIEW

@@ -119,20 +119,18 @@ export default function OpeningTraitRadar({
 
       {/* Colored vertices */}
       {dataPoints.map((pt) => (
-        <circle
-          key={pt.key}
-          cx={pt.x}
-          cy={pt.y}
-          r="2.2"
-          fill={pt.color}
-          stroke="var(--background)"
-          strokeWidth="0.8"
-        >
-          <title>
-            {pt.label}: {pt.value}%
-          </title>
-        </circle>
-      ))}
+  <circle
+    key={pt.key}
+    cx={pt.x}
+    cy={pt.y}
+    r="2.2"
+    fill={pt.color}
+    stroke="var(--background)"
+    strokeWidth="0.8"
+  >
+    <title>{`${pt.label}: ${pt.value}%`}</title>
+  </circle>
+))}
     </svg>
   );
 }
