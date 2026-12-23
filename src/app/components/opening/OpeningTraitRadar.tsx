@@ -128,9 +128,7 @@ export default function OpeningTraitRadar({
           stroke="var(--background)"
           strokeWidth="0.8"
         >
-          <title>
-            {pt.label}: {pt.value}%
-          </title>
+          <title>{`${pt.label}: ${pt.value}%`}</title>
         </circle>
       ))}
     </svg>

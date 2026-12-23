@@ -102,15 +102,15 @@ export default function OpeningWeaknessesAIPanel({
     <div className="space-y-4">
       {/* Live Concrete Stockfish Card */}
       <div className="overflow-hidden rounded-2xl border border-border bg-surface">
-        <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
           <div className="flex items-center gap-2 text-purple">
             <Cpu size={15} />
-            <span className="text-xs font-bold uppercase tracking-[0.16em]">
-              Concrete Stockfish Analysis
+            <span className="text-xs font-bold uppercase tracking-widest">
+              Stockfish
             </span>
           </div>
 
-          <span className="font-mono text-[11px] text-muted tabular-nums">
+          <span className="font-mono text-xs text-muted tabular-nums">
             {engineReady ? `Depth ${engineState.depth}` : "Analyzing..."}
           </span>
         </div>
@@ -128,19 +128,19 @@ export default function OpeningWeaknessesAIPanel({
       <div className="rounded-2xl border border-border bg-surface p-4">
         <div className="flex items-center gap-2 text-gold">
           <Brain size={16} />
-          <span className="text-xs font-bold uppercase tracking-[0.16em]">
+          <span className="text-xs font-bold uppercase tracking-widest">
             Weaknesses &amp; AI Coach
           </span>
         </div>
 
         <p className="mt-1.5 text-xs leading-relaxed text-muted">
-          Combines live Stockfish evaluation with an AI coach to explain typical
-          weaknesses, common strategic mistakes, vulnerable squares, and
-          practical plans.
+          Use the engine lines above to explore weak squares, common mistakes
+          and plans for both sides.
         </p>
 
         <button
           type="button"
+          aria-busy={aiLoading}
           onClick={handleGenerate}
           disabled={!engineReady || aiLoading}
           className="mt-4 flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45"
@@ -148,7 +148,7 @@ export default function OpeningWeaknessesAIPanel({
           {aiLoading ? (
             <>
               <LoaderCircle size={14} className="animate-spin" />
-              Generating Opening Breakdown...
+              Analysing the position…
             </>
           ) : (
             <>
@@ -161,7 +161,7 @@ export default function OpeningWeaknessesAIPanel({
         </button>
 
         {!engineReady && (
-          <p className="mt-2 text-center text-[11px] text-muted">
+          <p className="mt-2 text-center text-xs text-muted">
             Waiting for Stockfish to reach depth 10...
           </p>
         )}
@@ -179,7 +179,7 @@ export default function OpeningWeaknessesAIPanel({
         <div className="space-y-4">
           {/* Overview */}
           <div className="rounded-2xl border border-gold/30 bg-linear-to-br from-gold/10 via-surface to-surface p-4">
-            <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-gold">
+            <p className="text-xs font-bold uppercase tracking-widest text-gold">
               Opening Overview
             </p>
             <p className="mt-1.5 text-xs leading-relaxed text-foreground">
@@ -204,7 +204,7 @@ export default function OpeningWeaknessesAIPanel({
                     <h4 className="text-xs font-bold text-foreground">
                       {w.title}
                     </h4>
-                    <span className="rounded-md border border-red-400/25 bg-red-400/10 px-2 py-0.5 font-mono text-[10px] text-red-300">
+                    <span className="rounded-md border border-red-400/25 bg-red-400/10 px-2 py-0.5 font-mono text-xs text-red-300">
                       {w.vulnerableTargets}
                     </span>
                   </div>
@@ -271,7 +271,7 @@ export default function OpeningWeaknessesAIPanel({
           </div>
 
           {/* Strategic Plans */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-3">
             <div className="rounded-2xl border border-border bg-surface p-4">
               <p className="mb-2 text-xs font-bold uppercase tracking-wider text-cream">
                 Plans for White

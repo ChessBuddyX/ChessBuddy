@@ -1,10 +1,12 @@
-
 "use client";
 
+import styles from "./Puzzles.module.css";
 import axios from "axios";
 import { Chess } from "chess.js";
 import {
   ArrowLeft,
+  CalendarDays,
+  MapPinned,
   Check,
   Eye,
   Lightbulb,
@@ -13,18 +15,9 @@ import {
   RotateCcw,
 } from "lucide-react";
 
-import {
-  Suspense,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 
-import {
-  useRouter,
-  useSearchParams,
-} from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 
 import ChessBoard, {
   type MoveAccuracy,
@@ -63,18 +56,14 @@ function PuzzlesPageContent() {
   const router = useRouter();
 
   const requestedTab: MainTab =
-    searchParams.get("tab") === "practice"
-      ? "practice"
-      : "daily";
+    searchParams.get("tab") === "practice" ? "practice" : "daily";
 
   const isPracticeBoard =
-    requestedTab === "practice" &&
-    searchParams.get("view") === "board";
+    requestedTab === "practice" && searchParams.get("view") === "board";
 
   const activeTab: MainTab = requestedTab;
 
-  const [activePuzzleKind, setActivePuzzleKind] =
-    useState<PuzzleKind>("daily");
+  const [activePuzzleKind, setActivePuzzleKind] = useState<PuzzleKind>("daily");
 
   const [puzzle, setPuzzle] = useState<PuzzleData | null>(null);
 
@@ -82,9 +71,9 @@ function PuzzlesPageContent() {
   const [loadingNext, setLoadingNext] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [practicePuzzles, setPracticePuzzles] = useState<
-    PracticeBatchPuzzle[]
-  >([]);
+  const [practicePuzzles, setPracticePuzzles] = useState<PracticeBatchPuzzle[]>(
+    [],
+  );
 
   const [batchNumber, setBatchNumber] = useState(1);
   const [villageLoading, setVillageLoading] = useState(false);
@@ -104,16 +93,15 @@ function PuzzlesPageContent() {
     to: string;
   } | null>(null);
 
-  const [moveAccuracy, setMoveAccuracy] = useState<
-    MoveAccuracy | undefined
-  >(undefined);
+  const [moveAccuracy, setMoveAccuracy] = useState<MoveAccuracy | undefined>(
+    undefined,
+  );
 
   const [hasWrongMove, setHasWrongMove] = useState(false);
   const [isWaitingOpponent, setIsWaitingOpponent] = useState(false);
   const [hintLevel, setHintLevel] = useState<HintLevel>("none");
 
-  const [puzzleOutcome, setPuzzleOutcome] =
-    useState<PuzzleOutcome>("playing");
+  const [puzzleOutcome, setPuzzleOutcome] = useState<PuzzleOutcome>("playing");
 
   // --------------------------------------------------
   // REFS
@@ -127,15 +115,11 @@ function PuzzlesPageContent() {
     to: string;
   } | null>(null);
 
-  const lastValidAccuracyRef = useRef<MoveAccuracy | undefined>(
-    undefined,
-  );
+  const lastValidAccuracyRef = useRef<MoveAccuracy | undefined>(undefined);
 
-  const replyTimerRef =
-    useRef<ReturnType<typeof setTimeout> | null>(null);
+  const replyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const solutionTimerRef =
-    useRef<ReturnType<typeof setTimeout> | null>(null);
+  const solutionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const completionSubmittedRef = useRef(false);
   const attemptsRef = useRef(0);
@@ -182,8 +166,9 @@ function PuzzlesPageContent() {
 
     const initialLastMove = data.lastMove ?? null;
 
-    const initialAccuracy: MoveAccuracy | undefined =
-      initialLastMove ? "Blunder" : undefined;
+    const initialAccuracy: MoveAccuracy | undefined = initialLastMove
+      ? "Blunder"
+      : undefined;
 
     chessRef.current = chess;
     solutionIndexRef.current = 0;
@@ -264,9 +249,7 @@ function PuzzlesPageContent() {
       setLoading(true);
       setError(null);
 
-      const { data } = await axios.get<PuzzleData>(
-        "/api/puzzles/daily",
-      );
+      const { data } = await axios.get<PuzzleData>("/api/puzzles/daily");
 
       if (requestVersion !== puzzleLoadVersionRef.current) {
         return;
@@ -294,11 +277,7 @@ function PuzzlesPageContent() {
         setLoading(false);
       }
     }
-  }, [
-    applyLoadedPuzzle,
-    changePuzzleKind,
-    clearTimers,
-  ]);
+  }, [applyLoadedPuzzle, changePuzzleKind, clearTimers]);
 
   // --------------------------------------------------
   // LOAD PRACTICE VILLAGE
@@ -317,9 +296,7 @@ function PuzzlesPageContent() {
         setVillageError(null);
 
         const { data } =
-          await axios.get<PracticeBatchResponse>(
-            "/api/puzzles/next",
-          );
+          await axios.get<PracticeBatchResponse>("/api/puzzles/next");
 
         if (!Array.isArray(data.puzzles)) {
           throw new Error("Invalid practice batch response.");
@@ -331,14 +308,10 @@ function PuzzlesPageContent() {
           );
         }
 
-        const databaseIds = data.puzzles.map(
-          (entry) => entry.databaseId,
-        );
+        const databaseIds = data.puzzles.map((entry) => entry.databaseId);
 
         if (
-          databaseIds.some(
-            (id) => typeof id !== "string" || id.length === 0,
-          ) ||
+          databaseIds.some((id) => typeof id !== "string" || id.length === 0) ||
           new Set(databaseIds).size !== 10
         ) {
           throw new Error(
@@ -349,10 +322,7 @@ function PuzzlesPageContent() {
         setBatchNumber(data.batchNumber);
         setPracticePuzzles(data.puzzles);
       } catch (loadError) {
-        console.error(
-          "Unable to load practice village:",
-          loadError,
-        );
+        console.error("Unable to load practice village:", loadError);
 
         setVillageError(
           "Couldn't load your practice village. Please try again.",
@@ -420,12 +390,11 @@ function PuzzlesPageContent() {
 
   const nextPracticeEntry =
     currentPracticeIndex >= 0
-      ? villageEntries[currentPracticeIndex + 1] ?? null
+      ? (villageEntries[currentPracticeIndex + 1] ?? null)
       : null;
 
   const canGoToNextPuzzle =
-    nextPracticeEntry !== null &&
-    nextPracticeEntry.status !== "locked";
+    nextPracticeEntry !== null && nextPracticeEntry.status !== "locked";
 
   // --------------------------------------------------
   // SELECT PRACTICE HOUSE
@@ -456,23 +425,14 @@ function PuzzlesPageContent() {
 
         router.push("/puzzles?tab=practice&view=board");
       } catch (loadError) {
-        console.error(
-          "Unable to open practice puzzle:",
-          loadError,
-        );
+        console.error("Unable to open practice puzzle:", loadError);
 
         setError("Couldn't open this puzzle.");
       } finally {
         setLoadingNext(false);
       }
     },
-    [
-      applyLoadedPuzzle,
-      changePuzzleKind,
-      clearTimers,
-      practicePuzzles,
-      router,
-    ],
+    [applyLoadedPuzzle, changePuzzleKind, clearTimers, practicePuzzles, router],
   );
 
   // --------------------------------------------------
@@ -480,11 +440,7 @@ function PuzzlesPageContent() {
   // --------------------------------------------------
 
   const saveDailyCompletion = useCallback(async () => {
-    if (
-      !puzzle ||
-      puzzleCompleted ||
-      completionSubmittedRef.current
-    ) {
+    if (!puzzle || puzzleCompleted || completionSubmittedRef.current) {
       return;
     }
 
@@ -513,18 +469,13 @@ function PuzzlesPageContent() {
         !(data.solved || data.alreadyCompleted) ||
         !data.progress.completed
       ) {
-        throw new Error(
-          data.message || "Daily completion was not confirmed.",
-        );
+        throw new Error(data.message || "Daily completion was not confirmed.");
       }
 
       setPuzzleCompleted(true);
 
       setPuzzle((currentPuzzle) => {
-        if (
-          !currentPuzzle ||
-          currentPuzzle._id !== completedPuzzleId
-        ) {
+        if (!currentPuzzle || currentPuzzle._id !== completedPuzzleId) {
           return currentPuzzle;
         }
 
@@ -546,14 +497,9 @@ function PuzzlesPageContent() {
     } catch (saveError) {
       completionSubmittedRef.current = false;
 
-      console.error(
-        "Unable to save daily puzzle completion:",
-        saveError,
-      );
+      console.error("Unable to save daily puzzle completion:", saveError);
 
-      setStatus(
-        "Puzzle solved, but saving failed. Please try again.",
-      );
+      setStatus("Puzzle solved, but saving failed. Please try again.");
     }
   }, [puzzle, puzzleCompleted]);
 
@@ -562,11 +508,7 @@ function PuzzlesPageContent() {
   // --------------------------------------------------
 
   const savePracticeCompletion = useCallback(async () => {
-    if (
-      !puzzle ||
-      puzzleCompleted ||
-      completionSubmittedRef.current
-    ) {
+    if (!puzzle || puzzleCompleted || completionSubmittedRef.current) {
       return;
     }
 
@@ -590,14 +532,11 @@ function PuzzlesPageContent() {
       );
 
       if (!data.success || !data.solved) {
-        throw new Error(
-          data.message || "Puzzle completion was not confirmed.",
-        );
+        throw new Error(data.message || "Puzzle completion was not confirmed.");
       }
 
       const completedAt =
-        data.progress?.completedAt ??
-        new Date().toISOString();
+        data.progress?.completedAt ?? new Date().toISOString();
 
       setPuzzleCompleted(true);
 
@@ -614,10 +553,7 @@ function PuzzlesPageContent() {
       );
 
       setPuzzle((currentPuzzle) => {
-        if (
-          !currentPuzzle ||
-          currentPuzzle._id !== completedPuzzleId
-        ) {
+        if (!currentPuzzle || currentPuzzle._id !== completedPuzzleId) {
           return currentPuzzle;
         }
 
@@ -639,14 +575,9 @@ function PuzzlesPageContent() {
     } catch (saveError) {
       completionSubmittedRef.current = false;
 
-      console.error(
-        "Unable to save practice puzzle completion:",
-        saveError,
-      );
+      console.error("Unable to save practice puzzle completion:", saveError);
 
-      setStatus(
-        "Puzzle solved, but saving failed. Please try again.",
-      );
+      setStatus("Puzzle solved, but saving failed. Please try again.");
     }
   }, [puzzle, puzzleCompleted]);
 
@@ -655,28 +586,23 @@ function PuzzlesPageContent() {
   // --------------------------------------------------
 
   useEffect(() => {
-  let isActive = true;
+    let isActive = true;
 
-  queueMicrotask(() => {
-    if (!isActive) return;
+    queueMicrotask(() => {
+      if (!isActive) return;
 
-    if (requestedTab === "daily") {
-      void fetchDailyPuzzle();
-    } else {
-      void fetchPracticeVillage();
-    }
-  });
+      if (requestedTab === "daily") {
+        void fetchDailyPuzzle();
+      } else {
+        void fetchPracticeVillage();
+      }
+    });
 
-  return () => {
-    isActive = false;
-    clearTimers();
-  };
-}, [
-  requestedTab,
-  fetchDailyPuzzle,
-  fetchPracticeVillage,
-  clearTimers,
-]);
+    return () => {
+      isActive = false;
+      clearTimers();
+    };
+  }, [requestedTab, fetchDailyPuzzle, fetchPracticeVillage, clearTimers]);
   // --------------------------------------------------
   // RETRY
   // --------------------------------------------------
@@ -707,8 +633,9 @@ function PuzzlesPageContent() {
     const freshChess = new Chess(puzzle.fen);
     const initialLastMove = puzzle.lastMove ?? null;
 
-    const initialAccuracy: MoveAccuracy | undefined =
-      initialLastMove ? "Blunder" : undefined;
+    const initialAccuracy: MoveAccuracy | undefined = initialLastMove
+      ? "Blunder"
+      : undefined;
 
     chessRef.current = freshChess;
     solutionIndexRef.current = 0;
@@ -759,13 +686,7 @@ function PuzzlesPageContent() {
 
     setHintLevel("piece");
     setStatus("Hint: Move the highlighted piece.");
-  }, [
-    hasWrongMove,
-    isWaitingOpponent,
-    puzzle,
-    puzzleCompleted,
-    puzzleOutcome,
-  ]);
+  }, [hasWrongMove, isWaitingOpponent, puzzle, puzzleCompleted, puzzleOutcome]);
 
   const handleRevealMove = useCallback(() => {
     if (
@@ -780,12 +701,7 @@ function PuzzlesPageContent() {
 
     setHintLevel("move");
     setStatus("Move revealed. Play it on the board.");
-  }, [
-    hintLevel,
-    isWaitingOpponent,
-    puzzle,
-    puzzleOutcome,
-  ]);
+  }, [hintLevel, isWaitingOpponent, puzzle, puzzleOutcome]);
 
   // --------------------------------------------------
   // SHOW SOLUTION
@@ -831,9 +747,7 @@ function PuzzlesPageContent() {
       try {
         const from = moveUci.slice(0, 2);
         const to = moveUci.slice(2, 4);
-        const promotion = moveUci[4] as
-          | PromotionPiece
-          | undefined;
+        const promotion = moveUci[4] as PromotionPiece | undefined;
 
         const fenBeforeMove = chess.fen();
 
@@ -845,16 +759,12 @@ function PuzzlesPageContent() {
 
         const played = { from, to };
 
-        const isFinal =
-          nextIndex + 1 >= puzzle.solution.length;
+        const isFinal = nextIndex + 1 >= puzzle.solution.length;
 
         const isPlayerTurn = nextIndex % 2 === 0;
 
         const accuracy: MoveAccuracy = isPlayerTurn
-          ? classifyPuzzleMove(
-              fenBeforeMove,
-              puzzle.solution.slice(nextIndex),
-            )
+          ? classifyPuzzleMove(fenBeforeMove, puzzle.solution.slice(nextIndex))
           : "Best";
 
         lastValidMoveRef.current = played;
@@ -874,10 +784,7 @@ function PuzzlesPageContent() {
           return;
         }
 
-        solutionTimerRef.current = setTimeout(
-          playNextSolutionMove,
-          650,
-        );
+        solutionTimerRef.current = setTimeout(playNextSolutionMove, 650);
       } catch {
         setPuzzleOutcome("playing");
         setStatus("Unable to play the remaining solution.");
@@ -885,10 +792,7 @@ function PuzzlesPageContent() {
       }
     };
 
-    solutionTimerRef.current = setTimeout(
-      playNextSolutionMove,
-      150,
-    );
+    solutionTimerRef.current = setTimeout(playNextSolutionMove, 150);
   }, [clearTimers, puzzle, puzzleOutcome]);
 
   // --------------------------------------------------
@@ -899,9 +803,7 @@ function PuzzlesPageContent() {
     setPuzzleOutcome("solved");
 
     if (puzzleCompleted || completionSubmittedRef.current) {
-      setStatus(
-        "Puzzle solved again! Your saved progress remains unchanged.",
-      );
+      setStatus("Puzzle solved again! Your saved progress remains unchanged.");
       return;
     }
 
@@ -915,22 +817,14 @@ function PuzzlesPageContent() {
     if (activePuzzleKindRef.current === "practice") {
       void savePracticeCompletion();
     }
-  }, [
-    puzzleCompleted,
-    saveDailyCompletion,
-    savePracticeCompletion,
-  ]);
+  }, [puzzleCompleted, saveDailyCompletion, savePracticeCompletion]);
 
   // --------------------------------------------------
   // MOVE VALIDATION
   // --------------------------------------------------
 
   const handlePieceDrop = useCallback(
-    (
-      from: string,
-      to: string,
-      promotion: PromotionPiece = "q",
-    ): boolean => {
+    (from: string, to: string, promotion: PromotionPiece = "q"): boolean => {
       if (
         !puzzle ||
         !chessRef.current ||
@@ -941,8 +835,7 @@ function PuzzlesPageContent() {
         return false;
       }
 
-      const expectedMove =
-        puzzle.solution[solutionIndexRef.current];
+      const expectedMove = puzzle.solution[solutionIndexRef.current];
 
       if (!expectedMove) return false;
 
@@ -1030,8 +923,7 @@ function PuzzlesPageContent() {
       setIsWaitingOpponent(true);
       setStatus("Correct! Opponent is responding...");
 
-      const opponentMove =
-        puzzle.solution[solutionIndexRef.current];
+      const opponentMove = puzzle.solution[solutionIndexRef.current];
 
       if (!opponentMove) {
         finishPuzzle();
@@ -1044,9 +936,7 @@ function PuzzlesPageContent() {
           const oppFrom = opponentMove.slice(0, 2);
           const oppTo = opponentMove.slice(2, 4);
 
-          const oppPromotion = opponentMove[4] as
-            | PromotionPiece
-            | undefined;
+          const oppPromotion = opponentMove[4] as PromotionPiece | undefined;
 
           chess.move({
             from: oppFrom,
@@ -1069,9 +959,7 @@ function PuzzlesPageContent() {
           setMoveAccuracy("Best");
           setSolutionStep(solutionIndexRef.current);
 
-          if (
-            solutionIndexRef.current >= puzzle.solution.length
-          ) {
+          if (solutionIndexRef.current >= puzzle.solution.length) {
             finishPuzzle();
           } else {
             setStatus("Find the next move.");
@@ -1100,15 +988,12 @@ function PuzzlesPageContent() {
   // DERIVED STATE
   // --------------------------------------------------
 
-  const orientation =
-    puzzle?.fen.split(" ")[1] === "w" ? "white" : "black";
+  const orientation = puzzle?.fen.split(" ")[1] === "w" ? "white" : "black";
 
   const currentExpectedMove = puzzle?.solution[solutionStep];
 
   const hintSquares =
-    puzzleOutcome === "playing" &&
-    currentExpectedMove &&
-    hintLevel !== "none"
+    puzzleOutcome === "playing" && currentExpectedMove && hintLevel !== "none"
       ? {
           from: currentExpectedMove.slice(0, 2),
           ...(hintLevel === "move"
@@ -1118,18 +1003,13 @@ function PuzzlesPageContent() {
       : null;
 
   const revealedArrow =
-    puzzleOutcome === "playing" &&
-    currentExpectedMove &&
-    hintLevel === "move"
+    puzzleOutcome === "playing" && currentExpectedMove && hintLevel === "move"
       ? currentExpectedMove
       : undefined;
 
-  const isPlayingSolution =
-    puzzleOutcome === "playing-solution";
+  const isPlayingSolution = puzzleOutcome === "playing-solution";
 
-  const isFinished =
-    puzzleOutcome === "solved" ||
-    puzzleOutcome === "solution";
+  const isFinished = puzzleOutcome === "solved" || puzzleOutcome === "solution";
 
   const canInteractBoard =
     puzzleOutcome === "playing" &&
@@ -1155,21 +1035,60 @@ function PuzzlesPageContent() {
     Boolean(currentExpectedMove);
 
   const canShowSolution =
-    !isFinished &&
-    !isPlayingSolution &&
-    !isWaitingOpponent &&
-    Boolean(puzzle);
+    !isFinished && !isPlayingSolution && !isWaitingOpponent && Boolean(puzzle);
 
   const isDailyPuzzle = activePuzzleKind === "daily";
   const isPracticePuzzle = activePuzzleKind === "practice";
+  const totalMoves = Math.ceil((puzzle?.solution.length ?? 0) / 2);
+  const movesPlayed = Math.min(Math.ceil(solutionStep / 2), totalMoves);
+  const village = activeTab === "practice" && !isPracticeBoard;
 
   // --------------------------------------------------
   // RENDER
   // --------------------------------------------------
 
   return (
-    <div className="min-h-dvh p-3 text-foreground sm:p-4 lg:h-dvh lg:overflow-hidden lg:p-5">
-      <div className="mx-auto flex h-full w-full max-w-none flex-col gap-4 lg:min-h-0">
+    <div className={styles.page} data-village={village}>
+      <div className="mx-auto flex h-full w-full max-w-7xl flex-col gap-3">
+        <header className={styles.header}>
+          <h1 className="font-serif text-2xl font-semibold tracking-tight sm:text-3xl">
+            {village
+              ? "Puzzle Village"
+              : isPracticeBoard
+                ? currentPracticeIndex >= 0
+                  ? "House " + (currentPracticeIndex + 1)
+                  : "Practice puzzle"
+                : "Daily puzzle"}
+          </h1>
+          <nav
+            className="flex rounded-xl border border-border bg-surface p-1"
+            aria-label="Puzzle modes"
+          >
+            {(
+              [
+                { id: "daily", label: "Daily", Icon: CalendarDays },
+                { id: "practice", label: "Village", Icon: MapPinned },
+              ] as const
+            ).map(({ id, label, Icon }) => (
+              <button
+                key={id}
+                type="button"
+                aria-current={
+                  activeTab === id && !isPracticeBoard ? "page" : undefined
+                }
+                onClick={() => {
+                  if (activeTab === id && !isPracticeBoard) return;
+                  clearTimers();
+                  setError(null);
+                  router.push("/puzzles?tab=" + id);
+                }}
+              >
+                <Icon aria-hidden size={16} />
+                {label}
+              </button>
+            ))}
+          </nav>
+        </header>
 
         {/* PRACTICE VILLAGE */}
 
@@ -1192,10 +1111,12 @@ function PuzzlesPageContent() {
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             {(loading || loadingNext) && (
               <div className="flex min-h-80 flex-1 items-center justify-center rounded-2xl border border-border bg-surface">
-                <LoaderCircle
-                  className="animate-spin text-gold"
-                  size={32}
-                />
+                <div className={styles.loading} role="status">
+                  <span className="mx-auto block aspect-square w-full rounded-xl" />
+                  <p className="mt-4 text-center text-sm text-muted">
+                    Preparing the position…
+                  </p>
+                </div>
               </div>
             )}
 
@@ -1216,8 +1137,7 @@ function PuzzlesPageContent() {
                           handlePracticePuzzle({
                             puzzleId: selected.databaseId,
                             position: practicePuzzles.findIndex(
-                              (item) =>
-                                item.databaseId === selected.databaseId,
+                              (item) => item.databaseId === selected.databaseId,
                             ),
                             status: "unlocked",
                             rating: selected.rating,
@@ -1245,10 +1165,7 @@ function PuzzlesPageContent() {
                 {(puzzleOutcome === "solved" || puzzleCompleted) && (
                   <div className="mb-3 flex shrink-0 items-center gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-2">
                     <div className="rounded-full bg-emerald-500/15 p-1">
-                      <Check
-                        size={14}
-                        className="text-emerald-400"
-                      />
+                      <Check size={14} className="text-emerald-400" />
                     </div>
 
                     <div className="min-w-0">
@@ -1258,7 +1175,7 @@ function PuzzlesPageContent() {
                           : "Puzzle solved!"}
                       </p>
 
-                      <p className="text-[10px] text-muted">
+                      <p className="text-xs text-muted">
                         {isDailyPuzzle
                           ? puzzleCompleted
                             ? "Your daily progress is already saved. You can replay without changing it."
@@ -1271,26 +1188,24 @@ function PuzzlesPageContent() {
                   </div>
                 )}
 
-                <div className="grid min-h-0 flex-1 grid-cols-1 items-stretch gap-4 overflow-hidden lg:grid-cols-[minmax(0,1fr)_minmax(410px,39.5%)] xl:grid-cols-[minmax(0,1fr)_minmax(440px,39.5%)]">
-                  <section className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-surface p-3 sm:p-4">
-                    <div className="mb-3 flex shrink-0 items-center justify-between gap-3">
-                      <span className="rounded-md border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground">
+                <div className={styles.boardGrid}>
+                  <section aria-label="Puzzle board" className={styles.board}>
+                    <div className="mb-3 flex shrink-0 items-center justify-between gap-3 text-sm">
+                      <span className="flex items-center gap-2 font-medium">
+                        <span
+                          aria-hidden
+                          className={`size-3 rounded-full border border-cream/70 ${orientation === "white" ? "bg-cream" : "bg-black"}`}
+                        />
                         {orientation === "white"
-                          ? "White to move"
-                          : "Black to move"}
+                          ? "Play as White"
+                          : "Play as Black"}
                       </span>
-
-                      <span className="font-mono text-xs text-muted tabular-nums">
-                        {Math.min(
-                          Math.ceil(solutionStep / 2),
-                          Math.ceil(puzzle.solution.length / 2),
-                        )}
-                        /{Math.ceil(puzzle.solution.length / 2)} moves
+                      <span className="text-xs tabular-nums text-muted">
+                        {movesPlayed} / {totalMoves} moves
                       </span>
                     </div>
-
-                    <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden">
-                      <div className="w-full max-w-[min(100%,43rem,calc(100dvh-13.5rem))]">
+                    <div className={styles.boardSpace}>
+                      <div>
                         <ChessBoard
                           key={puzzle.id}
                           position={position}
@@ -1308,16 +1223,19 @@ function PuzzlesPageContent() {
                     </div>
                   </section>
 
-                  <aside className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-surface">
+                  <aside
+                    aria-label="Puzzle controls"
+                    className={styles.controls}
+                  >
                     <div className="shrink-0 border-b border-border p-4">
-                      <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-surface-elevated px-3.5 py-3">
+                      <div className="rounded-xl bg-background px-4 py-3">
                         <p
-                          className={`min-w-0 flex-1 text-sm font-medium ${
+                          role="status"
+                          className={`text-sm font-semibold leading-relaxed ${
                             puzzleOutcome === "solved"
                               ? "text-green"
-                              : hasWrongMove ||
-                                  status.startsWith("Incorrect")
-                                ? "text-red-400"
+                              : hasWrongMove || status.startsWith("Incorrect")
+                                ? "text-red-300"
                                 : hintLevel !== "none"
                                   ? "text-purple"
                                   : "text-foreground"
@@ -1325,14 +1243,20 @@ function PuzzlesPageContent() {
                         >
                           {status}
                         </p>
-
-                        <span className="shrink-0 font-mono text-xs text-muted tabular-nums">
-                          {Math.min(
-                            Math.ceil(solutionStep / 2),
-                            Math.ceil(puzzle.solution.length / 2),
-                          )}
-                          /{Math.ceil(puzzle.solution.length / 2)}
-                        </span>
+                        <div
+                          aria-hidden
+                          className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10"
+                        >
+                          <div
+                            className="h-full rounded-full bg-linear-to-r from-purple to-gold motion-safe:transition-[width]"
+                            style={{
+                              width:
+                                (totalMoves
+                                  ? (movesPlayed / totalMoves) * 100
+                                  : 0) + "%",
+                            }}
+                          />
+                        </div>
                       </div>
 
                       <div className="mt-3 grid grid-cols-2 gap-2">
@@ -1382,17 +1306,15 @@ function PuzzlesPageContent() {
                           className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-xl border border-border bg-surface-elevated px-3 py-2.5 text-xs font-semibold text-cream transition hover:border-gold/40 hover:text-gold disabled:cursor-not-allowed disabled:opacity-40"
                         >
                           <Play size={14} />
-                          {isPlayingSolution
-                            ? "Playing..."
-                            : "Solution"}
+                          {isPlayingSolution ? "Playing..." : "Show solution"}
                         </button>
                       </div>
                     </div>
 
-                    <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-4">
+                    <div className="space-y-3 p-4">
                       <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-background/55 p-3.5">
                         <div>
-                          <p className="text-[11px] font-medium text-muted">
+                          <p className="text-xs font-medium text-muted">
                             Puzzle Rating
                           </p>
 
@@ -1402,26 +1324,29 @@ function PuzzlesPageContent() {
                         </div>
 
                         <div>
-                          <p className="text-[11px] font-medium text-muted">
-                            Solved Attempts
+                          <p className="text-xs font-medium text-muted">
+                            Total plays
                           </p>
 
                           <p className="mt-1 font-mono text-xl font-bold text-foreground tabular-nums">
                             {puzzle.plays.toLocaleString()}
                           </p>
 
-                          <p className="mt-0.5 truncate font-mono text-[10px] text-muted">
+                          <p className="mt-0.5 truncate font-mono text-xs text-muted">
                             ID: {puzzle.id}
                           </p>
                         </div>
                       </div>
 
-                      <div className="rounded-xl border border-border bg-background/55 p-3.5">
-                        <h2 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-muted">
-                          Themes
-                        </h2>
+                      <details
+                        key={puzzle.id}
+                        className="rounded-xl border border-border bg-background/55 p-3.5"
+                      >
+                        <summary className="cursor-pointer text-sm font-semibold text-purple">
+                          Puzzle themes ({puzzle.themes.length})
+                        </summary>
 
-                        <div className="flex flex-wrap gap-1.5">
+                        <div className="mt-3 flex flex-wrap gap-1.5">
                           {puzzle.themes.map((theme) => (
                             <span
                               key={theme}
@@ -1431,28 +1356,22 @@ function PuzzlesPageContent() {
                             </span>
                           ))}
                         </div>
-                      </div>
+                      </details>
 
                       <div className="rounded-xl border border-border bg-background/55 p-3.5">
                         <h2 className="text-xs font-semibold text-muted">
-                          Your Statistics
+                          This attempt
                         </h2>
 
                         <div className="mt-2 grid grid-cols-2 gap-2">
                           <div className="rounded-lg bg-surface-elevated p-2.5">
-                            <p className="text-[10px] text-muted">
-                              Attempts
-                            </p>
+                            <p className="text-xs text-muted">Attempts</p>
 
-                            <p className="mt-1 text-lg font-bold">
-                              {attempts}
-                            </p>
+                            <p className="mt-1 text-lg font-bold">{attempts}</p>
                           </div>
 
                           <div className="rounded-lg bg-surface-elevated p-2.5">
-                            <p className="text-[10px] text-muted">
-                              Hints used
-                            </p>
+                            <p className="text-xs text-muted">Hints used</p>
 
                             <p className="mt-1 text-lg font-bold">
                               {hintsUsed}
@@ -1482,10 +1401,7 @@ function PuzzlesPageContent() {
                             type="button"
                             disabled={!canGoToNextPuzzle}
                             onClick={() => {
-                              if (
-                                !nextPracticeEntry ||
-                                !canGoToNextPuzzle
-                              ) {
+                              if (!nextPracticeEntry || !canGoToNextPuzzle) {
                                 return;
                               }
 
@@ -1502,18 +1418,12 @@ function PuzzlesPageContent() {
                               : "No Next Puzzle"}
                           </button>
 
-                          {!canGoToNextPuzzle &&
-                            nextPracticeEntry && (
-                              <p className="text-center text-[10px] text-muted">
-                                Complete the current journey puzzle to unlock the next house.
-                              </p>
-                            )}
-                        </div>
-                      )}
-
-                      {isDailyPuzzle && puzzleCompleted && (
-                        <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/8 px-3 py-2.5 text-center text-xs text-emerald-300">
-                          Today&apos;s puzzle is complete. You can replay it, but your daily progress will not change.
+                          {!canGoToNextPuzzle && nextPracticeEntry && (
+                            <p className="text-center text-xs text-muted">
+                              Complete the current journey puzzle to unlock the
+                              next house.
+                            </p>
+                          )}
                         </div>
                       )}
                     </div>
@@ -1537,10 +1447,7 @@ export default function PuzzlesPage() {
     <Suspense
       fallback={
         <div className="flex min-h-dvh items-center justify-center">
-          <LoaderCircle
-            className="animate-spin text-gold"
-            size={32}
-          />
+          <LoaderCircle className="animate-spin text-gold" size={32} />
         </div>
       }
     >

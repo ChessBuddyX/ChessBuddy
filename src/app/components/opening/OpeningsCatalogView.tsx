@@ -1,5 +1,6 @@
 "use client";
 
+import styles from "./Study.module.css";
 import Link from "next/link";
 import { useId, useMemo, useState } from "react";
 import {
@@ -43,13 +44,13 @@ const TRAIT_FILTERS: {
   label: string;
   color: string;
 }[] = [
-    { key: "tactical", label: "Tactical", color: "var(--gold)" },
-    { key: "positional", label: "Positional", color: "var(--purple)" },
-    { key: "aggressive", label: "Aggressive", color: "var(--gold-soft)" },
-    { key: "defensive", label: "Defensive", color: "var(--blue)" },
-    { key: "basic", label: "Beginner-Friendly", color: "var(--green)" },
-    { key: "theory", label: "Deep Theory", color: "var(--cream)" },
-  ];
+  { key: "tactical", label: "Tactical", color: "var(--gold)" },
+  { key: "positional", label: "Positional", color: "var(--purple)" },
+  { key: "aggressive", label: "Aggressive", color: "var(--gold-soft)" },
+  { key: "defensive", label: "Defensive", color: "var(--blue)" },
+  { key: "basic", label: "Beginner-Friendly", color: "var(--green)" },
+  { key: "theory", label: "Deep Theory", color: "var(--cream)" },
+];
 
 const TRAIT_LABEL: Record<keyof OpeningTraitScores, string> = {
   positional: "Positional",
@@ -113,7 +114,7 @@ function EffectivenessRing({ value }: { value: number }) {
           strokeDashoffset={dashOffset}
         />
       </svg>
-      <span className="absolute font-mono text-[10px] font-bold text-gold tabular-nums">
+      <span className="absolute font-mono text-[11px] font-bold text-gold tabular-nums">
         {clamped}%
       </span>
     </div>
@@ -208,7 +209,7 @@ export default function OpeningsCatalogView({
   }, [recommendations, selectedRecTag, selectedTargetSlug]);
 
   return (
-    <div className="min-h-full p-4 text-foreground sm:p-6 lg:p-8">
+    <div className={styles.catalog}>
       <div className="mx-auto max-w-7xl">
         {/* Cinematic Repertoire Hero Banner */}
         <section className="relative mb-7 overflow-hidden rounded-2xl border border-border bg-surface p-5 sm:p-7">
@@ -233,14 +234,15 @@ export default function OpeningsCatalogView({
               return (
                 <span
                   key={idx}
-                  className={`size-5 rounded-xs ${(row + col) % 2 === 0 ? "bg-cream" : "bg-purple"
-                    }`}
+                  className={`size-5 rounded-xs ${
+                    (row + col) % 2 === 0 ? "bg-cream" : "bg-purple"
+                  }`}
                 />
               );
             })}
           </div>
 
-          <div className="relative flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+          <div className="relative flex flex-col gap-6 xl:flex-row xl:items-center xl:justify-between">
             <div className="min-w-0 flex-1">
               <div className="mb-2.5 inline-flex items-center gap-2 rounded-full border border-purple/30 bg-purple/10 px-3 py-1 text-purple">
                 <BookOpen size={14} />
@@ -249,14 +251,13 @@ export default function OpeningsCatalogView({
                 </span>
               </div>
 
-              <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
-                Chess Openings
+              <h1 className="font-serif text-3xl font-semibold tracking-tight sm:text-4xl">
+                Chess openings
               </h1>
 
               <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
-                Preview signature board setups, inspect 6-axis tactical profiles,
-                train guided lines &amp; tactical traps, and run live Stockfish
-                mistake scans.
+                Choose a position to study its plans, practise a line or spot a
+                trap.
               </p>
             </div>
 
@@ -305,8 +306,17 @@ export default function OpeningsCatalogView({
           </div>
         </section>
 
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-xl font-semibold">Explore openings</h2>
+          <a
+            href="#responses"
+            className="inline-flex items-center gap-2 rounded-lg text-sm font-semibold text-gold hover:underline"
+          >
+            Find a reply <ArrowRight size={15} aria-hidden />
+          </a>
+        </div>
         {/* Search, Side & Style Filters */}
-        <div className="mb-7 space-y-3">
+        <div className="mb-3 space-y-3">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="relative flex-1 sm:max-w-sm">
               <Search
@@ -340,10 +350,11 @@ export default function OpeningsCatalogView({
                   type="button"
                   onClick={() => setSideFilter(option.value)}
                   aria-pressed={sideFilter === option.value}
-                  className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${sideFilter === option.value
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted hover:text-foreground"
-                    }`}
+                  className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    sideFilter === option.value
+                      ? "bg-primary text-primary-foreground"
+                      : "text-muted hover:text-foreground"
+                  }`}
                 >
                   {option.label}
                 </button>
@@ -354,19 +365,20 @@ export default function OpeningsCatalogView({
           {/* Interactive Style Spectrum Filter Chips */}
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="mr-1 text-[11px] font-semibold uppercase tracking-wider text-muted">
-              Style:
+              Style
             </span>
 
             <button
               type="button"
               onClick={() => setTraitFilter("all")}
               aria-pressed={traitFilter === "all"}
-              className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${traitFilter === "all"
-                ? "border-gold/50 bg-primary text-primary-foreground"
-                : "border-border bg-surface text-muted hover:text-foreground"
-                }`}
+              className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                traitFilter === "all"
+                  ? "border-gold/50 bg-primary text-primary-foreground"
+                  : "border-border bg-surface text-muted hover:text-foreground"
+              }`}
             >
-              All ({openings.length})
+              All styles
             </button>
 
             {TRAIT_FILTERS.map((item) => {
@@ -375,14 +387,13 @@ export default function OpeningsCatalogView({
                 <button
                   key={item.key}
                   type="button"
-                  onClick={() =>
-                    setTraitFilter(active ? "all" : item.key)
-                  }
+                  onClick={() => setTraitFilter(active ? "all" : item.key)}
                   aria-pressed={active}
-                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${active
-                    ? "border-purple/55 bg-purple/15 text-foreground"
-                    : "border-border bg-surface text-muted hover:border-purple/35 hover:text-foreground"
-                    }`}
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                    active
+                      ? "border-purple/55 bg-purple/15 text-foreground"
+                      : "border-border bg-surface text-muted hover:border-purple/35 hover:text-foreground"
+                  }`}
                 >
                   <span
                     aria-hidden="true"
@@ -396,6 +407,28 @@ export default function OpeningsCatalogView({
           </div>
         </div>
 
+        <div className="mb-3 flex min-h-11 flex-wrap items-center justify-between gap-2 text-sm">
+          <p role="status" className="text-muted">
+            <strong className="font-semibold tabular-nums text-foreground">
+              {filteredOpenings.length}
+            </strong>{" "}
+            of {openings.length} openings
+            {traitFilter !== "all" && " · Style score ≥ 75%"}
+          </p>
+          {(query || sideFilter !== "all" || traitFilter !== "all") && (
+            <button
+              type="button"
+              className="rounded-lg px-2 font-semibold text-purple hover:underline"
+              onClick={() => {
+                setQuery("");
+                setSideFilter("all");
+                setTraitFilter("all");
+              }}
+            >
+              Clear filters
+            </button>
+          )}
+        </div>
         {/* Openings Grid */}
         {filteredOpenings.length === 0 ? (
           <div className="rounded-2xl border border-border bg-surface px-6 py-14 text-center">
@@ -408,7 +441,7 @@ export default function OpeningsCatalogView({
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+          <div className={styles.cards}>
             {filteredOpenings.map((opening) => {
               const trapCount = trapCountsBySlug[opening.slug] ?? 0;
               const dominant = getDominantTrait(opening.traits);
@@ -417,7 +450,8 @@ export default function OpeningsCatalogView({
                 <Link
                   key={opening.slug}
                   href={`/openings/${opening.slug}`}
-                  className="group relative flex flex-col overflow-hidden rounded-2xl border border-border bg-surface p-5 transition-all duration-300 hover:-translate-y-0.5 hover:border-purple/45 hover:bg-surface-elevated/90"
+                  data-side={opening.primarySide}
+                  className="group relative flex flex-col overflow-hidden rounded-2xl border border-border bg-surface p-4 sm:p-5 transition-all duration-300 hover:-translate-y-0.5 hover:border-purple/45 hover:bg-surface-elevated/90"
                 >
                   {/* Subtle top edge accent */}
                   <span
@@ -430,37 +464,38 @@ export default function OpeningsCatalogView({
                     <OpeningMiniBoard
                       pgn={opening.firstMoves}
                       orientation={opening.primarySide}
-                      className="w-24 shrink-0 transition-transform duration-300 group-hover:scale-[1.03]"
+                      className="w-20 shrink-0 transition-transform duration-300 group-hover:scale-[1.03]"
                     />
 
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="rounded-md border border-border bg-background px-2 py-0.5 font-mono text-[10px] font-semibold text-muted">
+                        <span className="rounded-md border border-border bg-background px-2 py-0.5 font-mono text-[11px] font-semibold text-muted">
                           {opening.ecoRange}
                         </span>
 
                         <span
-                          className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${opening.primarySide === "white"
-                            ? "border-cream/30 bg-cream/10 text-cream"
-                            : "border-purple/30 bg-purple/10 text-purple"
-                            }`}
+                          className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider ${
+                            opening.primarySide === "white"
+                              ? "border-cream/30 bg-cream/10 text-cream"
+                              : "border-purple/30 bg-purple/10 text-purple"
+                          }`}
                         >
                           {opening.primarySide}
                         </span>
 
                         {trapCount > 0 && (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-gold/25 bg-gold/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-gold tabular-nums">
+                          <span className="inline-flex items-center gap-1 rounded-full border border-gold/25 bg-gold/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-gold tabular-nums">
                             <Swords size={10} />
-                            {trapCount}
+                            {trapCount} {trapCount === 1 ? "trap" : "traps"}
                           </span>
                         )}
                       </div>
 
-                      <h2 className="mt-2 truncate text-lg font-bold tracking-tight text-foreground transition-colors group-hover:text-gold">
+                      <h2 className="mt-2 text-balance font-serif text-xl font-semibold leading-tight tracking-tight text-foreground transition-colors group-hover:text-gold">
                         {opening.name}
                       </h2>
 
-                      <p className="mt-0.5 truncate font-mono text-xs text-gold-soft/90">
+                      <p className="mt-1 wrap-break-word font-mono text-xs text-gold-soft/90">
                         {opening.firstMoves}
                       </p>
 
@@ -476,12 +511,12 @@ export default function OpeningsCatalogView({
                     </div>
                   </div>
 
-                  <p className="mt-3.5 line-clamp-2 text-xs leading-relaxed text-muted">
+                  <p className="mt-3.5 mb-4 text-sm leading-relaxed text-muted">
                     {opening.description}
                   </p>
 
                   {/* 6-Axis Trait Radar + Percentage Bars */}
-                  <div className="mt-4 flex items-center gap-3.5 border-t border-border/80 pt-4">
+                  <div className={styles.profile}>
                     <OpeningTraitRadar
                       traits={opening.traits}
                       accent={
@@ -499,7 +534,7 @@ export default function OpeningsCatalogView({
                   <div className="mt-4 flex items-center justify-between border-t border-border/70 pt-3.5 text-xs font-semibold">
                     <div className="flex items-center gap-2 text-[11px] text-muted">
                       <span className="text-purple transition-colors group-hover:text-gold">
-                        Lines · Traps · Stockfish AI
+                        Study this opening
                       </span>
                     </div>
 
@@ -513,19 +548,22 @@ export default function OpeningsCatalogView({
           </div>
         )}
 
-        {/* Best Against Recommendations Section */}
-        <section className="mt-12 rounded-2xl border border-border bg-surface p-5 sm:p-6">
+        {/* Best against Section */}
+        <section
+          id="responses"
+          className="mt-12 scroll-mt-20 border-t border-border pt-6"
+        >
           <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
             <div>
               <div className="mb-1.5 flex items-center gap-2 text-gold">
                 <ShieldAlert size={17} />
                 <span className="text-xs font-bold uppercase tracking-[0.18em]">
-                  Best Against Recommendations
+                  Best against
                 </span>
               </div>
 
               <h2 className="text-xl font-bold tracking-tight sm:text-2xl">
-                Unexpected Weapons Against Specific Openings
+                Find a reply
               </h2>
 
               <p className="mt-1 max-w-2xl text-xs leading-relaxed text-muted sm:text-sm">
@@ -556,10 +594,11 @@ export default function OpeningsCatalogView({
             <button
               type="button"
               onClick={() => setSelectedRecTag("all")}
-              className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${selectedRecTag === "all"
-                ? "border-gold/50 bg-primary text-primary-foreground"
-                : "border-border bg-background text-muted hover:text-foreground"
-                }`}
+              className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                selectedRecTag === "all"
+                  ? "border-gold/50 bg-primary text-primary-foreground"
+                  : "border-border bg-background text-muted hover:text-foreground"
+              }`}
             >
               All Styles
             </button>
@@ -571,10 +610,11 @@ export default function OpeningsCatalogView({
                 onClick={() =>
                   setSelectedRecTag(selectedRecTag === tag ? "all" : tag)
                 }
-                className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${selectedRecTag === tag
-                  ? TAG_STYLE[tag]
-                  : "border-border bg-background text-muted hover:text-foreground"
-                  }`}
+                className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                  selectedRecTag === tag
+                    ? TAG_STYLE[tag]
+                    : "border-border bg-background text-muted hover:text-foreground"
+                }`}
               >
                 {tag}
               </button>
@@ -582,7 +622,7 @@ export default function OpeningsCatalogView({
           </div>
 
           {/* Recommendation Cards */}
-          <div className="mt-5 grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
+          <div className={styles.cards}>
             {filteredRecommendations.slice(0, 9).map((rec) => {
               const targetOpening = openingBySlug.get(rec.targetSlug);
               const weaponSide: "white" | "black" =
@@ -606,7 +646,7 @@ export default function OpeningsCatalogView({
                   />
 
                   {/* Header: Mini Board + Weapon Title + Effectiveness Gauge */}
-                  <div className="relative flex items-start gap-3.5">
+                  <div className="relative flex flex-wrap items-start gap-3.5">
                     <OpeningMiniBoard
                       pgn={rec.pgn}
                       orientation={weaponSide}
@@ -614,26 +654,27 @@ export default function OpeningsCatalogView({
                     />
 
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-start justify-between gap-2">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span
-                              className={`rounded-full border px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wider ${weaponSide === "white"
-                                ? "border-cream/30 bg-cream/10 text-cream"
-                                : "border-purple/30 bg-purple/10 text-purple"
-                                }`}
+                              className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider ${
+                                weaponSide === "white"
+                                  ? "border-cream/30 bg-cream/10 text-cream"
+                                  : "border-purple/30 bg-purple/10 text-purple"
+                              }`}
                             >
                               {weaponSide}
                             </span>
 
                             <span
-                              className={`rounded-full border px-2 py-0.5 text-[9px] font-semibold ${DIFFICULTY_STYLE[rec.difficulty]}`}
+                              className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold ${DIFFICULTY_STYLE[rec.difficulty]}`}
                             >
                               {rec.difficulty}
                             </span>
                           </div>
 
-                          <p className="mt-1.5 truncate text-[11px] font-medium text-purple">
+                          <p className="mt-1.5 text-xs font-medium text-purple">
                             Against {rec.opponentOpening}
                           </p>
                         </div>
@@ -641,7 +682,7 @@ export default function OpeningsCatalogView({
                         <EffectivenessRing value={rec.effectiveness} />
                       </div>
 
-                      <h3 className="mt-0.5 truncate text-base font-bold tracking-tight text-foreground transition-colors group-hover:text-gold">
+                      <h3 className="mt-1 text-base font-bold tracking-tight text-foreground transition-colors group-hover:text-gold">
                         {rec.recommendedName}
                       </h3>
                     </div>
@@ -649,10 +690,10 @@ export default function OpeningsCatalogView({
 
                   {/* Move Order Pill */}
                   <div className="mt-3 flex items-center gap-2 rounded-lg border border-border/80 bg-background/75 px-2.5 py-1.5">
-                    <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wider text-muted">
+                    <span className="shrink-0 text-[11px] font-semibold uppercase tracking-wider text-muted">
                       Moves
                     </span>
-                    <span className="truncate font-mono text-[11px] font-medium text-gold-soft">
+                    <span className="wrap-break-word font-mono text-xs font-medium text-gold-soft">
                       {rec.pgn}
                     </span>
                   </div>
@@ -662,7 +703,7 @@ export default function OpeningsCatalogView({
                     {rec.tags.map((tag) => (
                       <span
                         key={tag}
-                        className={`rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${TAG_STYLE[tag]}`}
+                        className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${TAG_STYLE[tag]}`}
                       >
                         {tag}
                       </span>
@@ -676,20 +717,20 @@ export default function OpeningsCatalogView({
 
                   {/* Surprise Factor Callout */}
                   <div className="mt-3 mb-3.5 rounded-xl border border-purple/25 bg-purple/10 p-2.5">
-                    <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-gold">
+                    <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-gold">
                       <Lightbulb size={11} />
                       Why It Works
                     </div>
-                    <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-cream/90">
+                    <p className="mt-1 text-xs leading-relaxed text-cream/90">
                       {rec.whyUnexpected}
                     </p>
                   </div>
 
                   {/* Footer */}
-                  <div className="mt-auto flex items-center justify-between gap-2 border-t border-border/70 pt-3.5 text-[11px]">
+                  <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3.5 text-[11px]">
                     <span className="inline-flex min-w-0 items-center gap-1.5 text-muted">
                       <Crosshair size={12} className="shrink-0 text-purple" />
-                      <span className="truncate">{rec.playingStyle}</span>
+                      <span className="wrap-break-word">{rec.playingStyle}</span>
                     </span>
 
                     <Link
