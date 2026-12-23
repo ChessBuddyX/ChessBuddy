@@ -38,6 +38,7 @@ export interface ReviewGraphMove {
 }
 
 export interface GameReviewSummary {
+    depth: number;
     white: {
         accuracy: number;
         counts: ClassificationCounts;
@@ -187,6 +188,7 @@ function toSummary(
     details: GameReviewDetails
 ): GameReviewSummary {
     return {
+        depth: details.depth,
         white: {
             accuracy: details.white.accuracy,
             counts: details.white.counts,
