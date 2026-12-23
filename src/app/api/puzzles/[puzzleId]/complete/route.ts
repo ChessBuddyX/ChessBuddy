@@ -1,0 +1,382 @@
+import { NextRequest, NextResponse } from "next/server";
+import mongoose from "mongoose";
+
+import { connectDB } from "@/backend/lib/mongodb";
+import { withAuth } from "@/backend/lib/auth/withAuth";
+
+import Puzzle from "@/backend/models/Puzzle";
+import UserPuzzleProgressModel from "@/backend/models/UserPuzzleProgress";
+
+interface CompletePuzzleBody {
+  moves: string[];
+  journeyId?: string;
+}
+
+interface RouteContext {
+  params: Promise<{
+    puzzleId: string;
+  }>;
+}
+
+function isCompletePuzzleBody(
+  value: unknown,
+): value is CompletePuzzleBody {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+
+  if (!("moves" in value)) {
+    return false;
+  }
+
+  if (
+    !Array.isArray(value.moves) ||
+    value.moves.length === 0 ||
+    !value.moves.every(
+      (move: unknown) =>
+        typeof move === "string" && move.length > 0,
+    )
+  ) {
+    return false;
+  }
+
+  if (
+    "journeyId" in value &&
+    value.journeyId !== undefined &&
+    typeof value.journeyId !== "string"
+  ) {
+    return false;
+  }
+
+  return true;
+}
+
+export const POST = withAuth<[RouteContext]>(
+  async (request: NextRequest, user, context) => {
+    try {
+      await connectDB();
+
+      const { puzzleId } = await context.params;
+
+      if (!mongoose.isValidObjectId(puzzleId)) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: "Invalid puzzle ID",
+          },
+          { status: 400 },
+        );
+      }
+
+      let body: unknown;
+
+      try {
+        body = await request.json();
+      } catch {
+        return NextResponse.json(
+          {
+            success: false,
+            message: "Invalid request body",
+          },
+          { status: 400 },
+        );
+      }
+
+      if (!isCompletePuzzleBody(body)) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: "Invalid completion data",
+          },
+          { status: 400 },
+        );
+      }
+
+      const { moves, journeyId } = body;
+
+      const puzzle = await Puzzle.findOne({
+        _id: puzzleId,
+        isActive: true,
+        $or: [
+          { source: "library" },
+          {
+            source: "mistake",
+            userId: user.userId,
+          },
+        ],
+      });
+
+      if (!puzzle) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: "Puzzle not found",
+          },
+          { status: 404 },
+        );
+      }
+
+      await UserPuzzleProgressModel.updateOne(
+        { userId: user.userId },
+        {
+          $setOnInsert: {
+            userId: user.userId,
+            dailyCompletions: [],
+            journey: [],
+            practiceQueue: {
+              batchNumber: 0,
+              puzzleIds: [],
+              completedPuzzleIds: [],
+              assignedAt: null,
+              generationToken: null,
+              generationLockUntil: null,
+            },
+            totalSolved: 0,
+            totalAttempted: 0,
+          },
+        },
+        { upsert: true },
+      );
+
+      const userProgress = await UserPuzzleProgressModel.findOne({
+        userId: user.userId,
+      });
+
+      if (!userProgress) {
+        throw new Error("Unable to retrieve user puzzle progress");
+      }
+
+      const puzzleObjectId = puzzle._id;
+
+      const isPracticeQueuePuzzle =
+        Boolean(puzzle.externalId) &&
+        userProgress.practiceQueue.puzzleIds.some(
+          (id) => id.toString() === puzzleObjectId.toString(),
+        );
+
+      // External puzzles must belong to the current Practice batch.
+      // Daily puzzles must use their dedicated completion endpoint.
+      if (puzzle.externalId && !isPracticeQueuePuzzle) {
+        return NextResponse.json(
+          {
+            success: false,
+            message: "This puzzle is not assigned to your Practice queue",
+          },
+          { status: 400 },
+        );
+      }
+
+      const solved =
+        moves.length === puzzle.solutionMoves.length &&
+        moves.every(
+          (move, index) => move === puzzle.solutionMoves[index],
+        );
+
+      // Practice queue completion is handled atomically.
+      if (isPracticeQueuePuzzle) {
+        const alreadyCompleted =
+          userProgress.practiceQueue.completedPuzzleIds.some(
+            (id) => id.toString() === puzzleObjectId.toString(),
+          );
+
+        if (alreadyCompleted) {
+          return NextResponse.json({
+            success: true,
+            solved: true,
+            alreadyCompleted: true,
+            message: "Puzzle already completed",
+            progress: {
+              totalSolved: userProgress.totalSolved,
+              totalAttempted: userProgress.totalAttempted,
+              completedPuzzleIds:
+                userProgress.practiceQueue.completedPuzzleIds.map(
+                  (id) => id.toString(),
+                ),
+            },
+          });
+        }
+
+        if (solved) {
+          const updateResult =
+            await UserPuzzleProgressModel.updateOne(
+              {
+                userId: user.userId,
+                "practiceQueue.puzzleIds": puzzleObjectId,
+                "practiceQueue.completedPuzzleIds": {
+                  $ne: puzzleObjectId,
+                },
+              },
+              {
+                $addToSet: {
+                  "practiceQueue.completedPuzzleIds": puzzleObjectId,
+                },
+                $inc: {
+                  totalSolved: 1,
+                  totalAttempted: 1,
+                },
+              },
+            );
+
+          if (updateResult.modifiedCount === 0) {
+            const latestProgress =
+              await UserPuzzleProgressModel.findOne({
+                userId: user.userId,
+              });
+
+            const wasCompleted =
+              latestProgress?.practiceQueue.completedPuzzleIds.some(
+                (id) => id.toString() === puzzleObjectId.toString(),
+              ) ?? false;
+
+            if (!wasCompleted) {
+              return NextResponse.json(
+                {
+                  success: false,
+                  message: "Unable to update Practice progress",
+                },
+                { status: 409 },
+              );
+            }
+
+            return NextResponse.json({
+              success: true,
+              solved: true,
+              alreadyCompleted: true,
+              message: "Puzzle already completed",
+              progress: {
+                totalSolved: latestProgress?.totalSolved ?? 0,
+                totalAttempted: latestProgress?.totalAttempted ?? 0,
+                completedPuzzleIds:
+                  latestProgress?.practiceQueue.completedPuzzleIds.map(
+                    (id) => id.toString(),
+                  ) ?? [],
+              },
+            });
+          }
+        } else {
+          await UserPuzzleProgressModel.updateOne(
+            {
+              userId: user.userId,
+              "practiceQueue.puzzleIds": puzzleObjectId,
+              "practiceQueue.completedPuzzleIds": {
+                $ne: puzzleObjectId,
+              },
+            },
+            {
+              $inc: {
+                totalAttempted: 1,
+              },
+            },
+          );
+        }
+
+        const latestProgress =
+          await UserPuzzleProgressModel.findOne({
+            userId: user.userId,
+          });
+
+        if (!latestProgress) {
+          throw new Error("Unable to retrieve updated progress");
+        }
+
+        return NextResponse.json({
+          success: true,
+          solved,
+          alreadyCompleted: false,
+          message: solved
+            ? "Puzzle solved successfully"
+            : "Incorrect solution. Try again.",
+          progress: {
+            totalSolved: latestProgress.totalSolved,
+            totalAttempted: latestProgress.totalAttempted,
+            completedPuzzleIds:
+              latestProgress.practiceQueue.completedPuzzleIds.map(
+                (id) => id.toString(),
+              ),
+          },
+        });
+      }
+
+      // Existing regular-puzzle and Journey completion behaviour.
+      let journeyProgress = null;
+
+      if (journeyId) {
+        journeyProgress = userProgress.journey.find(
+          (journey) => journey.journeyId === journeyId,
+        );
+
+        if (!journeyProgress) {
+          return NextResponse.json(
+            {
+              success: false,
+              message: "Journey progress not found",
+            },
+            { status: 404 },
+          );
+        }
+
+        if (journeyProgress.status === "locked") {
+          return NextResponse.json(
+            {
+              success: false,
+              message: "This journey is locked",
+            },
+            { status: 403 },
+          );
+        }
+      }
+
+      userProgress.totalAttempted += 1;
+
+      if (solved) {
+        userProgress.totalSolved += 1;
+
+        if (journeyProgress) {
+          const alreadyInJourney =
+            journeyProgress.completedPuzzleIds.some(
+              (completedId) =>
+                completedId.toString() === puzzleObjectId.toString(),
+            );
+
+          if (!alreadyInJourney) {
+            journeyProgress.completedPuzzleIds.push(puzzleObjectId);
+          }
+        }
+      }
+
+      await userProgress.save();
+
+      return NextResponse.json({
+        success: true,
+        solved,
+        message: solved
+          ? "Puzzle solved successfully"
+          : "Incorrect solution. Try again.",
+        progress: {
+          totalSolved: userProgress.totalSolved,
+          totalAttempted: userProgress.totalAttempted,
+          journey: journeyProgress
+            ? {
+                journeyId: journeyProgress.journeyId,
+                status: journeyProgress.status,
+                completedPuzzleIds:
+                  journeyProgress.completedPuzzleIds.map(
+                    (id) => id.toString(),
+                  ),
+              }
+            : null,
+        },
+      });
+    } catch (error) {
+      console.error("Puzzle completion error:", error);
+
+      return NextResponse.json(
+        {
+          success: false,
+          message: "Unable to update puzzle progress",
+        },
+        { status: 500 },
+      );
+    }
+  },
+);
