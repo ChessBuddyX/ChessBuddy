@@ -5,6 +5,7 @@ import type {
   DevelopmentAnalysis,
   DevelopmentSnapshot,
   DevelopmentMetricScores,
+  DevelopmentHighlightedSquares,
 } from "@/types/game-review";
 
 import type { MainlineData } from "@/backend/lib/games/getMainline";
@@ -632,6 +633,7 @@ function getMetrics(
   queenDeveloped: boolean;
   repeatedPieceMoves: number;
   highlightedSquares: string[];
+  highlightedSquaresByMetric: DevelopmentHighlightedSquares;
 } {
   const alive = getAlivePieces(chess, state);
 
@@ -649,20 +651,30 @@ function getMetrics(
   };
 
   return {
-    metrics,
-    minorPiecesDeveloped: minor.developed,
-    minorPiecesAvailable: minor.available,
-    castled: state.castled,
-    rooksConnected: rooks.connected,
-    queenDeveloped: queen.developed,
-    repeatedPieceMoves: state.repeatedPieceMoves,
-    highlightedSquares: [
-      ...minor.squares,
-      ...king.squares,
-      ...rooks.squares,
-      ...queen.squares,
-    ],
-  };
+  metrics,
+  minorPiecesDeveloped: minor.developed,
+  minorPiecesAvailable: minor.available,
+  castled: state.castled,
+  rooksConnected: rooks.connected,
+  queenDeveloped: queen.developed,
+  repeatedPieceMoves: state.repeatedPieceMoves,
+
+  highlightedSquaresByMetric: {
+    minorDevelopment: [...new Set(minor.squares)],
+    kingSafety: [...new Set(king.squares)],
+    rookActivity: [...new Set(rooks.squares)],
+    queenActivity: [...new Set(queen.squares)],
+    moveEfficiency: [],
+  },
+
+  // Legacy combined field; the new UI does not use it.
+  highlightedSquares: [
+    ...minor.squares,
+    ...king.squares,
+    ...rooks.squares,
+    ...queen.squares,
+  ],
+};
 }
 
 function moveTrackedPiece(
@@ -782,6 +794,21 @@ function captureSnapshot(
     repeatedPieceMoves: result.repeatedPieceMoves,
     highlightedSquares: [...new Set(result.highlightedSquares)],
     explanation: metricDescriptions.join(" "),
+    highlightedSquaresByMetric: {
+  minorDevelopment: [
+    ...new Set(result.highlightedSquaresByMetric.minorDevelopment),
+  ],
+  kingSafety: [
+    ...new Set(result.highlightedSquaresByMetric.kingSafety),
+  ],
+  rookActivity: [
+    ...new Set(result.highlightedSquaresByMetric.rookActivity),
+  ],
+  queenActivity: [
+    ...new Set(result.highlightedSquaresByMetric.queenActivity),
+  ],
+  moveEfficiency: [],
+},
   };
 
   state.snapshots.push(snapshot);
@@ -834,8 +861,7 @@ export function analyzeGameDevelopment(
   captureSnapshot(chess, black, "root", 0, mainline.startingFen);
 
   for (const move of mainline.moves) {
-    // Measure the opening and early middlegame only.
-    if (move.ply > 30) break;
+    
 
     const from = getSquare(move.uci.slice(0, 2));
     const to = getSquare(move.uci.slice(2, 4));

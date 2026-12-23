@@ -620,7 +620,31 @@ const spaceControlAnalysisSchema =
     },
     { _id: false },
   );
-
+const developmentHighlightedSquaresSchema = new Schema(
+  {
+    minorDevelopment: {
+      type: [String],
+      default: [],
+    },
+    kingSafety: {
+      type: [String],
+      default: [],
+    },
+    rookActivity: {
+      type: [String],
+      default: [],
+    },
+    queenActivity: {
+      type: [String],
+      default: [],
+    },
+    moveEfficiency: {
+      type: [String],
+      default: [],
+    },
+  },
+  { _id: false },
+);
 
 
 const developmentSnapshotSchema = new Schema<DevelopmentSnapshot>(
@@ -646,6 +670,11 @@ const developmentSnapshotSchema = new Schema<DevelopmentSnapshot>(
     repeatedPieceMoves: { type: Number, required: true, min: 0 },
 
     highlightedSquares: { type: [String], default: [] },
+    highlightedSquaresByMetric: {
+  type: developmentHighlightedSquaresSchema,
+  required: true,
+  default: () => ({}),
+},
     explanation: { type: String, required: true },
   },
   { _id: false },
@@ -671,6 +700,7 @@ const developmentAnalysisSchema = new Schema<DevelopmentAnalysis>(
     rooksConnected: { type: Boolean, required: true },
     queenDeveloped: { type: Boolean, required: true },
     repeatedPieceMoves: { type: Number, required: true, min: 0 },
+    
 
     timeline: { type: [developmentSnapshotSchema], default: [] },
   },

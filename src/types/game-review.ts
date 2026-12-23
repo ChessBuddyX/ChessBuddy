@@ -86,6 +86,13 @@ export interface DevelopmentMetricScores {
   moveEfficiency: number;
 }
 
+export type DevelopmentMetricKey = keyof DevelopmentMetricScores;
+
+export type DevelopmentHighlightedSquares = Record<
+  DevelopmentMetricKey,
+  string[]
+>;
+
 export interface DevelopmentSnapshot extends DevelopmentMetricScores {
   nodeId: string;
   ply: number;
@@ -100,10 +107,14 @@ export interface DevelopmentSnapshot extends DevelopmentMetricScores {
   queenDeveloped: boolean;
   repeatedPieceMoves: number;
 
+  // Separate board evidence for each Development metric.
+  highlightedSquaresByMetric: DevelopmentHighlightedSquares;
+
+  // Retained for compatibility with existing saved data.
   highlightedSquares: string[];
+
   explanation: string;
 }
-
 export interface DevelopmentAnalysis extends DevelopmentMetricScores {
   score: number;
   sampledPositions: number;

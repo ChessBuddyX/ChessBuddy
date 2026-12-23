@@ -266,13 +266,7 @@ highlightColor = "#facc15",
         };
       }
     }
-    for (const square of highlightedSquares) {
-  styles[square] = {
-    ...styles[square],
-    backgroundColor: "rgba(185, 155, 255, 0.38)",
-    boxShadow: "inset 0 0 0 3px rgba(185, 155, 255, 0.9)",
-  };
-}
+    
     if (lastMove) {
       for (const square of [lastMove.from, lastMove.to]) {
         styles[square] = {

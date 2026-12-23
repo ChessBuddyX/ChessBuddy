@@ -1,7 +1,7 @@
 
 import {
     calculatePieceActivity,
-} from "@/backend/lib/chess/pieceActivity";
+} from "@/backend/lib/game-review/analysis/tactical-play/pieceActivity";
 
 import type {
     PieceActivityAnalysis,

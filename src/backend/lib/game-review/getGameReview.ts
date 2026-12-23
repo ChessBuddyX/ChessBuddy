@@ -23,7 +23,7 @@ interface RouteContext {
 
 // Keep this synchronized with the analysis version
 // used by the review analysis pipeline.
-const ANALYSIS_VERSION = 1;
+import { ANALYSIS_VERSION } from "@/backend/lib/game-review/config";
 
 // --------------------------------------------------
 // GET GAME REVIEW

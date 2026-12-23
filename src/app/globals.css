@@ -80,7 +80,19 @@ body {
   background: var(--gold);
   color: #100b1a;
 }
-
+/* Universal interactive hover cursor */
+button,
+[role="button"],
+a,
+input[type="button"],
+input[type="submit"],
+input[type="reset"],
+select,
+label[for],
+summary,
+.cursor-pointer {
+  cursor: pointer;
+}
 /* =========================================
    3. MAIN PAGE
 ========================================= */

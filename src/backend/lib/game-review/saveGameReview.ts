@@ -247,6 +247,23 @@ const developmentSnapshotSchema = z.object({
   highlightedSquares: z.array(
     z.string().regex(/^[a-h][1-8]$/),
   ),
+  highlightedSquaresByMetric: z.object({
+  minorDevelopment: z.array(
+    z.string().regex(/^[a-h][1-8]$/),
+  ),
+  kingSafety: z.array(
+    z.string().regex(/^[a-h][1-8]$/),
+  ),
+  rookActivity: z.array(
+    z.string().regex(/^[a-h][1-8]$/),
+  ),
+  queenActivity: z.array(
+    z.string().regex(/^[a-h][1-8]$/),
+  ),
+  moveEfficiency: z.array(
+    z.string().regex(/^[a-h][1-8]$/),
+  ),
+}),
 
   explanation: z.string().min(1).max(1000),
 });

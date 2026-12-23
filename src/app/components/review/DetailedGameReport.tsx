@@ -6,9 +6,8 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
 import SpaceControlExplorer from "@/app/components/review/SpaceControlExplorer";
+import DevelopmentExplorer from "@/app/components/review/DevelopmentExplorer";
 import EvaluationGraph from "@/app/components/review/EvaluationGraph";
-import type { DevelopmentAnalysis } from "@/types/game-review";
-import ChessBoard from "@/app/components/chess/ChessBoard";
 import {
   AlertCircle,
   AlertTriangle,
@@ -43,7 +42,6 @@ import type {
   PawnStructureSnapshot,
   PieceActivityAnalysis,
   PlayerReview,
-  DevelopmentSnapshot
 } from "@/types/game-review";
 
 // --------------------------------------------------
@@ -429,8 +427,33 @@ function normalizeGameAnalysis(
   ),
 
   timeline: Array.isArray(analysis?.development?.timeline)
-    ? analysis.development.timeline
-    : [],
+  ? analysis.development.timeline.map((snapshot) => ({
+      ...snapshot,
+
+      highlightedSquares: Array.isArray(
+        snapshot.highlightedSquares,
+      )
+        ? snapshot.highlightedSquares
+        : [],
+
+      highlightedSquaresByMetric: {
+        minorDevelopment:
+          snapshot.highlightedSquaresByMetric?.minorDevelopment ?? [],
+
+        kingSafety:
+          snapshot.highlightedSquaresByMetric?.kingSafety ?? [],
+
+        rookActivity:
+          snapshot.highlightedSquaresByMetric?.rookActivity ?? [],
+
+        queenActivity:
+          snapshot.highlightedSquaresByMetric?.queenActivity ?? [],
+
+        moveEfficiency:
+          snapshot.highlightedSquaresByMetric?.moveEfficiency ?? [],
+      },
+    }))
+  : [],
 },
   };
 }
@@ -1420,392 +1443,36 @@ function TacticalPlayCard({
 }
 
 
-function ComingSoonMetricCard({
-  title,
-  description,
-}: {
-  title: string;
-  description: string;
-}) {
-  return (
-    <Panel className="flex min-h-36 flex-col justify-between">
-      <div>
-        <h3 className="text-sm font-semibold text-foreground">
-          {title}
-        </h3>
+// function ComingSoonMetricCard({
+//   title,
+//   description,
+// }: {
+//   title: string;
+//   description: string;
+// }) {
+//   return (
+//     <Panel className="flex min-h-36 flex-col justify-between">
+//       <div>
+//         <h3 className="text-sm font-semibold text-foreground">
+//           {title}
+//         </h3>
 
-        <p className="mt-2 text-xs leading-relaxed text-muted">
-          {description}
-        </p>
-      </div>
+//         <p className="mt-2 text-xs leading-relaxed text-muted">
+//           {description}
+//         </p>
+//       </div>
 
-      <div className="mt-4 flex items-center gap-2">
-        <span className="size-1.5 rounded-full bg-gold" />
-        <span className="text-[10px] font-semibold uppercase tracking-wider text-muted">
-          Analysis coming next
-        </span>
-      </div>
-    </Panel>
-  );
-}
+//       <div className="mt-4 flex items-center gap-2">
+//         <span className="size-1.5 rounded-full bg-gold" />
+//         <span className="text-[10px] font-semibold uppercase tracking-wider text-muted">
+//           Analysis coming next
+//         </span>
+//       </div>
+//     </Panel>
+//   );
+// }
 
 
-function DevelopmentCard({
-  analysis,
-}: {
-  analysis: DevelopmentAnalysis;
-}) {
-  const [isExpanded, setIsExpanded] = useState(false);
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
-
-  const timeline = analysis.timeline ?? [];
-
-  const latestSnapshot = timeline.at(-1) ?? null;
-
-  const selectedSnapshot =
-    timeline.find(
-      (snapshot) =>
-        `${snapshot.nodeId}-${snapshot.ply}` === selectedKey,
-    ) ?? null;
-
-  const latestKey = latestSnapshot
-    ? `${latestSnapshot.nodeId}-${latestSnapshot.ply}`
-    : null;
-
-  const metrics = [
-    {
-      key: "minorDevelopment",
-      label: "Minor-piece development",
-      value: analysis.minorDevelopment,
-      description:
-        "Measures whether surviving knights and bishops have left their starting squares and have useful mobility, central influence and safety.",
-    },
-    {
-      key: "kingSafety",
-      label: "King safety",
-      value: analysis.kingSafety,
-      description:
-        "Measures pawn shelter, enemy pressure around the king and the openness of the king's file.",
-    },
-    {
-      key: "rookActivity",
-      label: "Rook activity",
-      value: analysis.rookActivity,
-      description:
-        "Measures rook mobility, open-file access, seventh-rank activity and safety.",
-    },
-    {
-      key: "queenActivity",
-      label: "Queen activity",
-      value: analysis.queenActivity,
-      description:
-        "Measures queen mobility, central influence, safety and useful development.",
-    },
-    {
-      key: "moveEfficiency",
-      label: "Move efficiency",
-      value: analysis.moveEfficiency,
-      description:
-        "Estimates how efficiently piece moves contribute to development, while accounting for repeated moves and early queen moves.",
-    },
-  ];
-
-  const selectLatestPosition = () => {
-    if (!latestKey) return;
-
-    setSelectedKey((previous) =>
-      previous === latestKey ? null : latestKey,
-    );
-  };
-
-  const selectSnapshot = (snapshot: DevelopmentSnapshot) => {
-    const key = `${snapshot.nodeId}-${snapshot.ply}`;
-
-    setSelectedKey((previous) =>
-      previous === key ? null : key,
-    );
-  };
-
-  return (
-    <div className="rounded-2xl border border-white/10 bg-[#151020] p-5">
-      <button
-        type="button"
-        onClick={() => setIsExpanded((previous) => !previous)}
-        className="flex w-full items-center justify-between gap-4 text-left"
-        aria-expanded={isExpanded}
-      >
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium text-white/60">
-            Development
-          </p>
-
-          <p className="mt-1 text-xs text-white/40">
-            Piece activity, king safety and opening efficiency
-          </p>
-
-          <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/10">
-            <div
-              className="h-full rounded-full bg-[#b99bff] transition-all duration-500"
-              style={{
-                width: `${getSafeAccuracy(analysis.score)}%`,
-              }}
-            />
-          </div>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-3">
-          <span className="text-3xl font-semibold tabular-nums text-white">
-            {Math.round(analysis.score)}%
-          </span>
-
-          <ChevronRight
-            className={`h-5 w-5 text-white/50 transition-transform ${
-              isExpanded ? "rotate-90" : ""
-            }`}
-          />
-        </div>
-      </button>
-
-      {isExpanded && (
-        <div className="mt-5 space-y-5 border-t border-white/10 pt-4">
-          <div>
-            <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-white/40">
-              Development dimensions
-            </p>
-
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {metrics.map((metric) => {
-                const isSelected =
-                  selectedKey !== null &&
-                  selectedKey === latestKey;
-
-                return (
-                  <button
-                    key={metric.key}
-                    type="button"
-                    onClick={selectLatestPosition}
-                    disabled={!latestSnapshot}
-                    className={`rounded-xl border p-3 text-left transition-colors disabled:cursor-not-allowed ${
-                      isSelected
-                        ? "border-[#b99bff]/60 bg-[#b99bff]/10"
-                        : "border-white/5 bg-white/3 hover:border-[#b99bff]/35 hover:bg-white/6"
-                    }`}
-                    title={metric.description}
-                  >
-                    <p className="text-[11px] leading-relaxed text-white/50">
-                      {metric.label}
-                    </p>
-
-                    <div className="mt-2 flex items-center justify-between gap-2">
-                      <span className="text-xl font-semibold tabular-nums text-white">
-                        {Math.round(
-                          getSafeAccuracy(metric.value),
-                        )}
-                        %
-                      </span>
-
-                      <span className="text-[10px] text-[#b99bff]">
-                        View position
-                      </span>
-                    </div>
-
-                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10">
-                      <div
-                        className="h-full rounded-full bg-[#b99bff]"
-                        style={{
-                          width: `${getSafeAccuracy(metric.value)}%`,
-                        }}
-                      />
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-            <div className="rounded-xl border border-white/5 bg-white/3 p-3">
-              <p className="text-[11px] text-white/45">
-                Minor pieces developed
-              </p>
-              <p className="mt-1 text-lg font-semibold text-white">
-                {analysis.minorPiecesDeveloped}/
-                {analysis.minorPiecesAvailable}
-              </p>
-            </div>
-
-            <div className="rounded-xl border border-white/5 bg-white/3 p-3">
-              <p className="text-[11px] text-white/45">
-                Castled
-              </p>
-              <p className="mt-1 text-lg font-semibold text-white">
-                {analysis.castled ? "Yes" : "No"}
-              </p>
-            </div>
-
-            <div className="rounded-xl border border-white/5 bg-white/3 p-3">
-              <p className="text-[11px] text-white/45">
-                Rooks connected
-              </p>
-              <p className="mt-1 text-lg font-semibold text-white">
-                {analysis.rooksConnected ? "Yes" : "No"}
-              </p>
-            </div>
-
-            <div className="rounded-xl border border-white/5 bg-white/3 p-3">
-              <p className="text-[11px] text-white/45">
-                Repeated piece moves
-              </p>
-              <p className="mt-1 text-lg font-semibold text-white">
-                {analysis.repeatedPieceMoves}
-              </p>
-            </div>
-          </div>
-
-          {timeline.length > 0 && (
-            <div>
-              <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-white/40">
-                Position timeline
-              </p>
-
-              <div className="flex min-h-24 items-end gap-1.5 rounded-xl border border-white/5 bg-white/2 px-3 pb-7 pt-3">
-                {timeline.map((snapshot) => {
-                  const key = `${snapshot.nodeId}-${snapshot.ply}`;
-                  const isSelected = selectedKey === key;
-
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() => selectSnapshot(snapshot)}
-                      aria-label={`View position after ply ${snapshot.ply}`}
-                      title={`Ply ${snapshot.ply} · ${Math.round(snapshot.score)}%`}
-                      className="group relative flex h-16 min-w-0 flex-1 cursor-pointer items-end rounded-t-sm outline-none focus-visible:ring-2 focus-visible:ring-[#b99bff]"
-                    >
-                      <span
-                        className={`w-full rounded-t-sm transition-colors ${
-                          isSelected
-                            ? "bg-[#e9d5ff]"
-                            : "bg-[#b99bff]/65 group-hover:bg-[#d8baff]"
-                        }`}
-                        style={{
-                          height: `${Math.max(
-                            4,
-                            getSafeAccuracy(snapshot.score),
-                          )}%`,
-                        }}
-                      />
-
-                      {isSelected && (
-                        <span className="absolute -top-5 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] text-[#e9d5ff]">
-                          Selected
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="mt-1 flex justify-between text-[9px] text-white/35">
-                <span>Start</span>
-                <span>
-                  Move {Math.ceil((timeline.at(-1)?.ply ?? 0) / 2)}
-                </span>
-              </div>
-            </div>
-          )}
-
-          {selectedSnapshot && (
-            <div className="grid grid-cols-1 gap-4 rounded-xl border border-[#b99bff]/20 bg-white/2.5 p-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-              <div className="min-w-0">
-                <div className="mb-3 flex items-center justify-between gap-2">
-                  <div>
-                    <p className="text-sm font-semibold text-white">
-                      Position explorer
-                    </p>
-                    <p className="mt-1 text-[11px] text-white/45">
-                      After ply {selectedSnapshot.ply}
-                    </p>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setSelectedKey(null)}
-                    className="rounded-lg border border-white/10 px-2.5 py-1.5 text-[11px] text-white/60 transition-colors hover:bg-white/10 hover:text-white"
-                  >
-                    Clear
-                  </button>
-                </div>
-
-                <ChessBoard
-                  position={selectedSnapshot.fen}
-                  highlightedSquares={selectedSnapshot.highlightedSquares}
-                  isDraggable={false}
-                  className="max-w-105"
-                />
-
-                <p className="mt-2 text-[10px] text-[#b99bff]/80">
-                  Lavender squares identify pieces and king-safety areas
-                  used by the Development calculation.
-                </p>
-              </div>
-
-              <div className="space-y-3">
-                <p className="text-xs font-semibold uppercase tracking-wider text-white/40">
-                  Position evidence
-                </p>
-
-                <p className="text-xs leading-relaxed text-white/65">
-                  {selectedSnapshot.explanation}
-                </p>
-
-                <div className="grid grid-cols-2 gap-2">
-                  {[
-                    ["Minor development", selectedSnapshot.minorDevelopment],
-                    ["King safety", selectedSnapshot.kingSafety],
-                    ["Rook activity", selectedSnapshot.rookActivity],
-                    ["Queen activity", selectedSnapshot.queenActivity],
-                    ["Move efficiency", selectedSnapshot.moveEfficiency],
-                    ["Combined score", selectedSnapshot.score],
-                  ].map(([label, value]) => (
-                    <div
-                      key={String(label)}
-                      className="rounded-lg border border-white/5 bg-black/10 p-2"
-                    >
-                      <p className="text-[10px] text-white/40">
-                        {label}
-                      </p>
-                      <p className="mt-1 text-sm font-semibold tabular-nums text-white">
-                        {Math.round(Number(value))}%
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
-
-          <div className="rounded-xl border border-white/5 bg-white/3 p-3">
-            <p className="text-xs leading-relaxed text-white/55">
-              {analysis.completed
-                ? `All surviving minor pieces reached the development threshold by move ${
-                    analysis.completionPly === null
-                      ? "—"
-                      : Math.ceil(analysis.completionPly / 2)
-                  }.`
-                : "All surviving minor pieces did not reach the development threshold during the measured opening phase."}
-            </p>
-          </div>
-
-          <p className="text-[11px] text-white/35">
-            Based on {analysis.sampledPositions} opening and early-middlegame
-            positions. These are positional heuristics, not engine evaluations.
-          </p>
-        </div>
-      )}
-    </div>
-  );
-}
 
 function GameAnalysisBreakdownSection({
   player,
@@ -1827,38 +1494,17 @@ function GameAnalysisBreakdownSection({
         tactical={analysis.tacticalPlay}
       />
 
-      {/* Three-column grid for remaining metrics */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <ComingSoonMetricCard
-          title="Exchange Quality"
-          description="How effectively the player evaluated and executed material exchanges."
-        />
-
-        <ComingSoonMetricCard
-          title="Pawn Structure"
-          description="Game-wide pawn weaknesses, passed pawns, pawn islands and structural strengths."
-        />
-
-        <ComingSoonMetricCard
-          title="King Safety"
-          description="King exposure, pawn shelter and attacking threats against the king."
-        />
-
-        <ComingSoonMetricCard
-          title="Positional Play"
-          description="Long-term positional decisions, piece placement and strategic improvements."
-        />
-      </div>
-
       {/* Full-width cards */}
       <SpaceControlExplorer
         analysis={analysis.spaceControl}
         color={selectedColor}
       />
 
-      <DevelopmentCard
-        analysis={analysis.development}
-      />
+      <DevelopmentExplorer
+  key={selectedColor}
+  analysis={analysis.development}
+  color={selectedColor}
+/>
     </div>
   );
 }

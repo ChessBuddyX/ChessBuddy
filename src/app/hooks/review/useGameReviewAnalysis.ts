@@ -33,7 +33,7 @@ import {
     addTacticalPlaySample,
     finalizeTacticalPlay,
         TACTICAL_OPPONENT_ERROR_THRESHOLD,
-} from "@/backend/lib/game-review/analysis/tacticalPlayAnalysis";
+} from "@/backend/lib/game-review/analysis/tactical-play/tacticalPlayAnalysis";
 
 import {
     detectGamePhase,

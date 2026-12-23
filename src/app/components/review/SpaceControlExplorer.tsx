@@ -410,7 +410,7 @@ export default function SpaceControlExplorer({
         {/* Board and evidence */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {/* Chessboard */}
-          <div className="min-w-0 rounded-xl border border-white/10 bg-black/10 p-3">
+          <div className="min-w-0 rounded-xl border space-y-2.5 border-white/10 bg-black/10 p-3">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
                 <p className="text-sm font-semibold text-white">
@@ -437,6 +437,42 @@ export default function SpaceControlExplorer({
                 highlightColor="#facc15"
                 className="mx-auto w-full max-w-130"
               />
+            )}
+            {/* Selected evidence description */}
+            {selectedDefinition && (
+              <div className="rounded-xl border border-gold/25 bg-gold/6 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h4 className="text-sm font-semibold text-white">
+                    {selectedDefinition.label}
+                  </h4>
+
+                  <span className="rounded-md bg-gold/15 px-2 py-1 text-xs font-semibold tabular-nums text-gold">
+                    {highlightedSquares.length}
+                  </span>
+                </div>
+
+                <p className="mt-2 text-xs leading-relaxed text-white/65">
+                  {selectedDefinition.description}
+                </p>
+
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {highlightedSquares.length > 0 ? (
+                    highlightedSquares.map((square) => (
+                      <span
+                        key={square}
+                        className="rounded-md border border-gold/25 bg-gold/10 px-2 py-1 font-mono text-[10px] text-gold"
+                      >
+                        {square}
+                      </span>
+                    ))
+                  ) : (
+                    <span className="text-xs text-white/40">
+                      No squares or pieces match this metric in the
+                      selected position.
+                    </span>
+                  )}
+                </div>
+              </div>
             )}
 
             <div className="mt-3 flex flex-wrap items-center gap-3 text-[10px] text-white/50">
@@ -493,42 +529,7 @@ export default function SpaceControlExplorer({
               )}
             </div>
 
-            {/* Selected evidence description */}
-            {selectedDefinition && (
-              <div className="rounded-xl border border-gold/25 bg-gold/6 p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <h4 className="text-sm font-semibold text-white">
-                    {selectedDefinition.label}
-                  </h4>
-
-                  <span className="rounded-md bg-gold/15 px-2 py-1 text-xs font-semibold tabular-nums text-gold">
-                    {highlightedSquares.length}
-                  </span>
-                </div>
-
-                <p className="mt-2 text-xs leading-relaxed text-white/65">
-                  {selectedDefinition.description}
-                </p>
-
-                <div className="mt-3 flex flex-wrap gap-1.5">
-                  {highlightedSquares.length > 0 ? (
-                    highlightedSquares.map((square) => (
-                      <span
-                        key={square}
-                        className="rounded-md border border-gold/25 bg-gold/10 px-2 py-1 font-mono text-[10px] text-gold"
-                      >
-                        {square}
-                      </span>
-                    ))
-                  ) : (
-                    <span className="text-xs text-white/40">
-                      No squares or pieces match this metric in the
-                      selected position.
-                    </span>
-                  )}
-                </div>
-              </div>
-            )}
+            
           </div>
         </div>
 
