@@ -1,243 +1,128 @@
-"use client";
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 
-import { useState } from "react";
-
-type GameMode = "computer" | "friend" | "online";
-
-const gameModes = [
+const modes = [
   {
-    id: "computer" as const,
-    number: "01",
-    title: "Play Computer",
-    subtitle: "Challenge the engine",
-    description:
-      "Test your chess skills against an intelligent computer opponent. Choose your strategy and improve with every game.",
-    icon: "♟",
-    accent: "primary" as const,
-    features: ["Adjustable difficulty", "Play at your pace"],
-    availability: "READY TO PLAY",
+    piece: "♟︎",
+    title: "Computer",
+    text: "Choose a difficulty and play against the engine.",
+    accent: "gold",
   },
   {
-    id: "friend" as const,
-    number: "02",
-    title: "Play a Friend",
-    subtitle: "Chess is better together",
-    description:
-      "Sit across the board and enjoy a friendly chess match with someone beside you.",
-    icon: "♞",
-    accent: "purple" as const,
-    features: ["Two-player mode", "Shared chessboard"],
-    availability: "COMING SOON",
+    piece: "♞︎",
+    title: "Local match",
+    text: "Share a board with a friend on this device.",
+    accent: "purple",
   },
   {
-    id: "online" as const,
-    number: "03",
-    title: "Online Chess",
-    subtitle: "Find your next opponent",
-    description:
-      "Connect with chess players online, compete in exciting matches and put your skills to the test.",
-    icon: "♜",
-    accent: "primary" as const,
-    features: ["Online opponents", "Play from anywhere"],
-    availability: "COMING SOON",
+    piece: "♜︎",
+    title: "Online chess",
+    text: "Find an opponent and play online.",
+    accent: "gold",
   },
-];
+] as const;
 
 export default function PlayChessPage() {
-  const [selectedMode, setSelectedMode] = useState<GameMode | null>(null);
-
   return (
-    <div className="relative min-h-dvh overflow-x-hidden bg-background text-foreground lg:flex lg:h-dvh lg:flex-col lg:overflow-hidden">
-      {/* Background decoration */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -right-40 -top-40 h-96 w-96 rounded-full bg-primary/10 blur-[120px]"
-      />
+    <div className="mx-auto max-w-5xl px-5 py-8 sm:px-10 sm:py-14">
+      <p className="text-xs font-semibold uppercase tracking-widest text-purple">
+        Play chess
+      </p>
+      <h1 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">
+        Take the board
+      </h1>
 
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -bottom-40 -left-40 h-96 w-96 rounded-full bg-purple/15 blur-[120px]"
-      />
-
-      <div className="relative mx-auto flex w-full max-w-7xl flex-1 flex-col justify-between gap-4 px-4 py-5 sm:px-6 lg:min-h-0 lg:px-8 lg:py-6">
-        {/* Compact Editorial Header */}
-        <header className="mx-auto shrink-0 max-w-2xl text-center">
-          <div className="mb-2.5 inline-flex items-center gap-2 rounded-full border border-primary/25 bg-primary/5 px-3.5 py-1.5">
-            <span className="size-1.5 rounded-full bg-green shadow-[0_0_10px_var(--green)]" />
-
-            <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-primary sm:text-[11px]">
-              Your next move starts here
-            </span>
-          </div>
-
-          <h1 className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl lg:text-4xl">
-            How do you want to{" "}
-            <span className="font-serif text-primary">play?</span>
-          </h1>
-
-          <p className="mx-auto mt-1.5 max-w-lg text-xs leading-relaxed text-muted sm:text-sm">
-            Choose your opponent, make your move and experience chess your way.
+      <div className="relative isolate my-8 flex flex-wrap items-center justify-between gap-6 overflow-hidden rounded-2xl border border-gold/25 bg-surface p-6 sm:p-8">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 -z-10 bg-linear-to-br from-purple/10 via-transparent to-gold/5"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-2 -z-10 rounded-xl border border-white/5"
+        />
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-10 right-[28%] -z-10 hidden select-none font-serif text-[180px] leading-none text-purple/10 lg:block"
+        >
+          ♛︎
+        </span>
+        <div>
+          <h2 className="font-serif text-xl font-semibold">Analysis board</h2>
+          <p className="mt-2 max-w-md text-sm leading-relaxed text-muted">
+            Play both sides, import a PGN or explore variations with Stockfish.
+            Your saved games are here too.
           </p>
-        </header>
+        </div>
+        <Link
+          className="group inline-flex items-center gap-3 rounded-xl bg-gold px-5 py-3 text-sm font-bold text-primary-foreground hover:brightness-110"
+          href="/games"
+        >
+          Open games
+          <ArrowRight
+            aria-hidden="true"
+            size={17}
+            className="motion-safe:transition-transform motion-safe:group-hover:translate-x-1"
+          />
+        </Link>
+      </div>
 
-        {/* Game mode cards */}
-        <div className="my-auto grid min-h-0 grid-cols-1 gap-4 md:grid-cols-3 lg:max-h-116 lg:flex-1 lg:gap-5">
-          {gameModes.map((mode) => {
-            const selected = selectedMode === mode.id;
-            const comingSoon = mode.id !== "computer";
-
-            const accentClass =
-              mode.accent === "purple"
-                ? "border-purple/30 bg-purple/10 text-purple"
-                : "border-primary/25 bg-primary/5 text-primary";
-
-            const glowClass =
-              mode.accent === "purple" ? "bg-purple/12" : "bg-primary/10";
-
-            return (
-              <button
-                key={mode.id}
-                type="button"
-                disabled={comingSoon}
-                onClick={() => setSelectedMode(mode.id)}
-                aria-pressed={selected}
-                className={`group relative flex h-full flex-col overflow-hidden rounded-3xl border p-5 text-left transition-all duration-500 sm:p-6 ${
-                  selected
-                    ? "border-primary/60 bg-surface-elevated shadow-[0_15px_50px_rgba(0,0,0,0.3)]"
-                    : "border-border bg-surface hover:border-primary/35 hover:bg-surface-elevated"
-                } ${
-                  comingSoon
-                    ? "cursor-not-allowed opacity-75"
-                    : "cursor-pointer hover:-translate-y-1"
+      <h2 className="mb-4 text-lg font-semibold">Coming soon</h2>
+      <div className="grid gap-4 sm:grid-cols-3">
+        {modes.map(({ piece, title, text, accent }, index) => {
+          const purple = accent === "purple";
+          return (
+            <article
+              key={title}
+              className={`group relative isolate overflow-hidden rounded-xl border bg-surface p-5 transition-colors duration-300 ${
+                purple
+                  ? "border-purple/25 hover:border-purple/50"
+                  : "border-gold/20 hover:border-gold/45"
+              }`}
+            >
+              <div
+                aria-hidden="true"
+                className={`pointer-events-none absolute -right-12 -top-16 -z-10 size-44 rounded-full blur-3xl ${
+                  purple ? "bg-purple/20" : "bg-gold/10"
+                }`}
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-1.5 -z-10 rounded-lg border border-white/5"
+              />
+              <span
+                aria-hidden="true"
+                className={`pointer-events-none absolute -bottom-6 -right-3 -z-10 select-none font-serif text-[116px] leading-none motion-safe:transition-transform motion-safe:duration-500 motion-safe:group-hover:-translate-y-1 ${
+                  purple ? "text-purple/10" : "text-gold/5"
                 }`}
               >
-                {/* Atmospheric background lighting */}
-                <div
-                  className={`pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full blur-[90px] transition-all duration-700 ${glowClass} ${
-                    selected
-                      ? "scale-110 opacity-50"
-                      : "opacity-15 group-hover:scale-110 group-hover:opacity-40"
-                  }`}
-                />
+                {piece}
+              </span>
 
-                {/* Oversized decorative chess piece */}
-                <div
-                  className="pointer-events-none absolute -bottom-10 -right-4 select-none font-serif text-[150px] leading-none text-foreground/2.5 transition-all duration-700 group-hover:-translate-y-2 group-hover:text-foreground/4.5"
-                  aria-hidden="true"
-                >
-                  {mode.icon}
-                </div>
-
-                {/* Subtle inner frame */}
-                <div className="pointer-events-none absolute inset-2 rounded-[1.35rem] border border-white/2.5" />
-
-                {/* Top row */}
-                <div className="relative flex w-full items-center justify-between">
-                  <span className="font-mono text-xs tracking-widest text-muted/70">
-                    {mode.number} <span className="text-primary/60">/</span> 03
-                  </span>
-
-                  <span
-                    className={`rounded-full border px-3 py-1 text-[9px] font-bold tracking-[0.16em] ${
-                      comingSoon
-                        ? "border-border bg-foreground/3 text-muted"
-                        : "border-green/25 bg-green/5 text-green"
-                    }`}
-                  >
-                    {mode.availability}
-                  </span>
-                </div>
-
-                {/* Chess piece */}
-                <div
-                  className={`relative mt-4 flex size-14 items-center justify-center rounded-2xl border text-3xl shadow-inner transition-all duration-500 sm:mt-5 sm:size-16 sm:text-4xl ${accentClass} ${
-                    !comingSoon
-                      ? "group-hover:scale-105 group-hover:-rotate-6"
-                      : ""
+              {/* Keep the original 22px icon row so the card height stays compact. */}
+              <div aria-hidden="true" className="flex h-5.5 items-center justify-between">
+                <span
+                  className={`grid size-8 place-items-center rounded-lg border font-serif text-[23px] leading-none shadow-inner ${
+                    purple
+                      ? "border-purple/30 bg-purple/10 text-purple"
+                      : "border-gold/25 bg-gold/10 text-gold"
                   }`}
                 >
-                  {mode.icon}
-                  <div className="pointer-events-none absolute inset-0 rounded-2xl border border-white/6" />
-                </div>
-
-                {/* Editorial content */}
-                <div className="relative mt-4">
-                  <p className="mb-1 text-xs font-medium tracking-wide text-primary/90">
-                    {mode.subtitle}
-                  </p>
-
-                  <h2 className="font-serif text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
-                    {mode.title}
-                  </h2>
-
-                  <p className="mt-2 line-clamp-3 text-xs leading-relaxed text-muted sm:text-sm">
-                    {mode.description}
-                  </p>
-                </div>
-
-                {/* Features */}
-                <div className="relative mt-auto flex flex-wrap gap-1.5 pt-4">
-                  {mode.features.map((feature) => (
-                    <span
-                      key={feature}
-                      className="rounded-full border border-border bg-foreground/2.5 px-3 py-1 text-[11px] text-muted transition-colors duration-300 group-hover:border-primary/20"
-                    >
-                      {feature}
-                    </span>
-                  ))}
-                </div>
-
-                {/* Bottom action */}
-                <div className="relative mt-4 flex items-center justify-between border-t border-border/70 pt-3.5">
-                  <span
-                    className={`text-xs font-semibold transition-colors duration-300 sm:text-sm ${
-                      comingSoon
-                        ? "text-muted"
-                        : "text-foreground group-hover:text-primary"
-                    }`}
-                  >
-                    {comingSoon
-                      ? "Coming soon"
-                      : selected
-                        ? "Ready to play"
-                        : "Choose this mode"}
-                  </span>
-
-                  <span
-                    className={`flex size-9 items-center justify-center rounded-full border text-base transition-all duration-300 ${
-                      selected
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "border-border bg-foreground/2 text-muted group-hover:border-primary/50 group-hover:bg-primary/10 group-hover:text-primary"
-                    }`}
-                  >
-                    {selected ? "✓" : "↗"}
-                  </span>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Selection information & Bottom decoration */}
-        <footer className="mx-auto flex w-full max-w-2xl shrink-0 flex-col items-center gap-3 text-center">
-          {selectedMode ? (
-            <p aria-live="polite" className="text-xs font-medium text-primary sm:text-sm">
-              Play Computer selected. Game setup will be available in the next
-              step.
-            </p>
-          ) : (
-            <p className="text-xs leading-relaxed text-muted">
-              Select a game mode to get started. More ways to play are coming to
-              ChessBuddy.
-            </p>
-          )}
-
-          <div className="flex w-full max-w-md items-center justify-center gap-4 opacity-50">
-            <div className="h-px flex-1 bg-linear-to-r from-transparent to-primary/40" />
-            <span className="font-serif text-base text-primary">♔</span>
-            <div className="h-px flex-1 bg-linear-to-l from-transparent to-primary/40" />
-          </div>
-        </footer>
+                  {piece}
+                </span>
+                <span className="font-mono text-[11px] tracking-widest text-muted">
+                  0{index + 1}{" "}
+                  <span className={purple ? "text-purple" : "text-gold"}>/</span>{" "}
+                  0{modes.length}
+                </span>
+              </div>
+              <h3 className="mt-4 font-serif text-lg font-semibold leading-6 tracking-tight">
+                {title}
+              </h3>
+              <p className="mt-1 text-sm leading-relaxed text-muted">{text}</p>
+            </article>
+          );
+        })}
       </div>
     </div>
   );

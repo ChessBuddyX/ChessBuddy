@@ -1,4 +1,3 @@
-
 import type { Metadata } from "next";
 import { Geist, Geist_Mono, Montserrat } from "next/font/google";
 import type { ReactNode } from "react";
@@ -22,8 +21,8 @@ export const montserrat = Montserrat({
 });
 export const metadata: Metadata = {
   title: {
-    default: "Chessmind | Chess Coach",
-    template: "%s | Chessmind",
+    default: "ChessBuddy | Chess Coach",
+    template: "%s | ChessBuddy",
   },
   description:
     "Improve your chess with interactive games, move analysis, and personalized chess coaching.",
@@ -36,7 +35,8 @@ export default function RootLayout({
 }>) {
   return (
     <html
-      lang="en" data-scroll-behavior="smooth"
+      lang="en"
+      data-scroll-behavior="smooth"
       className={`${geistSans.variable} ${geistMono.variable} ${montserrat.variable} h-full antialiased`}
     >
       <body className="min-h-screen flex flex-col">

@@ -1,10 +1,10 @@
-
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import axios from "axios";
 import PgnTextImport from "@/app/components/chess/PgnTextImport";
+import RecentReviews from "@/app/components/review/RecentReviews";
 
 interface GameSummary {
   id: string;
@@ -146,7 +146,7 @@ export default function GamesPage() {
     }
   }, []);
 
-   useEffect(() => {
+  useEffect(() => {
     let active = true;
 
     const loadGames = async () => {
@@ -163,7 +163,6 @@ export default function GamesPage() {
       active = false;
     };
   }, [fetchGames]);
-
 
   // Create a new database game.
   const handleCreateGame = async () => {
@@ -231,10 +230,9 @@ export default function GamesPage() {
       setRenamingId(game.id);
       setRenameError(null);
 
-      const response = await axios.patch(
-        `/api/games/${game.id}/rename`,
-        { title },
-      );
+      const response = await axios.patch(`/api/games/${game.id}/rename`, {
+        title,
+      });
 
       const updatedGame = extractGame(response.data);
 
@@ -242,9 +240,7 @@ export default function GamesPage() {
 
       setGames((previous) =>
         previous.map((item) =>
-          item.id === game.id
-            ? { ...item, title: savedTitle }
-            : item,
+          item.id === game.id ? { ...item, title: savedTitle } : item,
         ),
       );
 
@@ -277,9 +273,7 @@ export default function GamesPage() {
 
       await axios.delete(`/api/games/${game.id}`);
 
-      setGames((previous) =>
-        previous.filter((item) => item.id !== game.id),
-      );
+      setGames((previous) => previous.filter((item) => item.id !== game.id));
     } catch (error) {
       setError(
         error instanceof Error ? error.message : "Unable to delete game",
@@ -299,7 +293,7 @@ export default function GamesPage() {
           </h1>
 
           <p className="mt-2 text-sm text-muted">
-            Manage your chess games and import your PGN files.
+            Continue a game, start a new board or import a PGN.
           </p>
         </div>
 
@@ -333,7 +327,7 @@ export default function GamesPage() {
         </div>
       )}
 
-      {/* Loading state */}
+      {!loading && games.length > 0 && <RecentReviews games={games} />}
       {loading ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {[1, 2, 3].map((item) => (

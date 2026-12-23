@@ -1,5 +1,6 @@
 "use client";
 
+import { defaults, palettes, type Preferences } from "./BoardSettings";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { Chess, type Square } from "chess.js";
@@ -8,13 +9,7 @@ import {
   defaultPieces,
   type PieceDropHandlerArgs,
 } from "react-chessboard";
-import {
-  Crown,
-  TrendingUp,
-  AlertTriangle,
-  BookOpen,
-  X,
-} from "lucide-react";
+import { Crown, TrendingUp, AlertTriangle, BookOpen, X } from "lucide-react";
 
 export type MoveAccuracy =
   | "Wrong"
@@ -41,13 +36,49 @@ const PROMOTION_PIECES: {
   code: "Q" | "R" | "B" | "N";
   label: string;
 }[] = [
-    { piece: "q", code: "Q", label: "Queen" },
-    { piece: "r", code: "R", label: "Rook" },
-    { piece: "b", code: "B", label: "Bishop" },
-    { piece: "n", code: "N", label: "Knight" },
-  ];
+  { piece: "q", code: "Q", label: "Queen" },
+  { piece: "r", code: "R", label: "Rook" },
+  { piece: "b", code: "B", label: "Bishop" },
+  { piece: "n", code: "N", label: "Knight" },
+];
+
+const symbols = Object.fromEntries(
+  Object.entries({
+    wK: "♚",
+    wQ: "♛",
+    wR: "♜",
+    wB: "♝",
+    wN: "♞",
+    wP: "♟",
+    bK: "♚",
+    bQ: "♛",
+    bR: "♜",
+    bB: "♝",
+    bN: "♞",
+    bP: "♟",
+  }).map(([key, glyph]) => [
+    key,
+    () => (
+      <svg viewBox="0 0 100 100" width="100%" height="100%" aria-hidden>
+        <text
+          x="50"
+          y="80"
+          textAnchor="middle"
+          fontFamily="DejaVu Sans, Segoe UI Symbol, serif"
+          fontSize="88"
+          fill={key[0] === "w" ? "#fffaf2" : "#1a1524"}
+          stroke="#1a1524"
+          strokeWidth="1.6"
+        >
+          {glyph}
+        </text>
+      </svg>
+    ),
+  ]),
+);
 
 interface ChessBoardProps {
+  prefs?: Preferences;
   position?: string;
   bestMove?: string;
   moveAccuracy?: MoveAccuracy;
@@ -139,11 +170,7 @@ const ACCURACY_STYLES: Record<
     color: "#EF4444",
     background: "rgba(239, 68, 68, 0.22)",
     symbol: (
-      <X
-        className="size-[62%] shrink-0"
-        strokeWidth={3}
-        aria-hidden="true"
-      />
+      <X className="size-[62%] shrink-0" strokeWidth={3} aria-hidden="true" />
     ),
   },
 };
@@ -158,6 +185,7 @@ export default function ChessBoard({
   isDraggable = true,
   onPieceDrop,
   showAccuracy,
+  prefs = defaults,
   className = "",
 }: ChessBoardProps) {
   const [selectedSquare, setSelectedSquare] = useState<Square | null>(null);
@@ -293,8 +321,7 @@ export default function ChessBoard({
       for (const square of [activePromotion.from, activePromotion.to]) {
         styles[square] = {
           ...styles[square],
-          backgroundColor:
-            "color-mix(in srgb, var(--purple) 30%, transparent)",
+          backgroundColor: "color-mix(in srgb, var(--purple) 30%, transparent)",
           boxShadow: "inset 0 0 0 3px var(--purple)",
         };
       }
@@ -429,8 +456,12 @@ export default function ChessBoard({
       boardOrientation,
       allowDragging: isDraggable,
 
-      showNotation: true,
-      showAnimations: true,
+      pieces: prefs.symbols ? symbols : defaultPieces,
+      showNotation: prefs.coordinates,
+      showAnimations:
+        prefs.motion &&
+        (typeof window === "undefined" ||
+          !window.matchMedia("(prefers-reduced-motion: reduce)").matches),
       animationDurationInMs: 200,
 
       onPieceDrop: handlePieceDrop,
@@ -438,12 +469,12 @@ export default function ChessBoard({
 
       arrows: bestMove
         ? [
-          {
-            startSquare: bestMove.substring(0, 2) as Square,
-            endSquare: bestMove.substring(2, 4) as Square,
-            color: "var(--blue)",
-          },
-        ]
+            {
+              startSquare: bestMove.substring(0, 2) as Square,
+              endSquare: bestMove.substring(2, 4) as Square,
+              color: "var(--blue)",
+            },
+          ]
         : undefined,
 
       squareStyles,
@@ -454,11 +485,11 @@ export default function ChessBoard({
       },
 
       darkSquareStyle: {
-        backgroundColor: "#B58863",
+        backgroundColor: palettes[prefs.palette][1],
       },
 
       lightSquareStyle: {
-        backgroundColor: "#F0D9B5",
+        backgroundColor: palettes[prefs.palette][0],
       },
     }),
     [
@@ -468,6 +499,7 @@ export default function ChessBoard({
       handlePieceDrop,
       handleSquareClick,
       squareStyles,
+      prefs,
       bestMove,
     ],
   );
@@ -530,10 +562,11 @@ export default function ChessBoard({
         >
           <div
             onClick={(event) => event.stopPropagation()}
-            className={`absolute flex h-[50%] w-[12.5%] gap-0.5 rounded-xl border border-gold/55 bg-surface-elevated/95 p-1 shadow-[0_14px_34px_rgba(0,0,0,0.7),0_0_24px_color-mix(in_srgb,var(--purple)_22%,transparent)] ${promotionLayout.isTopEdge
-              ? "top-0 flex-col"
-              : "bottom-0 flex-col-reverse"
-              }`}
+            className={`absolute flex h-[50%] w-[12.5%] gap-0.5 rounded-xl border border-gold/55 bg-surface-elevated/95 p-1 shadow-[0_14px_34px_rgba(0,0,0,0.7),0_0_24px_color-mix(in_srgb,var(--purple)_22%,transparent)] ${
+              promotionLayout.isTopEdge
+                ? "top-0 flex-col"
+                : "bottom-0 flex-col-reverse"
+            }`}
             style={{ left: promotionLayout.left }}
           >
             {PROMOTION_PIECES.map((item) => {
@@ -550,9 +583,7 @@ export default function ChessBoard({
                   className="flex min-h-0 flex-1 cursor-pointer items-center justify-center rounded-lg transition-all hover:bg-gold/20 hover:ring-1 hover:ring-gold/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
                 >
                   {PieceGraphic ? (
-                    <PieceGraphic
-                      svgStyle={{ width: "86%", height: "86%" }}
-                    />
+                    <PieceGraphic svgStyle={{ width: "86%", height: "86%" }} />
                   ) : (
                     <span className="text-sm font-bold text-cream">
                       {item.code}
