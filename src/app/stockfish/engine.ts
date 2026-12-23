@@ -1,4 +1,3 @@
-
 /*!
  * Stockfish.js (http://github.com/nmrugg/stockfish.js)
  * License: GPL
@@ -20,9 +19,7 @@ export default class Engine {
   onMessage: (callback: (messageData: EngineMessage) => void) => () => void;
   isReady: boolean;
 
-  private listeners = new Set<
-    (messageData: EngineMessage) => void
-  >();
+  private listeners = new Set<(messageData: EngineMessage) => void>();
 
   private pendingPosition?: {
     fen: string;
@@ -47,19 +44,16 @@ export default class Engine {
     };
 
     if (typeof Worker !== "undefined") {
-      this.stockfish = new Worker(
-        "/stockfish-19-lite-single.js",
-      );
+      this.stockfish = new Worker("/stockfish-19-lite-single.js");
 
+      // A failed worker must release any pending review slot.
+      this.stockfish.addEventListener("error", () => this.terminate());
       this.stockfish.addEventListener("message", (e) => {
         const message = this.transformSFMessageData(e);
 
         const shouldSuppress =
           this.stopRequested &&
-          (
-            message.uciMessage.startsWith("info ") ||
-            Boolean(message.bestMove)
-          );
+          (message.uciMessage.startsWith("info ") || Boolean(message.bestMove));
 
         if (!shouldSuppress) {
           this.listeners.forEach((callback) => callback(message));
@@ -89,9 +83,7 @@ export default class Engine {
     }
   }
 
-  private transformSFMessageData(
-    e: MessageEvent<string>,
-  ): EngineMessage {
+  private transformSFMessageData(e: MessageEvent<string>): EngineMessage {
     const uciMessage = e?.data ?? String(e);
 
     return {
@@ -101,12 +93,8 @@ export default class Engine {
       positionEvaluation: uciMessage.match(/cp\s+(\S+)/)?.[1],
       possibleMate: uciMessage.match(/mate\s+(\S+)/)?.[1],
       pv: uciMessage.match(/ pv\s+(.*)/)?.[1],
-      depth: Number(
-        uciMessage.match(/ depth\s+(\S+)/)?.[1] ?? 0,
-      ),
-      multipv: Number(
-        uciMessage.match(/ multipv\s+(\S+)/)?.[1] ?? 0,
-      ),
+      depth: Number(uciMessage.match(/ depth\s+(\S+)/)?.[1] ?? 0),
+      multipv: Number(uciMessage.match(/ multipv\s+(\S+)/)?.[1] ?? 0),
     };
   }
 
@@ -136,11 +124,7 @@ export default class Engine {
     });
   }
 
-  evaluatePosition(
-    fen: string,
-    depth = 24,
-    multipv = 5,
-  ) {
+  evaluatePosition(fen: string, depth = 24, multipv = 5) {
     depth = Math.min(24, Math.max(1, depth));
     multipv = Math.min(10, Math.max(1, multipv));
 
@@ -164,16 +148,10 @@ export default class Engine {
     this.sendPosition(fen, depth, multipv);
   }
 
-  private sendPosition(
-    fen: string,
-    depth: number,
-    multipv = 5,
-  ) {
+  private sendPosition(fen: string, depth: number, multipv = 5) {
     this.activeSearch = true;
 
-    this.stockfish?.postMessage(
-      `setoption name MultiPV value ${multipv}`,
-    );
+    this.stockfish?.postMessage(`setoption name MultiPV value ${multipv}`);
 
     this.stockfish?.postMessage(`position fen ${fen}`);
     this.stockfish?.postMessage(`go depth ${depth}`);
@@ -216,19 +194,14 @@ export default class Engine {
       };
 
       unsubscribe = this.onMessage((message) => {
-        if (
-          message.depth &&
-          message.pv &&
-          message.multipv
-        ) {
+        if (message.depth && message.pv && message.multipv) {
           lines.set(message.multipv, message);
         }
 
         if (message.bestMove) {
           finish(
             [...lines.values()].sort(
-              (a, b) =>
-                (a.multipv ?? 0) - (b.multipv ?? 0),
+              (a, b) => (a.multipv ?? 0) - (b.multipv ?? 0),
             ),
           );
         }

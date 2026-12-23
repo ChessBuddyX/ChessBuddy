@@ -2,7 +2,6 @@ import { useMemo } from "react";
 import { Chess } from "chess.js";
 
 import openingIndex from "@/backend/lib/opening-data/openings.json";
-import type { BrilliantVerification } from "@/app/hooks/chess/useBrilliantVerification";
 
 export type Classification =
   | "brilliant"
@@ -19,6 +18,7 @@ export interface CandidateMove {
   score: number;
   mate: number | null;
   pv: string[];
+  fromAfterPosition?: boolean;
   pvScores?: number[];
   pvMates?: (number | null)[];
 }
@@ -34,7 +34,6 @@ export interface ClassificationInput {
   scorePerspective?: "mover" | "white";
   isBookMove?: boolean;
   beforeMate?: number | null;
-  brilliantVerification?: BrilliantVerification | null;
   isEngineComplete?: boolean;
 }
 
@@ -50,8 +49,7 @@ interface EcoOpeningEntry {
   plyCount: number;
 }
 
-const ecoOpenings =
-  openingIndex as Record<string, EcoOpeningEntry>;
+const ecoOpenings = openingIndex as Record<string, EcoOpeningEntry>;
 
 const T = {
   bestEps: 0.005,
@@ -87,9 +85,7 @@ const SEVERITY: Classification[] = [
   "blunder",
 ];
 
-function normalizeMate(
-  mate: number | null | undefined,
-): number | null {
+function normalizeMate(mate: number | null | undefined): number | null {
   if (
     mate === null ||
     mate === undefined ||
@@ -102,16 +98,11 @@ function normalizeMate(
   return mate;
 }
 
-function scoreFrom(
-  cp: number,
-  mate: number | null | undefined,
-): number {
+function scoreFrom(cp: number, mate: number | null | undefined): number {
   const m = normalizeMate(mate);
 
   if (m !== null) {
-    return m > 0
-      ? MATE_BASE - m
-      : -MATE_BASE - m;
+    return m > 0 ? MATE_BASE - m : -MATE_BASE - m;
   }
 
   return cp;
@@ -131,10 +122,7 @@ function expectedPoints(score: number): number {
 
   if (!Number.isFinite(score)) return 0.5;
 
-  const clamped = Math.max(
-    -CP_CLAMP,
-    Math.min(CP_CLAMP, score),
-  );
+  const clamped = Math.max(-CP_CLAMP, Math.min(CP_CLAMP, score));
 
   return 1 / (1 + Math.exp(-WIN_K * clamped));
 }
@@ -192,10 +180,7 @@ function getPositionKey(fen: string): string {
  * Checks whether the position AFTER the played move
  * exists in the local ECO database.
  */
-function isEcoBookMove(
-  fen: string,
-  playedMove: string,
-): boolean {
+function isEcoBookMove(fen: string, playedMove: string): boolean {
   if (!fen || !playedMove) return false;
 
   try {
@@ -209,9 +194,7 @@ function isEcoBookMove(
     const to = uci.slice(2, 4);
 
     const promotion =
-      uci.length >= 5
-        ? (uci[4] as "q" | "r" | "b" | "n")
-        : undefined;
+      uci.length >= 5 ? (uci[4] as "q" | "r" | "b" | "n") : undefined;
 
     const move = game.move({
       from,
@@ -241,10 +224,7 @@ function atLeast(
   return fi > ci ? floor : current;
 }
 
-function isGreatMove(
-  sorted: CandidateMove[],
-  playedUci: string,
-): boolean {
+function isGreatMove(sorted: CandidateMove[], playedUci: string): boolean {
   if (sorted.length < 2) return false;
 
   if (
@@ -282,19 +262,16 @@ function detectPerspective(
 ): "mover" | "white" {
   if (color === "w") return "mover";
 
-  const hasBeforeMate = beforeMate !== null && beforeMate !== undefined && beforeMate !== 0;
-  const hasAfterMate = afterMate !== null && afterMate !== undefined && afterMate !== 0;
+  const hasBeforeMate =
+    beforeMate !== null && beforeMate !== undefined && beforeMate !== 0;
+  const hasAfterMate =
+    afterMate !== null && afterMate !== undefined && afterMate !== 0;
 
-  if (
-    !moves.length ||
-    (!Number.isFinite(beforeEvaluation) && !hasBeforeMate)
-  ) {
+  if (!moves.length || (!Number.isFinite(beforeEvaluation) && !hasBeforeMate)) {
     return "mover";
   }
 
-  const moverSorted = [...moves].sort(
-    (a, b) => getScore(b) - getScore(a),
-  );
+  const moverSorted = [...moves].sort((a, b) => getScore(b) - getScore(a));
 
   const whiteSorted = [...moves.map(flipMove)].sort(
     (a, b) => getScore(b) - getScore(a),
@@ -334,36 +311,51 @@ function detectPerspective(
   return "mover";
 }
 
-/**
- * A Brilliant move must:
- * - Have a successful sacrifice verification.
- * - Match the position being classified.
- * - Have a trusted candidate evaluation.
- * - Have very little winning-chance loss.
- * - Retain a reasonable expected-points score.
- *
- * The verification hook is responsible for checking the
- * sacrifice and its compensation.
- */
-function isBrilliantMove(
-  verification: BrilliantVerification | null | undefined,
+const material = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+
+// Normally require a two-point loss after the immediate recapture.
+// A clearly superior exchange sacrifice can recover a pawn in the engine line.
+function offersMaterial(
   fen: string,
-  candidateTrusted: boolean,
-  candidateExists: boolean,
-  loss: number,
-  playedEP: number,
+  uci: string,
+  criticalLine?: string[],
 ): boolean {
-  if (!verification?.verified) return false;
+  try {
+    const board = new Chess(fen);
+    const move = board.move({
+      from: uci.slice(0, 2),
+      to: uci.slice(2, 4),
+      promotion: uci[4],
+    });
+    const risk =
+      material[move.piece] - (move.captured ? material[move.captured] : 0);
+    if (risk < 2 || !board.isAttacked(move.to, board.turn())) return false;
 
-  if (verification.fen !== fen) return false;
-
-  if (!candidateTrusted || !candidateExists) return false;
-
-  if (loss > T.brilliantMaxLoss) return false;
-
-  if (playedEP < T.brilliantMinExpectedPoints) return false;
-
-  return true;
+    for (const reply of board.moves({ verbose: true })) {
+      if (reply.to !== move.to || !reply.captured) continue;
+      board.move(reply);
+      const recaptures = board
+        .moves({ verbose: true })
+        .filter((m) => m.to === move.to);
+      board.undo();
+      if (risk - (recaptures.length ? material[reply.piece] : 0) >= 2)
+        return true;
+      if (
+        move.piece === "r" &&
+        (move.captured === "n" || move.captured === "b") &&
+        reply.piece === "p" &&
+        !reply.promotion &&
+        criticalLine &&
+        criticalLine[0] === uci &&
+        criticalLine[1] === reply.lan &&
+        recaptures.some((m) => m.lan === criticalLine[2])
+      )
+        return true;
+    }
+  } catch {
+    // Invalid or stale board data cannot establish a sacrifice.
+  }
+  return false;
 }
 
 export function classifyMoveDetailed(
@@ -376,7 +368,6 @@ export function classifyMoveDetailed(
     afterEvaluation,
     afterMate = null,
     beforeMate = null,
-    brilliantVerification = null,
   } = input;
 
   if (!input.playedMove) return null;
@@ -411,22 +402,6 @@ export function classifyMoveDetailed(
   }
 
   if (deliversCheckmate) {
-    if (
-      isBrilliantMove(
-        brilliantVerification,
-        fen,
-        true,
-        true,
-        0,
-        1,
-      )
-    ) {
-      return {
-        classification: "brilliant",
-        reason: "brilliant checkmate sacrifice",
-      };
-    }
-
     return {
       classification: "best",
       reason: "delivers checkmate",
@@ -446,8 +421,7 @@ export function classifyMoveDetailed(
       afterMate,
     );
 
-  const flip =
-    scorePerspective === "white" && color === "b";
+  const flip = scorePerspective === "white" && color === "b";
 
   const sign = flip ? -1 : 1;
 
@@ -477,39 +451,29 @@ export function classifyMoveDetailed(
     // Continue with engine data.
   }
 
-  const sorted = [...moves].sort(
-    (a, b) => getScore(b) - getScore(a),
-  );
+  const sorted = [...moves].sort((a, b) => getScore(b) - getScore(a));
 
   const best = sorted[0];
   const bestScore = getScore(best);
   const bestEP = expectedPoints(bestScore);
 
-  const candidate =
-    moves.find((move) => move.uci === playedMove) ?? null;
+  const candidate = moves.find((move) => move.uci === playedMove) ?? null;
 
   const candScore = candidate ? getScore(candidate) : null;
 
   const isTop =
-    candScore !== null &&
-    expectedPoints(candScore) >= bestEP - T.bestEps;
+    candScore !== null && expectedPoints(candScore) >= bestEP - T.bestEps;
 
   const hasAfter =
-    (
-      afterEvaluation !== undefined &&
-      Number.isFinite(afterEvaluation)
-    ) ||
+    (afterEvaluation !== undefined && Number.isFinite(afterEvaluation)) ||
     (afterMate !== null && afterMate !== 0);
 
   const afterScore = hasAfter
     ? scoreFrom(
         sign *
-          (
-            afterEvaluation !== undefined &&
-            Number.isFinite(afterEvaluation)
-              ? afterEvaluation
-              : 0
-          ),
+          (afterEvaluation !== undefined && Number.isFinite(afterEvaluation)
+            ? afterEvaluation
+            : 0),
         afterMate === null ? null : sign * afterMate,
       )
     : null;
@@ -529,8 +493,7 @@ export function classifyMoveDetailed(
       playedScore = candScore;
     } else {
       const gap = Math.abs(
-        expectedPoints(afterScore) -
-        expectedPoints(candScore),
+        expectedPoints(afterScore) - expectedPoints(candScore),
       );
 
       if (gap <= T.sourceTolerance) {
@@ -547,8 +510,7 @@ export function classifyMoveDetailed(
     playedScore = candScore;
   } else {
     playedScore = getScore(sorted[sorted.length - 1]);
-    scoreNote =
-      " (played move not in MultiPV, eval is an upper bound)";
+    scoreNote = " (played move not in MultiPV, eval is an upper bound)";
   }
 
   const playedEP = expectedPoints(playedScore);
@@ -562,35 +524,29 @@ export function classifyMoveDetailed(
         )
       : null;
 
-  const beforeEP =
-    beforeScore === null
-      ? bestEP
-      : expectedPoints(beforeScore);
+  const beforeEP = beforeScore === null ? bestEP : expectedPoints(beforeScore);
 
   const useBefore =
-    beforeScore !== null &&
-    beforeEP - bestEP > T.sourceTolerance;
+    beforeScore !== null && beforeEP - bestEP > T.sourceTolerance;
 
-  const refScore = useBefore
-    ? beforeScore!
-    : bestScore;
+  const refScore = useBefore ? beforeScore! : bestScore;
 
   const refEP = useBefore ? beforeEP : bestEP;
 
-  const loss = isTop
-    ? 0
-    : Math.max(0, (refEP - playedEP) * 100);
+  const loss = isTop ? 0 : Math.max(0, (refEP - playedEP) * 100);
 
+  const isGreat = candidateTrusted && isTop && isGreatMove(sorted, playedMove);
   // Brilliant takes priority over Great and Best.
   if (
-    isBrilliantMove(
-      brilliantVerification,
-      fen,
-      candidateTrusted,
-      candidate !== null,
-      loss,
-      playedEP,
-    )
+    candidateTrusted &&
+    candidate &&
+    !candidate.fromAfterPosition &&
+    afterScore !== null &&
+    playedEP >= T.brilliantMinExpectedPoints &&
+    expectedPoints(afterScore) >= T.brilliantMinExpectedPoints &&
+    Math.max(loss, (refEP - expectedPoints(afterScore)) * 100) <=
+      T.brilliantMaxLoss &&
+    offersMaterial(fen, playedMove, isGreat ? candidate.pv : undefined)
   ) {
     return {
       classification: "brilliant",
@@ -599,7 +555,7 @@ export function classifyMoveDetailed(
   }
 
   if (candidate && candidateTrusted) {
-    if (isTop && isGreatMove(sorted, candidate.uci)) {
+    if (isGreat) {
       return {
         classification: "great",
         reason: "top move, every alternative is clearly worse",
@@ -624,13 +580,9 @@ export function classifyMoveDetailed(
 
   let classification = classifyByLoss(loss);
 
-  let reason =
-    `Winning-chance loss: ${loss.toFixed(2)} percentage points${scoreNote}`;
+  let reason = `Winning-chance loss: ${loss.toFixed(2)} percentage points${scoreNote}`;
 
-  const raise = (
-    floor: Classification,
-    why: string,
-  ) => {
+  const raise = (floor: Classification, why: string) => {
     const next = atLeast(classification, floor);
 
     if (next !== classification) {
@@ -639,11 +591,9 @@ export function classifyMoveDetailed(
     }
   };
 
-  const playedMated =
-    isMateScore(playedScore) && playedScore < 0;
+  const playedMated = isMateScore(playedScore) && playedScore < 0;
 
-  const refMated =
-    isMateScore(refScore) && refScore < 0;
+  const refMated = isMateScore(refScore) && refScore < 0;
 
   if (playedMated && !refMated) {
     raise("blunder", "allows a forced mate");
@@ -671,9 +621,7 @@ export function classifyMoveDetailed(
 export function classifyMove(
   input: ClassificationInput,
 ): Classification | null {
-  return (
-    classifyMoveDetailed(input)?.classification ?? null
-  );
+  return classifyMoveDetailed(input)?.classification ?? null;
 }
 
 export function useMoveClassification({
@@ -686,7 +634,6 @@ export function useMoveClassification({
   afterEvaluation,
   afterMate,
   scorePerspective,
-  brilliantVerification,
   isEngineComplete,
 }: ClassificationInput): Classification | null {
   const isBookMove = useMemo(
@@ -711,7 +658,6 @@ export function useMoveClassification({
         afterEvaluation,
         afterMate,
         scorePerspective,
-        brilliantVerification,
         isEngineComplete,
         isBookMove: false,
       })?.classification ?? null
@@ -727,7 +673,6 @@ export function useMoveClassification({
     afterEvaluation,
     afterMate,
     scorePerspective,
-    brilliantVerification,
     isEngineComplete,
   ]);
 }

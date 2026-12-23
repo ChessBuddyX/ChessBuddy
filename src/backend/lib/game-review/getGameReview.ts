@@ -1,4 +1,3 @@
-
 import mongoose from "mongoose";
 import { NextResponse } from "next/server";
 import { createHash } from "node:crypto";
@@ -8,6 +7,10 @@ import { getMainline } from "@/backend/lib/games/getMainline";
 
 import Game from "@/backend/models/Game";
 import GameReview from "@/backend/models/GameReview";
+import {
+  ANALYSIS_VERSION,
+  REVIEW_DEPTH,
+} from "@/backend/lib/game-review/config";
 
 // --------------------------------------------------
 // TYPES
@@ -21,10 +24,6 @@ interface RouteContext {
   params: Promise<{ gameId: string }>;
 }
 
-// Keep this synchronized with the analysis version
-// used by the review analysis pipeline.
-import { ANALYSIS_VERSION } from "@/backend/lib/game-review/config";
-
 // --------------------------------------------------
 // GET GAME REVIEW
 // --------------------------------------------------
@@ -32,7 +31,7 @@ import { ANALYSIS_VERSION } from "@/backend/lib/game-review/config";
 export async function getGameReview(
   request: Request,
   user: AuthUser,
-  context: RouteContext
+  context: RouteContext,
 ) {
   try {
     await connectDB();
@@ -44,10 +43,7 @@ export async function getGameReview(
     // ----------------------------------------------
 
     if (!mongoose.isValidObjectId(gameId)) {
-      return NextResponse.json(
-        { error: "Invalid game ID." },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "Invalid game ID." }, { status: 400 });
     }
 
     // ----------------------------------------------
@@ -60,7 +56,7 @@ export async function getGameReview(
     if (view !== "summary" && view !== "details") {
       return NextResponse.json(
         { error: "Invalid review view." },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -74,10 +70,7 @@ export async function getGameReview(
     });
 
     if (!game) {
-      return NextResponse.json(
-        { error: "Game not found." },
-        { status: 404 }
-      );
+      return NextResponse.json({ error: "Game not found." }, { status: 404 });
     }
 
     // ----------------------------------------------
@@ -111,6 +104,7 @@ export async function getGameReview(
       reviewQuery.select({
         mainlineSignature: 1,
         analysisVersion: 1,
+        depth: 1,
         status: 1,
 
         // Overall player performance.
@@ -200,6 +194,7 @@ export async function getGameReview(
 
     return NextResponse.json({
       review: {
+        depth: review.depth ?? REVIEW_DEPTH,
         white: {
           ...review.white,
           analysis: review.white.analysis,
@@ -215,11 +210,9 @@ export async function getGameReview(
           ply: move.ply,
           classification: move.classification,
 
-          evaluationBeforeWhiteCp:
-            move.evaluationBeforeWhiteCp,
+          evaluationBeforeWhiteCp: move.evaluationBeforeWhiteCp,
 
-          evaluationAfterWhiteCp:
-            move.evaluationAfterWhiteCp,
+          evaluationAfterWhiteCp: move.evaluationAfterWhiteCp,
         })),
       },
 
@@ -231,7 +224,7 @@ export async function getGameReview(
 
     return NextResponse.json(
       { error: "Failed to retrieve game review." },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

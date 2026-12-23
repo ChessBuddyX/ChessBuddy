@@ -19,6 +19,7 @@ import useChessEngine from "@/app/hooks/chess/useChessEngine";
 import { useGameAutosave } from "@/app/hooks/chess/useGameAutosave";
 import { useGameReview } from "@/app/hooks/review/useGameReview";
 import { useGameReviewAnalysis } from "@/app/hooks/review/useGameReviewAnalysis";
+import { REVIEW_DEPTH } from "@/backend/lib/game-review/config";
 
 import {
   useMoveClassification,
@@ -112,16 +113,18 @@ function AnalysisToggle({
       aria-label="Toggle engine analysis"
       title={enabled ? "Turn analysis off" : "Turn analysis on"}
       onClick={onChange}
-      className={`inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-all duration-200 ${enabled
+      className={`inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-all duration-200 ${
+        enabled
           ? "border-gold/60 bg-gold/20 shadow-[0_0_10px_rgba(250,204,21,0.2)]"
           : "border-border bg-background hover:border-purple/50"
-        }`}
+      }`}
     >
       <span
-        className={`size-3.5 rounded-full transition-transform duration-200 ${enabled
+        className={`size-3.5 rounded-full transition-transform duration-200 ${
+          enabled
             ? "translate-x-4 bg-gold shadow-[0_0_8px_var(--gold)]"
             : "translate-x-0.5 bg-muted"
-          }`}
+        }`}
       />
     </button>
   );
@@ -147,10 +150,11 @@ function SidebarTabButton({
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`flex min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-1 border-b-2 px-1.5 py-2.5 text-[11px] font-semibold transition-colors ${active
+      className={`flex min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-1 border-b-2 px-1.5 py-2.5 text-[11px] font-semibold transition-colors ${
+        active
           ? "border-gold bg-background/60 text-gold"
           : "border-transparent text-muted hover:bg-background/40 hover:text-foreground"
-        }`}
+      }`}
     >
       <span className="text-lg">{icon}</span>
       <span className="truncate">{label}</span>
@@ -343,7 +347,16 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
     pv: move.pv.split(" "),
   }));
 
+  const isAfterEngineReady =
+    depth >= 10 || isAfterEngineComplete || Boolean(possibleMate);
+
+  const isBeforeEngineReady =
+    classificationEngine.depth >= 10 ||
+    classificationEngine.isComplete ||
+    Boolean(classificationEngine.possibleMate);
+
   const moveAccuracy = useMoveClassification({
+    isEngineComplete: isBeforeEngineReady && isAfterEngineReady,
     fen: previousFen ?? fen,
     playedMove,
     color: moverColor ?? turn,
@@ -356,14 +369,6 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
     afterMate: possibleMate ? Number(possibleMate) : null,
     scorePerspective: "white",
   });
-
-  const isAfterEngineReady =
-    depth >= 10 || isAfterEngineComplete || Boolean(possibleMate);
-
-  const isBeforeEngineReady =
-    classificationEngine.depth >= 10 ||
-    classificationEngine.isComplete ||
-    Boolean(classificationEngine.possibleMate);
 
   const chessMoveAccuracy = moveAccuracy
     ? ACCURACY_LABELS[moveAccuracy]
@@ -591,12 +596,13 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
         <div className="flex shrink-0 flex-wrap items-center gap-3">
           <div className="flex items-center gap-2 text-xs">
             <span
-              className={`size-2 rounded-full ${status === "saved"
+              className={`size-2 rounded-full ${
+                status === "saved"
                   ? "bg-green-500"
                   : status === "error" || status === "conflict"
                     ? "bg-red-500"
                     : "bg-yellow-500"
-                }`}
+              }`}
             />
 
             <span className="whitespace-nowrap text-muted">{saveStatus}</span>
@@ -641,10 +647,11 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
                     ? "Disable ChessBuddy AI Avatar"
                     : "Enable ChessBuddy AI Avatar"
                 }
-                className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors ${showAvatar
+                className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
+                  showAvatar
                     ? "border-gold/50 bg-gold/15 text-gold shadow-[0_0_12px_rgba(250,204,21,0.12)]"
                     : "border-border bg-background text-muted hover:border-purple/40 hover:text-foreground"
-                  }`}
+                }`}
               >
                 <span>Buddy?</span>
               </button>
@@ -738,19 +745,21 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
 
           {/* Active tab content */}
           <div
-            className={`min-h-0 min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain ${isHistoryCollapsed
+            className={`min-h-0 min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain ${
+              isHistoryCollapsed
                 ? "flex-1"
                 : activeTab === "analysis"
                   ? "max-h-[58%] shrink-0"
                   : "flex-1"
-              }`}
+            }`}
           >
             {/* ANALYSIS TAB */}
             {activeTab === "analysis" && (
               <div className="flex flex-col">
                 <div
-                  className={`flex shrink-0 items-center justify-between gap-3 px-4 py-3 ${showAnalysis ? "border-b border-border" : ""
-                    }`}
+                  className={`flex shrink-0 items-center justify-between gap-3 px-4 py-3 ${
+                    showAnalysis ? "border-b border-border" : ""
+                  }`}
                 >
                   <div className="flex min-w-0 flex-1 items-center gap-3">
                     <AnalysisToggle
@@ -1004,7 +1013,6 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
             {/* GAME REVIEW TAB */}
             {activeTab === "review" && (
               <div className="flex min-h-full flex-col gap-3 p-3.5">
-
                 {gameReview.isLoading && (
                   <div className="flex items-center gap-3 rounded-xl border border-border/80 bg-background/75 p-3.5">
                     <LoaderCircle
@@ -1041,15 +1049,21 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
                         </p>
                       </div>
 
-                      <button
-                        type="button"
-                        onClick={reviewAnalysis.cancelAnalysis}
-                        className="cursor-pointer rounded-md p-1 text-muted transition-colors hover:bg-red-400/10 hover:text-red-400"
-                        aria-label="Cancel game review"
-                        title="Cancel review"
-                      >
-                        <X size={15} />
-                      </button>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <span className="rounded-md border border-gold/25 bg-gold/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-gold tabular-nums">
+                          Depth {REVIEW_DEPTH}
+                        </span>
+
+                        <button
+                          type="button"
+                          onClick={reviewAnalysis.cancelAnalysis}
+                          className="cursor-pointer rounded-md p-1 text-muted transition-colors hover:bg-red-400/10 hover:text-red-400"
+                          aria-label="Cancel game review"
+                          title="Cancel review"
+                        >
+                          <X size={15} />
+                        </button>
+                      </div>
                     </div>
 
                     {reviewAnalysis.isQueued ? (
@@ -1084,6 +1098,25 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
 
                 {gameReview.isReady && gameReview.review && (
                   <div className="space-y-3">
+                    {/* Review metadata & depth */}
+                    <div className="flex items-center justify-between gap-2 rounded-xl border border-border/80 bg-background/75 px-3.5 py-2">
+                      <div className="flex items-center gap-2">
+                        <ChartNoAxesCombined size={14} className="text-gold" />
+                        <span className="text-xs font-semibold text-foreground">
+                          Game Review
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <span className="rounded-md border border-gold/25 bg-gold/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-gold tabular-nums">
+                          Depth {gameReview.review.depth ?? REVIEW_DEPTH}
+                        </span>
+                        <span className="rounded-md border border-border bg-surface px-2 py-0.5 font-mono text-[10px] font-medium text-muted tabular-nums">
+                          {gameReview.review.moves.length} moves
+                        </span>
+                      </div>
+                    </div>
+
                     {/* Player Accuracy */}
                     <div className="grid grid-cols-2 gap-2.5">
                       <div className="rounded-xl border border-border/80 bg-background/75 px-3.5 py-2.5">
@@ -1188,19 +1221,21 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
                               </div>
 
                               <span
-                                className={`text-center text-xs font-semibold tabular-nums ${whiteCount > 0
+                                className={`text-center text-xs font-semibold tabular-nums ${
+                                  whiteCount > 0
                                     ? "text-foreground"
                                     : "text-muted/45"
-                                  }`}
+                                }`}
                               >
                                 {whiteCount}
                               </span>
 
                               <span
-                                className={`text-center text-xs font-semibold tabular-nums ${blackCount > 0
+                                className={`text-center text-xs font-semibold tabular-nums ${
+                                  blackCount > 0
                                     ? "text-foreground"
                                     : "text-muted/45"
-                                  }`}
+                                }`}
                               >
                                 {blackCount}
                               </span>
@@ -1242,11 +1277,17 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
                   !reviewAnalysis.isAnalyzing &&
                   !reviewAnalysis.isQueued && (
                     <div className="rounded-xl border border-border/80 bg-background/75 p-3.5">
-                      <p className="text-xs font-semibold text-foreground">
-                        {gameReview.review
-                          ? "This game has changed."
-                          : "Your game has not been reviewed yet."}
-                      </p>
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-semibold text-foreground">
+                          {gameReview.review
+                            ? "This game has changed."
+                            : "Your game has not been reviewed yet."}
+                        </p>
+
+                        <span className="shrink-0 rounded-md border border-gold/25 bg-gold/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-gold tabular-nums">
+                          Depth {REVIEW_DEPTH}
+                        </span>
+                      </div>
 
                       <p className="mt-1 text-[11px] leading-relaxed text-muted">
                         Start Stockfish analysis to review your moves and
@@ -1287,12 +1328,13 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
 
           {/* GAME HISTORY */}
           <div
-            className={`flex min-h-0 flex-col ${isHistoryCollapsed
+            className={`flex min-h-0 flex-col ${
+              isHistoryCollapsed
                 ? "shrink-0"
                 : activeTab === "analysis"
                   ? "min-h-0 flex-1"
                   : "h-[35%] min-h-40 shrink-0"
-              }`}
+            }`}
           >
             <div
               className={
