@@ -23,7 +23,7 @@ import {
 } from "@/backend/lib/game-review/analysis/pieceActivityAnalysis";
 import {
   analyzeGameSpaceControl,
-} from "@/backend/lib/game-review/analysis/spaceControlAnalysis";
+} from "@/backend/lib/game-review/analysis/space-control/spaceControlAnalysis";
 
 import {
   analyzeGameDevelopment,

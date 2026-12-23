@@ -166,37 +166,58 @@ const gameMetricAnalysisSchema = z.object({
 // SPACE CONTROL ANALYSIS
 // --------------------------------------------------
 
+
+
+const spaceControlPiecePairSchema = z.object({
+  firstSquare: z.string().min(2).max(2),
+  secondSquare: z.string().min(2).max(2),
+});
+
+const spaceControlEvidenceSchema = z.object({
+  controlledSquares: z.array(z.string().min(2).max(2)),
+  stableSquares: z.array(z.string().min(2).max(2)),
+  contestedSquares: z.array(z.string().min(2).max(2)),
+
+  unstableFriendlyPieces: z.array(z.string().min(2).max(2)),
+  defendedFriendlyPieces: z.array(z.string().min(2).max(2)),
+  attackedFriendlyPieces: z.array(z.string().min(2).max(2)),
+
+  connectedPiecePairs: z.array(spaceControlPiecePairSchema),
+  isolatedPieces: z.array(z.string().min(2).max(2)),
+
+  advancedPawns: z.array(z.string().min(2).max(2)),
+  supportedAdvancedPawns: z.array(z.string().min(2).max(2)),
+  unsupportedAdvancedPawns: z.array(z.string().min(2).max(2)),
+  passedPawns: z.array(z.string().min(2).max(2)),
+
+  pressuredOpponentPieces: z.array(z.string().min(2).max(2)),
+});
+
 const spaceControlSnapshotSchema = z.object({
   nodeId: z.string().min(1),
-
   ply: z.number().int().min(0),
+  fen: z.string().min(1),
 
   score: z.number().min(0).max(100),
-
   centralControl: z.number().min(0).max(100),
-
   territoryControl: z.number().min(0).max(100),
-
   pawnSpace: z.number().min(0).max(100),
-
   opponentRestriction: z.number().min(0).max(100),
+
+  evidence: spaceControlEvidenceSchema,
 });
 
 const spaceControlAnalysisSchema = z.object({
   score: z.number().min(0).max(100),
-
   centralControl: z.number().min(0).max(100),
-
   territoryControl: z.number().min(0).max(100),
-
   pawnSpace: z.number().min(0).max(100),
-
   opponentRestriction: z.number().min(0).max(100),
 
   sampledPositions: z.number().int().min(0),
-
   timeline: z.array(spaceControlSnapshotSchema),
 });
+
 
 // --------------------------------------------------
 // DEVELOPMENT ANALYSIS
@@ -204,48 +225,54 @@ const spaceControlAnalysisSchema = z.object({
 
 const developmentSnapshotSchema = z.object({
   nodeId: z.string().min(1),
-
   ply: z.number().int().min(0),
+  fen: z.string().min(1),
 
   score: z.number().min(0).max(100),
 
-  minorPiecesDeveloped: z.number().int().min(0),
+  minorDevelopment: z.number().min(0).max(100),
+  kingSafety: z.number().min(0).max(100),
+  rookActivity: z.number().min(0).max(100),
+  queenActivity: z.number().min(0).max(100),
+  moveEfficiency: z.number().min(0).max(100),
 
+  minorPiecesDeveloped: z.number().int().min(0),
   minorPiecesAvailable: z.number().int().min(0),
 
   castled: z.boolean(),
-
   rooksConnected: z.boolean(),
-
   queenDeveloped: z.boolean(),
-
   repeatedPieceMoves: z.number().int().min(0),
+
+  highlightedSquares: z.array(
+    z.string().regex(/^[a-h][1-8]$/),
+  ),
+
+  explanation: z.string().min(1).max(1000),
 });
 
 const developmentAnalysisSchema = z.object({
   score: z.number().min(0).max(100),
-
   sampledPositions: z.number().int().min(0),
-
   completed: z.boolean(),
-
   completionPly: z.number().int().min(0).nullable(),
 
-  minorPiecesDeveloped: z.number().int().min(0),
+  minorDevelopment: z.number().min(0).max(100),
+  kingSafety: z.number().min(0).max(100),
+  rookActivity: z.number().min(0).max(100),
+  queenActivity: z.number().min(0).max(100),
+  moveEfficiency: z.number().min(0).max(100),
 
+  minorPiecesDeveloped: z.number().int().min(0),
   minorPiecesAvailable: z.number().int().min(0),
 
   castled: z.boolean(),
-
   rooksConnected: z.boolean(),
-
   queenDeveloped: z.boolean(),
-
   repeatedPieceMoves: z.number().int().min(0),
 
   timeline: z.array(developmentSnapshotSchema),
 });
-
 // --------------------------------------------------
 // COMPLETE GAME ANALYSIS BREAKDOWN
 // --------------------------------------------------

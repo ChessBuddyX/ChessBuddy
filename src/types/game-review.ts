@@ -28,17 +28,49 @@ export interface PieceActivityAnalysis {
   outposts: number;
   restriction: number;
 }
+
+
+export interface SpaceControlPiecePair {
+  firstSquare: string;
+  secondSquare: string;
+}
+
+export interface SpaceControlEvidence {
+  controlledSquares: string[];
+  stableSquares: string[];
+  contestedSquares: string[];
+
+  unstableFriendlyPieces: string[];
+  defendedFriendlyPieces: string[];
+  attackedFriendlyPieces: string[];
+
+  connectedPiecePairs: SpaceControlPiecePair[];
+  isolatedPieces: string[];
+
+  advancedPawns: string[];
+  supportedAdvancedPawns: string[];
+  unsupportedAdvancedPawns: string[];
+  passedPawns: string[];
+
+  pressuredOpponentPieces: string[];
+}
+
 export interface SpaceControlMetrics {
-  score: number;
-  centralControl: number;
-  territoryControl: number;
+   score: number;
+  squareInfluence: number;
+  controlStability: number;
+  pieceCoordination: number;
   pawnSpace: number;
   opponentRestriction: number;
+  centralControl: number;
+  territoryControl: number;
 }
 
 export interface SpaceControlSnapshot extends SpaceControlMetrics {
   nodeId: string;
   ply: number;
+  fen: string;
+  evidence: SpaceControlEvidence;
 }
 
 export interface SpaceControlAnalysis extends SpaceControlMetrics {
@@ -46,31 +78,49 @@ export interface SpaceControlAnalysis extends SpaceControlMetrics {
   timeline: SpaceControlSnapshot[];
 }
 
-export interface DevelopmentSnapshot {
+export interface DevelopmentMetricScores {
+  minorDevelopment: number;
+  kingSafety: number;
+  rookActivity: number;
+  queenActivity: number;
+  moveEfficiency: number;
+}
+
+export interface DevelopmentSnapshot extends DevelopmentMetricScores {
   nodeId: string;
   ply: number;
+  fen: string;
   score: number;
+
   minorPiecesDeveloped: number;
   minorPiecesAvailable: number;
+
   castled: boolean;
   rooksConnected: boolean;
   queenDeveloped: boolean;
   repeatedPieceMoves: number;
+
+  highlightedSquares: string[];
+  explanation: string;
 }
 
-export interface DevelopmentAnalysis {
+export interface DevelopmentAnalysis extends DevelopmentMetricScores {
   score: number;
   sampledPositions: number;
   completed: boolean;
   completionPly: number | null;
+
   minorPiecesDeveloped: number;
   minorPiecesAvailable: number;
+
   castled: boolean;
   rooksConnected: boolean;
   queenDeveloped: boolean;
   repeatedPieceMoves: number;
+
   timeline: DevelopmentSnapshot[];
 }
+
 export type TacticalColor = "w" | "b";
 
 export type TacticalEventType =

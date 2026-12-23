@@ -1,453 +1,891 @@
-
 import { Chess, SQUARES } from "chess.js";
+import type { Square } from "chess.js";
 
 import type {
-    DevelopmentAnalysis,
-    DevelopmentSnapshot,
+  DevelopmentAnalysis,
+  DevelopmentSnapshot,
+  DevelopmentMetricScores,
 } from "@/types/game-review";
 
-import type {
-    MainlineData,
-} from "@/backend/lib/games/getMainline";
+import type { MainlineData } from "@/backend/lib/games/getMainline";
 
 type Color = "w" | "b";
 type PieceType = "n" | "b" | "q" | "r" | "k";
 
 interface TrackedPiece {
-    id: string;
-    color: Color;
-    type: PieceType;
-    originalSquare: string;
-    moves: number;
+  id: string;
+  color: Color;
+  type: PieceType;
+  originalSquare: Square;
+  moves: number;
 }
 
-interface PlayerDevelopmentState {
-    color: Color;
-    pieces: Map<string, TrackedPiece>;
-    squareToPieceId: Map<string, string>;
-    castled: boolean;
-    kingMoved: boolean;
-    repeatedPieceMoves: number;
-    snapshots: DevelopmentSnapshot[];
-    completionPly: number | null;
+interface PlayerState {
+  color: Color;
+  pieces: Map<string, TrackedPiece>;
+  squareToPieceId: Map<Square, string>;
+  castled: boolean;
+  repeatedPieceMoves: number;
+  relevantPieceMoves: number;
+  firstMinorMoves: number;
+  queenMoves: number;
+  snapshots: DevelopmentSnapshot[];
+  completionPly: number | null;
 }
 
-interface DevelopmentMetrics {
-    score: number;
-    minorPiecesDeveloped: number;
-    minorPiecesAvailable: number;
-    castled: boolean;
-    rooksConnected: boolean;
-    queenDeveloped: boolean;
-    repeatedPieceMoves: number;
+interface PieceAtSquare {
+  piece: TrackedPiece;
+  square: Square;
 }
+
+const WEIGHTS = {
+  minorDevelopment: 0.35,
+  kingSafety: 0.25,
+  rookActivity: 0.15,
+  queenActivity: 0.1,
+  moveEfficiency: 0.15,
+} as const;
 
 const clamp = (value: number): number =>
-    Math.max(0, Math.min(100, value));
+  Math.max(0, Math.min(100, value));
 
 const round = (value: number): number =>
-    Number(value.toFixed(2));
+  Number(value.toFixed(2));
 
-function findSquare(value: string) {
-    return SQUARES.find((square) => square === value);
+function isPieceType(value: string): value is PieceType {
+  return ["n", "b", "q", "r", "k"].includes(value);
+}
+
+function getSquare(value: string): Square | null {
+  return SQUARES.find((square) => square === value) ?? null;
+}
+
+function getEnemyColor(color: Color): Color {
+  return color === "w" ? "b" : "w";
+}
+
+function getFile(square: Square): number {
+  return square.charCodeAt(0) - "a".charCodeAt(0);
+}
+
+function getRank(square: Square): number {
+  return Number(square[1]) - 1;
+}
+
+function getCentrality(square: Square): number {
+  const fileDistance = Math.abs(getFile(square) - 3.5);
+  const rankDistance = Math.abs(getRank(square) - 3.5);
+  const distance = fileDistance + rankDistance;
+
+  return clamp((1 - distance / 7) * 100);
 }
 
 function createPlayerState(
-    fen: string,
-    color: Color,
-): PlayerDevelopmentState {
-    const chess = new Chess(fen);
-    const pieces = new Map<string, TrackedPiece>();
-    const squareToPieceId = new Map<string, string>();
+  fen: string,
+  color: Color,
+): PlayerState {
+  const chess = new Chess(fen);
+  const pieces = new Map<string, TrackedPiece>();
+  const squareToPieceId = new Map<Square, string>();
 
-    for (const square of SQUARES) {
-        const piece = chess.get(square);
+  for (const square of SQUARES) {
+    const piece = chess.get(square);
 
-        if (
-            !piece ||
-            piece.color !== color ||
-            !["n", "b", "q", "r", "k"].includes(piece.type)
-        ) {
-            continue;
-        }
-
-        const id = `${color}-${piece.type}-${square}`;
-
-        pieces.set(id, {
-            id,
-            color,
-            type: piece.type as PieceType,
-            originalSquare: square,
-            moves: 0,
-        });
-
-        squareToPieceId.set(square, id);
+    if (
+      !piece ||
+      piece.color !== color ||
+      !isPieceType(piece.type)
+    ) {
+      continue;
     }
 
-    return {
-        color,
-        pieces,
-        squareToPieceId,
-        castled: false,
-        kingMoved: false,
-        repeatedPieceMoves: 0,
-        snapshots: [],
-        completionPly: null,
-    };
+    const id = `${color}-${piece.type}-${square}`;
+
+    pieces.set(id, {
+      id,
+      color,
+      type: piece.type,
+      originalSquare: square,
+      moves: 0,
+    });
+
+    squareToPieceId.set(square, id);
+  }
+
+  return {
+    color,
+    pieces,
+    squareToPieceId,
+    castled: false,
+    repeatedPieceMoves: 0,
+    relevantPieceMoves: 0,
+    firstMinorMoves: 0,
+    queenMoves: 0,
+    snapshots: [],
+    completionPly: null,
+  };
 }
 
 function getAlivePieces(
-    chess: Chess,
-    state: PlayerDevelopmentState,
-): TrackedPiece[] {
-    const alive: TrackedPiece[] = [];
+  chess: Chess,
+  state: PlayerState,
+): PieceAtSquare[] {
+  const result: PieceAtSquare[] = [];
 
-    for (const [square, id] of state.squareToPieceId) {
-        const piece = chess.get(findSquare(square)!);
-        const tracked = state.pieces.get(id);
+  for (const [square, id] of state.squareToPieceId) {
+    const pieceOnBoard = chess.get(square);
+    const trackedPiece = state.pieces.get(id);
+
+    if (
+      pieceOnBoard &&
+      trackedPiece &&
+      pieceOnBoard.color === state.color
+    ) {
+      result.push({
+        piece: trackedPiece,
+        square,
+      });
+    }
+  }
+
+  return result;
+}
+
+function getLegalMobility(
+  chess: Chess,
+  square: Square,
+): number {
+  return chess.moves({
+    square,
+    verbose: true,
+  }).length;
+}
+
+function getAttackPressure(
+  chess: Chess,
+  square: Square,
+  attacker: Color,
+): number {
+  return chess.attackers(square, attacker).length;
+}
+
+function getMinorDevelopment(
+  chess: Chess,
+  state: PlayerState,
+  alive: PieceAtSquare[],
+): {
+  score: number;
+  developed: number;
+  available: number;
+  squares: Square[];
+} {
+  const minors = alive.filter(
+    ({ piece }) =>
+      piece.type === "n" || piece.type === "b",
+  );
+
+  if (minors.length === 0) {
+    return {
+      score: 100,
+      developed: 0,
+      available: 0,
+      squares: [],
+    };
+  }
+
+  let total = 0;
+  let developed = 0;
+  const squares: Square[] = [];
+
+  for (const { piece, square } of minors) {
+    const mobility = getLegalMobility(chess, square);
+    const mobilityScore = clamp((mobility / 8) * 100);
+
+    const centralityScore = getCentrality(square);
+
+    const enemyPressure = getAttackPressure(
+      chess,
+      square,
+      getEnemyColor(state.color),
+    );
+
+    const friendlySupport = getAttackPressure(
+      chess,
+      square,
+      state.color,
+    );
+
+    const safetyScore = clamp(
+      100 - enemyPressure * 30 + friendlySupport * 8,
+    );
+
+    const displacementScore =
+      square === piece.originalSquare ? 0 : 100;
+
+    const pieceScore =
+      displacementScore * 0.35 +
+      mobilityScore * 0.25 +
+      centralityScore * 0.2 +
+      safetyScore * 0.2;
+
+    total += pieceScore;
+    squares.push(square);
+
+    if (
+      square !== piece.originalSquare &&
+      mobility >= 2
+    ) {
+      developed++;
+    }
+  }
+
+  return {
+    score: round(total / minors.length),
+    developed,
+    available: minors.length,
+    squares,
+  };
+}
+
+function getKingSquare(
+  chess: Chess,
+  color: Color,
+): Square | null {
+  for (const square of SQUARES) {
+    const piece = chess.get(square);
+
+    if (
+      piece?.type === "k" &&
+      piece.color === color
+    ) {
+      return square;
+    }
+  }
+
+  return null;
+}
+
+function getKingSafety(
+  chess: Chess,
+  color: Color,
+): {
+  score: number;
+  squares: Square[];
+} {
+  const kingSquare = getKingSquare(chess, color);
+
+  if (!kingSquare) {
+    return { score: 0, squares: [] };
+  }
+
+  const direction = color === "w" ? 1 : -1;
+  const kingFile = getFile(kingSquare);
+  const kingRank = getRank(kingSquare);
+
+  const shieldSquares: Square[] = [];
+
+  for (let fileOffset = -1; fileOffset <= 1; fileOffset++) {
+    const file = kingFile + fileOffset;
+    const rank = kingRank + direction;
+
+    if (file < 0 || file > 7 || rank < 0 || rank > 7) {
+      continue;
+    }
+
+    const square = getSquare(
+      `${String.fromCharCode("a".charCodeAt(0) + file)}${rank + 1}`,
+    );
+
+    if (square) shieldSquares.push(square);
+  }
+
+  const shieldPawns = shieldSquares.filter((square) => {
+    const piece = chess.get(square);
+
+    return (
+      piece?.type === "p" &&
+      piece.color === color
+    );
+  }).length;
+
+  const kingZone: Square[] = [kingSquare];
+
+  for (let fileOffset = -1; fileOffset <= 1; fileOffset++) {
+    for (let rankOffset = -1; rankOffset <= 1; rankOffset++) {
+      if (fileOffset === 0 && rankOffset === 0) continue;
+
+      const file = kingFile + fileOffset;
+      const rank = kingRank + rankOffset;
+
+      if (file < 0 || file > 7 || rank < 0 || rank > 7) {
+        continue;
+      }
+
+      const square = getSquare(
+        `${String.fromCharCode("a".charCodeAt(0) + file)}${rank + 1}`,
+      );
+
+      if (square) kingZone.push(square);
+    }
+  }
+
+  const enemy = getEnemyColor(color);
+
+  const attackedZoneSquares = kingZone.filter(
+    (square) => getAttackPressure(chess, square, enemy) > 0,
+  ).length;
+
+  const kingFileLetter = kingSquare[0];
+
+  let friendlyPawnsOnFile = 0;
+  let enemyPawnsOnFile = 0;
+
+  for (const square of SQUARES) {
+    if (square[0] !== kingFileLetter) continue;
+
+    const piece = chess.get(square);
+
+    if (piece?.type !== "p") continue;
+
+    if (piece.color === color) friendlyPawnsOnFile++;
+    else enemyPawnsOnFile++;
+  }
+
+  const fileClosureScore =
+    friendlyPawnsOnFile > 0
+      ? 100
+      : enemyPawnsOnFile > 0
+        ? 65
+        : 25;
+
+  const pawnShieldScore = (shieldPawns / 3) * 100;
+
+  const attackSafetyScore = clamp(
+    100 - attackedZoneSquares * 18,
+  );
+
+  const score =
+    pawnShieldScore * 0.4 +
+    attackSafetyScore * 0.4 +
+    fileClosureScore * 0.2;
+
+  return {
+    score: round(clamp(score)),
+    squares: [kingSquare, ...shieldSquares],
+  };
+}
+
+function isLineClear(
+  chess: Chess,
+  first: Square,
+  second: Square,
+): boolean {
+  const fileDelta = getFile(second) - getFile(first);
+  const rankDelta = getRank(second) - getRank(first);
+
+  if (fileDelta !== 0 && rankDelta !== 0) return false;
+
+  const fileStep = Math.sign(fileDelta);
+  const rankStep = Math.sign(rankDelta);
+
+  let file = getFile(first) + fileStep;
+  let rank = getRank(first) + rankStep;
+
+  while (
+    file !== getFile(second) ||
+    rank !== getRank(second)
+  ) {
+    const square = getSquare(
+      `${String.fromCharCode("a".charCodeAt(0) + file)}${rank + 1}`,
+    );
+
+    if (square && chess.get(square)) return false;
+
+    file += fileStep;
+    rank += rankStep;
+  }
+
+  return true;
+}
+
+function getRookActivity(
+  chess: Chess,
+  state: PlayerState,
+  alive: PieceAtSquare[],
+): {
+  score: number;
+  connected: boolean;
+  squares: Square[];
+} {
+  const rooks = alive.filter(
+    ({ piece }) => piece.type === "r",
+  );
+
+  if (rooks.length === 0) {
+    return {
+      score: 100,
+      connected: true,
+      squares: [],
+    };
+  }
+
+  let total = 0;
+  let connected = false;
+  const squares = rooks.map(({ square }) => square);
+
+  for (const { square } of rooks) {
+    const mobility = getLegalMobility(chess, square);
+    const mobilityScore = clamp((mobility / 14) * 100);
+
+    const file = square[0];
+
+    let friendlyPawns = 0;
+    let enemyPawns = 0;
+
+    for (const candidate of SQUARES) {
+      if (candidate[0] !== file) continue;
+
+      const piece = chess.get(candidate);
+
+      if (piece?.type !== "p") continue;
+
+      if (piece.color === state.color) friendlyPawns++;
+      else enemyPawns++;
+    }
+
+    const fileActivity =
+      friendlyPawns === 0
+        ? enemyPawns === 0
+          ? 100
+          : 75
+        : 25;
+
+    const seventhRank =
+      state.color === "w"
+        ? square[1] === "7"
+        : square[1] === "2";
+
+    const rankActivity = seventhRank ? 100 : 35;
+
+    const enemyPressure = getAttackPressure(
+      chess,
+      square,
+      getEnemyColor(state.color),
+    );
+
+    const safetyScore = clamp(100 - enemyPressure * 35);
+
+    total +=
+      mobilityScore * 0.3 +
+      fileActivity * 0.3 +
+      rankActivity * 0.2 +
+      safetyScore * 0.2;
+  }
+
+  if (rooks.length >= 2) {
+    for (let first = 0; first < rooks.length; first++) {
+      for (let second = first + 1; second < rooks.length; second++) {
+        const firstRook = rooks[first];
+        const secondRook = rooks[second];
 
         if (
-            piece &&
-            tracked &&
-            piece.color === state.color
+          firstRook &&
+          secondRook &&
+          isLineClear(chess, firstRook.square, secondRook.square)
         ) {
-            alive.push(tracked);
+          connected = true;
         }
+      }
     }
+  } else {
+    // A captured rook should not automatically count as a failure.
+    connected = true;
+  }
 
-    return alive;
+  const connectionBonus = connected ? 8 : 0;
+
+  return {
+    score: round(clamp(total / rooks.length + connectionBonus)),
+    connected,
+    squares,
+  };
 }
 
-function getRookConnection(
-    chess: Chess,
-    state: PlayerDevelopmentState,
-): boolean {
-    const rooks = getAlivePieces(chess, state).filter(
-        (piece) => piece.type === "r",
-    );
-
-    // A missing rook should not count against development.
-    if (rooks.length < 2) {
-        return true;
-    }
-
-    const rookSquares = rooks
-        .map((rook) => {
-            for (const [square, id] of state.squareToPieceId) {
-                if (id === rook.id) return square;
-            }
-
-            return null;
-        })
-        .filter((square): square is string => square !== null);
-
-    if (rookSquares.length < 2) return true;
-
-    const [first, second] = rookSquares;
-
-    if (first[1] !== second[1]) return false;
-
-    const firstFile = first.charCodeAt(0);
-    const secondFile = second.charCodeAt(0);
-
-    const start = Math.min(firstFile, secondFile);
-    const end = Math.max(firstFile, secondFile);
-
-    for (let file = start + 1; file < end; file++) {
-        const square = `${String.fromCharCode(file)}${first[1]}`;
-        const parsedSquare = findSquare(square);
-
-        if (parsedSquare && chess.get(parsedSquare)) {
-            return false;
-        }
-    }
-
-    return true;
-}
-
-function getQueenDevelopment(
-    chess: Chess,
-    state: PlayerDevelopmentState,
+function getQueenActivity(
+  chess: Chess,
+  state: PlayerState,
+  alive: PieceAtSquare[],
 ): {
-    developed: boolean;
-    score: number;
+  score: number;
+  developed: boolean;
+  squares: Square[];
 } {
-    const queen = getAlivePieces(chess, state).find(
-        (piece) => piece.type === "q",
-    );
+  const queen = alive.find(
+    ({ piece }) => piece.type === "q",
+  );
 
-    if (!queen) {
-        return { developed: false, score: 60 };
-    }
-
-    const square = [...state.squareToPieceId.entries()]
-        .find(([, id]) => id === queen.id)?.[0];
-
-    if (!square || queen.moves === 0) {
-        return { developed: false, score: 60 };
-    }
-
+  if (!queen) {
     return {
-        developed: square !== queen.originalSquare,
-        score: queen.moves > 1 ? 65 : 100,
+      score: 100,
+      developed: false,
+      squares: [],
     };
+  }
+
+  const mobility = getLegalMobility(chess, queen.square);
+  const mobilityScore = clamp((mobility / 24) * 100);
+
+  const centralityScore = getCentrality(queen.square);
+
+  const enemyPressure = getAttackPressure(
+    chess,
+    queen.square,
+    getEnemyColor(state.color),
+  );
+
+  const safetyScore = clamp(100 - enemyPressure * 45);
+
+  const displaced =
+    queen.square !== queen.piece.originalSquare;
+
+  // A queen that leaves its starting square but is repeatedly attacked
+  // should not receive a high activity score.
+  const developmentScore = displaced ? 100 : 20;
+
+  const score =
+    mobilityScore * 0.3 +
+    centralityScore * 0.2 +
+    safetyScore * 0.3 +
+    developmentScore * 0.2;
+
+  return {
+    score: round(clamp(score)),
+    developed: displaced && enemyPressure === 0,
+    squares: [queen.square],
+  };
+}
+
+function getMoveEfficiency(
+  state: PlayerState,
+): number {
+  if (state.relevantPieceMoves === 0) return 100;
+
+  const usefulRatio =
+    state.firstMinorMoves / state.relevantPieceMoves;
+
+  const repeatRatio =
+    state.repeatedPieceMoves / state.relevantPieceMoves;
+
+  const earlyQueenRatio =
+    state.queenMoves / state.relevantPieceMoves;
+
+  return round(
+    clamp(
+      100 * (
+        usefulRatio *
+        (1 - Math.min(0.75, repeatRatio * 0.2)) *
+        (1 - Math.min(0.6, earlyQueenRatio * 0.12))
+      ),
+    ),
+  );
+}
+
+/**
+ * Weighted geometric mean:
+ *
+ * D = Π(max(ε, metric_i / 100) ^ weight_i) × 100
+ *
+ * The geometric mean penalizes a severe weakness more than an
+ * arithmetic mean, while retaining a normalized 0–100 score.
+ */
+function calculateCompositeScore(
+  metrics: DevelopmentMetricScores,
+): number {
+  const values = [
+    [metrics.minorDevelopment, WEIGHTS.minorDevelopment],
+    [metrics.kingSafety, WEIGHTS.kingSafety],
+    [metrics.rookActivity, WEIGHTS.rookActivity],
+    [metrics.queenActivity, WEIGHTS.queenActivity],
+    [metrics.moveEfficiency, WEIGHTS.moveEfficiency],
+  ] as const;
+
+  const logarithmicScore = values.reduce(
+    (total, [score, weight]) => {
+      const normalized = Math.max(score / 100, 0.01);
+      return total + weight * Math.log(normalized);
+    },
+    0,
+  );
+
+  return round(clamp(Math.exp(logarithmicScore) * 100));
 }
 
 function getMetrics(
-    chess: Chess,
-    state: PlayerDevelopmentState,
-): DevelopmentMetrics {
-    const alive = getAlivePieces(chess, state);
+  chess: Chess,
+  state: PlayerState,
+): {
+  metrics: DevelopmentMetricScores;
+  minorPiecesDeveloped: number;
+  minorPiecesAvailable: number;
+  castled: boolean;
+  rooksConnected: boolean;
+  queenDeveloped: boolean;
+  repeatedPieceMoves: number;
+  highlightedSquares: string[];
+} {
+  const alive = getAlivePieces(chess, state);
 
-    const minorPieces = alive.filter(
-        (piece) => piece.type === "n" || piece.type === "b",
-    );
+  const minor = getMinorDevelopment(chess, state, alive);
+  const king = getKingSafety(chess, state.color);
+  const rooks = getRookActivity(chess, state, alive);
+  const queen = getQueenActivity(chess, state, alive);
 
-    const developedMinorPieces = minorPieces.filter((piece) => {
-        const square = [...state.squareToPieceId.entries()]
-            .find(([, id]) => id === piece.id)?.[0];
+  const metrics: DevelopmentMetricScores = {
+    minorDevelopment: minor.score,
+    kingSafety: king.score,
+    rookActivity: rooks.score,
+    queenActivity: queen.score,
+    moveEfficiency: getMoveEfficiency(state),
+  };
 
-        return (
-            piece.moves > 0 &&
-            square !== undefined &&
-            square !== piece.originalSquare
-        );
-    });
-
-    const minorPiecesAvailable = minorPieces.length;
-    const minorPiecesDeveloped = developedMinorPieces.length;
-
-    const minorDevelopment =
-        minorPiecesAvailable === 0
-            ? 100
-            : (minorPiecesDeveloped / minorPiecesAvailable) * 100;
-
-    const kingSafety = state.castled
-        ? 100
-        : state.kingMoved
-            ? 55
-            : 70;
-
-    const rooksConnected = getRookConnection(chess, state);
-    const rookScore = rooksConnected ? 100 : 0;
-
-    const queen = getQueenDevelopment(chess, state);
-
-    const efficiency = clamp(
-        100 - state.repeatedPieceMoves * 20,
-    );
-
-    const score = clamp(
-        minorDevelopment * 0.40 +
-        kingSafety * 0.20 +
-        rookScore * 0.15 +
-        queen.score * 0.10 +
-        efficiency * 0.15,
-    );
-
-    return {
-        score: round(score),
-        minorPiecesDeveloped,
-        minorPiecesAvailable,
-        castled: state.castled,
-        rooksConnected,
-        queenDeveloped: queen.developed,
-        repeatedPieceMoves: state.repeatedPieceMoves,
-    };
+  return {
+    metrics,
+    minorPiecesDeveloped: minor.developed,
+    minorPiecesAvailable: minor.available,
+    castled: state.castled,
+    rooksConnected: rooks.connected,
+    queenDeveloped: queen.developed,
+    repeatedPieceMoves: state.repeatedPieceMoves,
+    highlightedSquares: [
+      ...minor.squares,
+      ...king.squares,
+      ...rooks.squares,
+      ...queen.squares,
+    ],
+  };
 }
 
 function moveTrackedPiece(
-    state: PlayerDevelopmentState,
-    from: string,
-    to: string,
+  state: PlayerState,
+  from: Square,
+  to: Square,
 ): void {
-    const id = state.squareToPieceId.get(from);
+  const id = state.squareToPieceId.get(from);
 
-    if (!id) return;
+  if (!id) return;
 
-    const piece = state.pieces.get(id);
+  const piece = state.pieces.get(id);
 
-    if (!piece) return;
+  if (!piece) return;
 
-    if (piece.moves > 0) {
-        state.repeatedPieceMoves++;
-    }
+  if (piece.moves > 0) {
+    state.repeatedPieceMoves++;
+  } else if (piece.type === "n" || piece.type === "b") {
+    state.firstMinorMoves++;
+  }
 
-    piece.moves++;
+  if (
+    piece.type === "n" ||
+    piece.type === "b" ||
+    piece.type === "q" ||
+    piece.type === "r"
+  ) {
+    state.relevantPieceMoves++;
+  }
 
-    state.squareToPieceId.delete(from);
-    state.squareToPieceId.delete(to);
-    state.squareToPieceId.set(to, id);
+  if (piece.type === "q") {
+    state.queenMoves++;
+  }
 
-    if (piece.type === "k") {
-        state.kingMoved = true;
-    }
+  piece.moves++;
+
+  state.squareToPieceId.delete(from);
+  state.squareToPieceId.delete(to);
+  state.squareToPieceId.set(to, id);
 }
 
-function applyMoveToTracker(
-    state: PlayerDevelopmentState,
-    from: string,
-    to: string,
-    color: Color,
+function applyTrackedMove(
+  state: PlayerState,
+  from: Square,
+  to: Square,
+  color: Color,
 ): void {
-    const kingSideCastle =
-        from === (color === "w" ? "e1" : "e8") &&
-        to === (color === "w" ? "g1" : "g8");
+  const kingStart = color === "w" ? "e1" : "e8";
+  const kingSideTarget = color === "w" ? "g1" : "g8";
+  const queenSideTarget = color === "w" ? "c1" : "c8";
 
-    const queenSideCastle =
-        from === (color === "w" ? "e1" : "e8") &&
-        to === (color === "w" ? "c1" : "c8");
+  const isKingSideCastle =
+    from === kingStart && to === kingSideTarget;
 
-    moveTrackedPiece(state, from, to);
+  const isQueenSideCastle =
+    from === kingStart && to === queenSideTarget;
 
-    if (kingSideCastle || queenSideCastle) {
-        state.castled = true;
+  moveTrackedPiece(state, from, to);
 
-        const rank = color === "w" ? "1" : "8";
+  if (!isKingSideCastle && !isQueenSideCastle) return;
 
-        const rookFrom = kingSideCastle
-            ? `h${rank}`
-            : `a${rank}`;
+  state.castled = true;
 
-        const rookTo = kingSideCastle
-            ? `f${rank}`
-            : `d${rank}`;
+  const rank = color === "w" ? "1" : "8";
+  const rookFrom = getSquare(
+    `${isKingSideCastle ? "h" : "a"}${rank}`,
+  );
+  const rookTo = getSquare(
+    `${isKingSideCastle ? "f" : "d"}${rank}`,
+  );
 
-        moveTrackedPiece(state, rookFrom, rookTo);
-    }
+  if (rookFrom && rookTo) {
+    moveTrackedPiece(state, rookFrom, rookTo);
+  }
 }
 
 function captureSnapshot(
-    chess: Chess,
-    state: PlayerDevelopmentState,
-    nodeId: string,
-    ply: number,
+  chess: Chess,
+  state: PlayerState,
+  nodeId: string,
+  ply: number,
+  fen: string,
 ): void {
-    const metrics = getMetrics(chess, state);
+  const result = getMetrics(chess, state);
+  const score = calculateCompositeScore(result.metrics);
 
-    state.snapshots.push({
-        nodeId,
-        ply,
-        score: metrics.score,
-        minorPiecesDeveloped: metrics.minorPiecesDeveloped,
-        minorPiecesAvailable: metrics.minorPiecesAvailable,
-        castled: metrics.castled,
-        rooksConnected: metrics.rooksConnected,
-        queenDeveloped: metrics.queenDeveloped,
-        repeatedPieceMoves: metrics.repeatedPieceMoves,
-    });
+  const allSurvivingMinorsDeveloped =
+    result.minorPiecesAvailable === 0 ||
+    result.minorPiecesDeveloped === result.minorPiecesAvailable;
 
-    const allMinorsDeveloped =
-        metrics.minorPiecesAvailable === 0 ||
-        metrics.minorPiecesDeveloped === metrics.minorPiecesAvailable;
+  if (
+    state.completionPly === null &&
+    allSurvivingMinorsDeveloped
+  ) {
+    state.completionPly = ply;
+  }
 
-    if (
-        state.completionPly === null &&
-        allMinorsDeveloped
-    ) {
-        state.completionPly = ply;
-    }
+  const metricDescriptions = [
+    `Minor-piece development: ${result.metrics.minorDevelopment.toFixed(1)}%.`,
+    `King safety: ${result.metrics.kingSafety.toFixed(1)}%.`,
+    `Rook activity: ${result.metrics.rookActivity.toFixed(1)}%.`,
+    `Queen activity: ${result.metrics.queenActivity.toFixed(1)}%.`,
+    `Move efficiency: ${result.metrics.moveEfficiency.toFixed(1)}%.`,
+  ];
+
+  const snapshot: DevelopmentSnapshot = {
+    nodeId,
+    ply,
+    fen,
+    score,
+    ...result.metrics,
+    minorPiecesDeveloped: result.minorPiecesDeveloped,
+    minorPiecesAvailable: result.minorPiecesAvailable,
+    castled: result.castled,
+    rooksConnected: result.rooksConnected,
+    queenDeveloped: result.queenDeveloped,
+    repeatedPieceMoves: result.repeatedPieceMoves,
+    highlightedSquares: [...new Set(result.highlightedSquares)],
+    explanation: metricDescriptions.join(" "),
+  };
+
+  state.snapshots.push(snapshot);
 }
 
-function finalize(
-    state: PlayerDevelopmentState,
-): DevelopmentAnalysis {
-    const timeline = state.snapshots;
-    const count = timeline.length;
+function finalize(state: PlayerState): DevelopmentAnalysis {
+  const timeline = state.snapshots;
+  const latest = timeline.at(-1);
 
-    const latest = timeline.at(-1);
+  const averageScore =
+    timeline.length === 0
+      ? 0
+      : timeline.reduce(
+          (total, item) => total + item.score,
+          0,
+        ) / timeline.length;
 
-    const averageScore =
-        count === 0
-            ? 0
-            : timeline.reduce((total, item) => total + item.score, 0) / count;
-
-    return {
-        score: round(averageScore),
-        sampledPositions: count,
-        completed: state.completionPly !== null,
-        completionPly: state.completionPly,
-        minorPiecesDeveloped: latest?.minorPiecesDeveloped ?? 0,
-        minorPiecesAvailable: latest?.minorPiecesAvailable ?? 0,
-        castled: latest?.castled ?? false,
-        rooksConnected: latest?.rooksConnected ?? false,
-        queenDeveloped: latest?.queenDeveloped ?? false,
-        repeatedPieceMoves: latest?.repeatedPieceMoves ?? 0,
-        timeline,
-    };
+  return {
+    score: round(averageScore),
+    sampledPositions: timeline.length,
+    completed: state.completionPly !== null,
+    completionPly: state.completionPly,
+    minorPiecesDeveloped: latest?.minorPiecesDeveloped ?? 0,
+    minorPiecesAvailable: latest?.minorPiecesAvailable ?? 0,
+    castled: latest?.castled ?? false,
+    rooksConnected: latest?.rooksConnected ?? false,
+    queenDeveloped: latest?.queenDeveloped ?? false,
+    repeatedPieceMoves: latest?.repeatedPieceMoves ?? 0,
+    minorDevelopment: latest?.minorDevelopment ?? 0,
+    kingSafety: latest?.kingSafety ?? 0,
+    rookActivity: latest?.rookActivity ?? 0,
+    queenActivity: latest?.queenActivity ?? 0,
+    moveEfficiency: latest?.moveEfficiency ?? 0,
+    timeline,
+  };
 }
 
 export function analyzeGameDevelopment(
-    mainline: MainlineData,
+  mainline: MainlineData,
 ): {
-    white: DevelopmentAnalysis;
-    black: DevelopmentAnalysis;
+  white: DevelopmentAnalysis;
+  black: DevelopmentAnalysis;
 } {
-    const chess = new Chess(mainline.startingFen);
+  const white = createPlayerState(mainline.startingFen, "w");
+  const black = createPlayerState(mainline.startingFen, "b");
 
-    const white = createPlayerState(mainline.startingFen, "w");
-    const black = createPlayerState(mainline.startingFen, "b");
+  let chess = new Chess(mainline.startingFen);
 
-    captureSnapshot(chess, white, "root", 0);
-    captureSnapshot(chess, black, "root", 0);
+  captureSnapshot(chess, white, "root", 0, mainline.startingFen);
+  captureSnapshot(chess, black, "root", 0, mainline.startingFen);
 
-    for (const move of mainline.moves) {
-        // Development is an opening / early-middlegame metric.
-        // Stop after move 15 for each side.
-        if (move.ply > 30) break;
+  for (const move of mainline.moves) {
+    // Measure the opening and early middlegame only.
+    if (move.ply > 30) break;
 
-        const from = findSquare(move.uci.slice(0, 2));
-        const to = findSquare(move.uci.slice(2, 4));
+    const from = getSquare(move.uci.slice(0, 2));
+    const to = getSquare(move.uci.slice(2, 4));
 
-        if (!from || !to) {
-            throw new Error(`Invalid UCI move: ${move.uci}`);
-        }
-
-        const promotion = move.uci.slice(4, 5);
-
-        const movingColor = chess.turn();
-
-        const movingPiece = chess.get(from);
-
-        if (!movingPiece) {
-            throw new Error(`No piece found on ${from}.`);
-        }
-
-        const capturedPiece = chess.get(to);
-
-        if (capturedPiece) {
-            const capturedId =
-                movingColor === "w"
-                    ? black.squareToPieceId.get(to)
-                    : white.squareToPieceId.get(to);
-
-            if (capturedId) {
-                const capturedState =
-                    movingColor === "w" ? black : white;
-
-                capturedState.squareToPieceId.delete(to);
-            }
-        }
-
-        chess.move({
-            from,
-            to,
-            ...(promotion ? { promotion } : {}),
-        });
-
-        applyMoveToTracker(
-            movingColor === "w" ? white : black,
-            from,
-            to,
-            movingColor,
-        );
-
-        captureSnapshot(chess, white, move.nodeId, move.ply);
-        captureSnapshot(chess, black, move.nodeId, move.ply);
+    if (!from || !to) {
+      throw new Error(`Invalid UCI move: ${move.uci}`);
     }
 
-    return {
-        white: finalize(white),
-        black: finalize(black),
-    };
+    const movingColor = chess.turn();
+    const movingPiece = chess.get(from);
+
+    if (!movingPiece) {
+      throw new Error(`No piece found on ${from}.`);
+    }
+
+    const movingState = movingColor === "w" ? white : black;
+    const opponentState = movingColor === "w" ? black : white;
+
+    // Remove captured tracked pieces from their original identity map.
+    const capturedId = opponentState.squareToPieceId.get(to);
+
+    if (capturedId) {
+      opponentState.squareToPieceId.delete(to);
+    }
+
+    applyTrackedMove(movingState, from, to, movingColor);
+
+    // The saved mainline FEN is authoritative and also handles
+    // en-passant, castling rights and promotion state.
+    chess = new Chess(move.afterFen);
+
+    captureSnapshot(
+      chess,
+      white,
+      move.nodeId,
+      move.ply,
+      move.afterFen,
+    );
+
+    captureSnapshot(
+      chess,
+      black,
+      move.nodeId,
+      move.ply,
+      move.afterFen,
+    );
+  }
+
+  return {
+    white: finalize(white),
+    black: finalize(black),
+  };
 }

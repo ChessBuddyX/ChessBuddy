@@ -62,6 +62,9 @@ interface ChessBoardProps {
   ) => boolean;
   showAccuracy?: boolean;
   className?: string;
+  highlightedSquares?: string[];
+highlightColor?: string;
+
 }
 
 const INITIAL_POSITION =
@@ -159,6 +162,8 @@ export default function ChessBoard({
   onPieceDrop,
   showAccuracy,
   className = "",
+  highlightedSquares = [],
+highlightColor = "#facc15",
 }: ChessBoardProps) {
   const [selectedSquare, setSelectedSquare] = useState<Square | null>(null);
   const [pendingPromotion, setPendingPromotion] =
@@ -261,7 +266,13 @@ export default function ChessBoard({
         };
       }
     }
-
+    for (const square of highlightedSquares) {
+  styles[square] = {
+    ...styles[square],
+    backgroundColor: "rgba(185, 155, 255, 0.38)",
+    boxShadow: "inset 0 0 0 3px rgba(185, 155, 255, 0.9)",
+  };
+}
     if (lastMove) {
       for (const square of [lastMove.from, lastMove.to]) {
         styles[square] = {
@@ -299,9 +310,16 @@ export default function ChessBoard({
         };
       }
     }
-
+    for (const square of highlightedSquares) {
+  styles[square] = {
+    ...styles[square],
+    backgroundColor: `color-mix(in srgb, ${highlightColor} 38%, transparent)`,
+    boxShadow: `inset 0 0 0 3px ${highlightColor}`,
+  };
+}
     return styles;
-  }, [selectedSquare, lastMove, legalMoves, hintSquares, activePromotion]);
+  }, [selectedSquare, lastMove, legalMoves,highlightedSquares,
+highlightColor, hintSquares, activePromotion,]);
 
   // Handle clicking a square.
   const handleSquareClick = useCallback(

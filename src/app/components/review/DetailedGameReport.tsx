@@ -5,12 +5,10 @@ import axios from "axios";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
-
+import SpaceControlExplorer from "@/app/components/review/SpaceControlExplorer";
 import EvaluationGraph from "@/app/components/review/EvaluationGraph";
-import type {
-  SpaceControlAnalysis,
-  DevelopmentAnalysis,
-} from "@/types/game-review";
+import type { DevelopmentAnalysis } from "@/types/game-review";
+import ChessBoard from "@/app/components/chess/ChessBoard";
 import {
   AlertCircle,
   AlertTriangle,
@@ -45,6 +43,7 @@ import type {
   PawnStructureSnapshot,
   PieceActivityAnalysis,
   PlayerReview,
+  DevelopmentSnapshot
 } from "@/types/game-review";
 
 // --------------------------------------------------
@@ -270,16 +269,16 @@ function normalizePhaseStats(
 }
 
 function getOptionalScore(
-    value: unknown,
+  value: unknown,
 ): number | undefined {
-    if (
-        typeof value !== "number" ||
-        !Number.isFinite(value)
-    ) {
-        return undefined;
-    }
+  if (
+    typeof value !== "number" ||
+    !Number.isFinite(value)
+  ) {
+    return undefined;
+  }
 
-    return Math.max(0, Math.min(100, value));
+  return Math.max(0, Math.min(100, value));
 }
 
 function normalizeGameAnalysis(
@@ -303,25 +302,25 @@ function normalizeGameAnalysis(
     },
 
     tacticalPlay: {
-    score: getOptionalScore(tactical?.score) ?? null,
+      score: getOptionalScore(tactical?.score) ?? null,
 
-    opportunities: getSafeCount(tactical?.opportunities),
-    successful: getSafeCount(tactical?.successful),
-    missed: getSafeCount(tactical?.missed),
-    defensiveResources: getSafeCount(tactical?.defensiveResources),
-    tacticalErrors: getSafeCount(tactical?.tacticalErrors),
+      opportunities: getSafeCount(tactical?.opportunities),
+      successful: getSafeCount(tactical?.successful),
+      missed: getSafeCount(tactical?.missed),
+      defensiveResources: getSafeCount(tactical?.defensiveResources),
+      tacticalErrors: getSafeCount(tactical?.tacticalErrors),
 
-    offensive: getOptionalScore(tactical?.offensive) ?? null,
-    defensive: getOptionalScore(tactical?.defensive) ?? null,
-    accuracy: getOptionalScore(tactical?.accuracy) ?? null,
-    punishment: getOptionalScore(tactical?.punishment) ?? null,
+      offensive: getOptionalScore(tactical?.offensive) ?? null,
+      defensive: getOptionalScore(tactical?.defensive) ?? null,
+      accuracy: getOptionalScore(tactical?.accuracy) ?? null,
+      punishment: getOptionalScore(tactical?.punishment) ?? null,
 
-    sampledPositions: getSafeCount(tactical?.sampledPositions),
+      sampledPositions: getSafeCount(tactical?.sampledPositions),
 
-    events: Array.isArray(tactical?.events)
+      events: Array.isArray(tactical?.events)
         ? tactical.events
         : [],
-},
+    },
 
     exchangeQuality: {
       ...(getOptionalScore(exchanges?.score) !== undefined
@@ -361,46 +360,74 @@ function normalizeGameAnalysis(
     },
 
     spaceControl: {
-  score: getOptionalScore(analysis?.spaceControl?.score) ?? 0,
-  centralControl: getSafeAccuracy(
-    analysis?.spaceControl?.centralControl ?? 0,
-  ),
-  territoryControl: getSafeAccuracy(
-    analysis?.spaceControl?.territoryControl ?? 0,
-  ),
-  pawnSpace: getSafeAccuracy(
-    analysis?.spaceControl?.pawnSpace ?? 0,
-  ),
-  opponentRestriction: getSafeAccuracy(
-    analysis?.spaceControl?.opponentRestriction ?? 0,
-  ),
-  sampledPositions: getSafeCount(
-    analysis?.spaceControl?.sampledPositions,
-  ),
-  timeline: Array.isArray(analysis?.spaceControl?.timeline)
-    ? analysis.spaceControl.timeline
-    : [],
-},
+      score: getOptionalScore(analysis?.spaceControl?.score) ?? 0,
+      centralControl: getSafeAccuracy(
+        analysis?.spaceControl?.centralControl ?? 0,
+      ),
+      territoryControl: getSafeAccuracy(
+        analysis?.spaceControl?.territoryControl ?? 0,
+      ),
+      squareInfluence: getSafeAccuracy(
+        analysis?.spaceControl?.squareInfluence ?? 0,
+      ),
+      controlStability: getSafeAccuracy(
+        analysis?.spaceControl?.controlStability ?? 0,
+      ),
+      pieceCoordination: getSafeAccuracy(
+        analysis?.spaceControl?.pieceCoordination ?? 0,
+      ),
+      pawnSpace: getSafeAccuracy(
+        analysis?.spaceControl?.pawnSpace ?? 0,
+      ),
+      opponentRestriction: getSafeAccuracy(
+        analysis?.spaceControl?.opponentRestriction ?? 0,
+      ),
+      sampledPositions: getSafeCount(
+        analysis?.spaceControl?.sampledPositions,
+      ),
+      timeline: Array.isArray(analysis?.spaceControl?.timeline)
+        ? analysis.spaceControl.timeline
+        : [],
+    },
 
-development: {
+    development: {
   score: getOptionalScore(analysis?.development?.score) ?? 0,
   sampledPositions: getSafeCount(
     analysis?.development?.sampledPositions,
   ),
   completed: analysis?.development?.completed ?? false,
   completionPly: analysis?.development?.completionPly ?? null,
+
+  minorDevelopment: getSafeAccuracy(
+    analysis?.development?.minorDevelopment ?? 0,
+  ),
+  kingSafety: getSafeAccuracy(
+    analysis?.development?.kingSafety ?? 0,
+  ),
+  rookActivity: getSafeAccuracy(
+    analysis?.development?.rookActivity ?? 0,
+  ),
+  queenActivity: getSafeAccuracy(
+    analysis?.development?.queenActivity ?? 0,
+  ),
+  moveEfficiency: getSafeAccuracy(
+    analysis?.development?.moveEfficiency ?? 0,
+  ),
+
   minorPiecesDeveloped: getSafeCount(
     analysis?.development?.minorPiecesDeveloped,
   ),
   minorPiecesAvailable: getSafeCount(
     analysis?.development?.minorPiecesAvailable,
   ),
+
   castled: analysis?.development?.castled ?? false,
   rooksConnected: analysis?.development?.rooksConnected ?? false,
   queenDeveloped: analysis?.development?.queenDeveloped ?? false,
   repeatedPieceMoves: getSafeCount(
     analysis?.development?.repeatedPieceMoves,
   ),
+
   timeline: Array.isArray(analysis?.development?.timeline)
     ? analysis.development.timeline
     : [],
@@ -619,20 +646,18 @@ function AccuracyCard({
   return (
     <Panel className="relative overflow-hidden transition-colors hover:border-gold/30">
       <div
-        className={`pointer-events-none absolute -right-10 -top-10 size-36 rounded-full blur-3xl ${
-          isWhite ? "bg-purple/15" : "bg-gold/12"
-        }`}
+        className={`pointer-events-none absolute -right-10 -top-10 size-36 rounded-full blur-3xl ${isWhite ? "bg-purple/15" : "bg-gold/12"
+          }`}
       />
 
       <div className="relative flex items-center justify-between gap-4">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2.5">
             <div
-              className={`size-3.5 rounded-full border ${
-                isWhite
+              className={`size-3.5 rounded-full border ${isWhite
                   ? "border-white/50 bg-white"
                   : "border-white/30 bg-zinc-800"
-              }`}
+                }`}
             />
 
             <span className="text-sm font-semibold text-foreground">
@@ -657,11 +682,10 @@ function AccuracyCard({
             </span>
 
             <span
-              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
-                blunderCount > 0
+              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-semibold tabular-nums ${blunderCount > 0
                   ? "border-red-400/25 bg-red-400/10 text-red-400"
                   : "border-border bg-background/70 text-muted"
-              }`}
+                }`}
             >
               {blunderCount} {blunderCount === 1 ? "blunder" : "blunders"}
             </span>
@@ -839,9 +863,8 @@ function ClassificationTable({
                 key={classification}
                 onMouseEnter={() => setHoveredClassification(classification)}
                 onMouseLeave={() => setHoveredClassification(null)}
-                className={`grid grid-cols-[1fr_64px_64px] items-center gap-3 rounded-lg px-2.5 py-2 transition-colors ${
-                  isHovered ? "bg-surface-elevated" : "hover:bg-background"
-                }`}
+                className={`grid grid-cols-[1fr_64px_64px] items-center gap-3 rounded-lg px-2.5 py-2 transition-colors ${isHovered ? "bg-surface-elevated" : "hover:bg-background"
+                  }`}
               >
                 <div className="flex items-center gap-2.5">
                   <span
@@ -861,21 +884,19 @@ function ClassificationTable({
                 </div>
 
                 <span
-                  className={`text-center text-sm font-semibold tabular-nums ${
-                    white[classification] > 0
+                  className={`text-center text-sm font-semibold tabular-nums ${white[classification] > 0
                       ? "text-foreground"
                       : "text-muted/45"
-                  }`}
+                    }`}
                 >
                   {white[classification]}
                 </span>
 
                 <span
-                  className={`text-center text-sm font-semibold tabular-nums ${
-                    black[classification] > 0
+                  className={`text-center text-sm font-semibold tabular-nums ${black[classification] > 0
                       ? "text-foreground"
                       : "text-muted/45"
-                  }`}
+                    }`}
                 >
                   {black[classification]}
                 </span>
@@ -1015,6 +1036,7 @@ function PlayerColorSwitch({
         {(["white", "black"] as const).map((color) => (
           <button
             key={color}
+            type="button"
             onClick={() => onChange(color)}
             className={`rounded-md px-5 py-2 text-xs font-semibold capitalize transition-colors ${selectedColor === color
               ? "bg-purple text-white"
@@ -1264,8 +1286,8 @@ function TacticalPlayCard({
             <div className="space-y-4">
               {metrics.map((metric) => {
                 const hasMetricScore =
-    typeof metric.value === "number" &&
-    Number.isFinite(metric.value);
+                  typeof metric.value === "number" &&
+                  Number.isFinite(metric.value);
                 const value = hasMetricScore
                   ? getSafeAccuracy(metric.value ?? 0)
                   : 0;
@@ -1427,169 +1449,6 @@ function ComingSoonMetricCard({
   );
 }
 
-function MetricBar({
-  label,
-  value,
-  color = "#b99bff",
-}: {
-  label: string;
-  value: number;
-  color?: string;
-}) {
-  const safeValue = getSafeAccuracy(value);
-
-  return (
-    <div>
-      <div className="mb-1.5 flex items-center justify-between gap-3">
-        <span className="text-sm text-white/65">{label}</span>
-        <span className="text-sm font-medium tabular-nums text-white">
-          {Math.round(safeValue)}%
-        </span>
-      </div>
-
-      <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
-        <div
-          className="h-full rounded-full transition-all duration-300"
-          style={{
-            width: `${safeValue}%`,
-            backgroundColor: color,
-          }}
-        />
-      </div>
-    </div>
-  );
-}
-
-function MetricTimeline({
-  timeline,
-}: {
-  timeline: Array<{
-    nodeId: string;
-    ply: number;
-    score: number;
-  }>;
-}) {
-  if (timeline.length === 0) {
-    return (
-      <p className="text-xs text-white/35">
-        No timeline positions available.
-      </p>
-    );
-  }
-
-  // Keep the timeline readable without discarding the final position.
-  const visible = timeline.filter(
-    (_, index) =>
-      index % Math.max(1, Math.ceil(timeline.length / 12)) === 0 ||
-      index === timeline.length - 1,
-  );
-
-  return (
-    <div>
-      <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-white/40">
-        Performance over the game
-      </p>
-
-      <div className="flex h-24 items-end gap-1.5">
-        {visible.map((item, index) => (
-          <div
-            key={`${item.nodeId}-${item.ply}`}
-            className="group relative flex h-full min-w-0 flex-1 items-end"
-            title={`Move ${Math.ceil(item.ply / 2)} · ${Math.round(item.score)}%`}
-          >
-            <div
-              className="w-full rounded-t-sm bg-[#b99bff]/80 transition-all group-hover:bg-[#facc15]"
-              style={{
-                height: `${Math.max(3, getSafeAccuracy(item.score))}%`,
-              }}
-            />
-            {index === 0 || index === visible.length - 1 ? (
-              <span className="absolute -bottom-5 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] text-white/35">
-                {item.ply === 0
-                  ? "Start"
-                  : `Move ${Math.ceil(item.ply / 2)}`}
-              </span>
-            ) : null}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function SpaceControlCard({
-  analysis,
-}: {
-  analysis: SpaceControlAnalysis;
-}) {
-  const [isExpanded, setIsExpanded] = useState(false);
-
-  const metrics = [
-    { label: "Central control", value: analysis.centralControl },
-    { label: "Territory control", value: analysis.territoryControl },
-    { label: "Pawn-supported space", value: analysis.pawnSpace },
-    { label: "Opponent restriction", value: analysis.opponentRestriction },
-  ];
-
-  return (
-    <div className="rounded-2xl border border-white/10 bg-[#151020] p-5">
-      <button
-        type="button"
-        onClick={() => setIsExpanded((previous) => !previous)}
-        className="flex w-full items-center justify-between gap-4 text-left"
-        aria-expanded={isExpanded}
-      >
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium text-white/60">
-            Space Control
-          </p>
-          <p className="mt-1 text-xs text-white/40">
-            Central influence, territory and pawn-supported space
-          </p>
-
-          <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/10">
-            <div
-              className="h-full rounded-full bg-[#facc15] transition-all duration-500"
-              style={{ width: `${getSafeAccuracy(analysis.score)}%` }}
-            />
-          </div>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-3">
-          <span className="text-3xl font-semibold tabular-nums text-white">
-            {Math.round(analysis.score)}%
-          </span>
-          <ChevronRight
-            className={`h-5 w-5 text-white/50 transition-transform ${
-              isExpanded ? "rotate-90" : ""
-            }`}
-          />
-        </div>
-      </button>
-
-      {isExpanded && (
-        <div className="mt-5 space-y-5 border-t border-white/10 pt-4">
-          <div className="space-y-4">
-            {metrics.map((metric) => (
-              <MetricBar
-                key={metric.label}
-                label={metric.label}
-                value={metric.value}
-              />
-            ))}
-          </div>
-
-          <MetricTimeline timeline={analysis.timeline} />
-
-          <p className="text-[11px] text-white/35">
-            Based on {analysis.sampledPositions} positions.
-            Space Control measures territorial influence, not engine evaluation.
-          </p>
-        </div>
-      )}
-    </div>
-  );
-}
 
 function DevelopmentCard({
   analysis,
@@ -1597,32 +1456,75 @@ function DevelopmentCard({
   analysis: DevelopmentAnalysis;
 }) {
   const [isExpanded, setIsExpanded] = useState(false);
+  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+
+  const timeline = analysis.timeline ?? [];
+
+  const latestSnapshot = timeline.at(-1) ?? null;
+
+  const selectedSnapshot =
+    timeline.find(
+      (snapshot) =>
+        `${snapshot.nodeId}-${snapshot.ply}` === selectedKey,
+    ) ?? null;
+
+  const latestKey = latestSnapshot
+    ? `${latestSnapshot.nodeId}-${latestSnapshot.ply}`
+    : null;
 
   const metrics = [
     {
-      label: "Minor pieces developed",
-      value:
-        analysis.minorPiecesAvailable === 0
-          ? "—"
-          : `${analysis.minorPiecesDeveloped}/${analysis.minorPiecesAvailable}`,
+      key: "minorDevelopment",
+      label: "Minor-piece development",
+      value: analysis.minorDevelopment,
+      description:
+        "Measures whether surviving knights and bishops have left their starting squares and have useful mobility, central influence and safety.",
     },
     {
-      label: "Castled",
-      value: analysis.castled ? "Yes" : "No",
+      key: "kingSafety",
+      label: "King safety",
+      value: analysis.kingSafety,
+      description:
+        "Measures pawn shelter, enemy pressure around the king and the openness of the king's file.",
     },
     {
-      label: "Rooks connected",
-      value: analysis.rooksConnected ? "Yes" : "No",
+      key: "rookActivity",
+      label: "Rook activity",
+      value: analysis.rookActivity,
+      description:
+        "Measures rook mobility, open-file access, seventh-rank activity and safety.",
     },
     {
-      label: "Queen developed",
-      value: analysis.queenDeveloped ? "Yes" : "No",
+      key: "queenActivity",
+      label: "Queen activity",
+      value: analysis.queenActivity,
+      description:
+        "Measures queen mobility, central influence, safety and useful development.",
     },
     {
-      label: "Repeated piece moves",
-      value: String(analysis.repeatedPieceMoves),
+      key: "moveEfficiency",
+      label: "Move efficiency",
+      value: analysis.moveEfficiency,
+      description:
+        "Estimates how efficiently piece moves contribute to development, while accounting for repeated moves and early queen moves.",
     },
   ];
+
+  const selectLatestPosition = () => {
+    if (!latestKey) return;
+
+    setSelectedKey((previous) =>
+      previous === latestKey ? null : latestKey,
+    );
+  };
+
+  const selectSnapshot = (snapshot: DevelopmentSnapshot) => {
+    const key = `${snapshot.nodeId}-${snapshot.ply}`;
+
+    setSelectedKey((previous) =>
+      previous === key ? null : key,
+    );
+  };
 
   return (
     <div className="rounded-2xl border border-white/10 bg-[#151020] p-5">
@@ -1636,14 +1538,17 @@ function DevelopmentCard({
           <p className="text-sm font-medium text-white/60">
             Development
           </p>
+
           <p className="mt-1 text-xs text-white/40">
-            Piece development, king safety and opening efficiency
+            Piece activity, king safety and opening efficiency
           </p>
 
           <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/10">
             <div
               className="h-full rounded-full bg-[#b99bff] transition-all duration-500"
-              style={{ width: `${getSafeAccuracy(analysis.score)}%` }}
+              style={{
+                width: `${getSafeAccuracy(analysis.score)}%`,
+              }}
             />
           </div>
         </div>
@@ -1652,6 +1557,7 @@ function DevelopmentCard({
           <span className="text-3xl font-semibold tabular-nums text-white">
             {Math.round(analysis.score)}%
           </span>
+
           <ChevronRight
             className={`h-5 w-5 text-white/50 transition-transform ${
               isExpanded ? "rotate-90" : ""
@@ -1662,38 +1568,238 @@ function DevelopmentCard({
 
       {isExpanded && (
         <div className="mt-5 space-y-5 border-t border-white/10 pt-4">
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {metrics.map((metric) => (
-              <div
-                key={metric.label}
-                className="rounded-xl border border-white/5 bg-white/3 p-3"
-              >
-                <p className="text-[11px] leading-relaxed text-white/45">
-                  {metric.label}
-                </p>
-                <p className="mt-1 text-lg font-semibold tabular-nums text-white">
-                  {metric.value}
-                </p>
-              </div>
-            ))}
+          <div>
+            <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-white/40">
+              Development dimensions
+            </p>
+
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              {metrics.map((metric) => {
+                const isSelected =
+                  selectedKey !== null &&
+                  selectedKey === latestKey;
+
+                return (
+                  <button
+                    key={metric.key}
+                    type="button"
+                    onClick={selectLatestPosition}
+                    disabled={!latestSnapshot}
+                    className={`rounded-xl border p-3 text-left transition-colors disabled:cursor-not-allowed ${
+                      isSelected
+                        ? "border-[#b99bff]/60 bg-[#b99bff]/10"
+                        : "border-white/5 bg-white/3 hover:border-[#b99bff]/35 hover:bg-white/6"
+                    }`}
+                    title={metric.description}
+                  >
+                    <p className="text-[11px] leading-relaxed text-white/50">
+                      {metric.label}
+                    </p>
+
+                    <div className="mt-2 flex items-center justify-between gap-2">
+                      <span className="text-xl font-semibold tabular-nums text-white">
+                        {Math.round(
+                          getSafeAccuracy(metric.value),
+                        )}
+                        %
+                      </span>
+
+                      <span className="text-[10px] text-[#b99bff]">
+                        View position
+                      </span>
+                    </div>
+
+                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10">
+                      <div
+                        className="h-full rounded-full bg-[#b99bff]"
+                        style={{
+                          width: `${getSafeAccuracy(metric.value)}%`,
+                        }}
+                      />
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          <MetricTimeline timeline={analysis.timeline} />
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="rounded-xl border border-white/5 bg-white/3 p-3">
+              <p className="text-[11px] text-white/45">
+                Minor pieces developed
+              </p>
+              <p className="mt-1 text-lg font-semibold text-white">
+                {analysis.minorPiecesDeveloped}/
+                {analysis.minorPiecesAvailable}
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-white/5 bg-white/3 p-3">
+              <p className="text-[11px] text-white/45">
+                Castled
+              </p>
+              <p className="mt-1 text-lg font-semibold text-white">
+                {analysis.castled ? "Yes" : "No"}
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-white/5 bg-white/3 p-3">
+              <p className="text-[11px] text-white/45">
+                Rooks connected
+              </p>
+              <p className="mt-1 text-lg font-semibold text-white">
+                {analysis.rooksConnected ? "Yes" : "No"}
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-white/5 bg-white/3 p-3">
+              <p className="text-[11px] text-white/45">
+                Repeated piece moves
+              </p>
+              <p className="mt-1 text-lg font-semibold text-white">
+                {analysis.repeatedPieceMoves}
+              </p>
+            </div>
+          </div>
+
+          {timeline.length > 0 && (
+            <div>
+              <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-white/40">
+                Position timeline
+              </p>
+
+              <div className="flex min-h-24 items-end gap-1.5 rounded-xl border border-white/5 bg-white/2 px-3 pb-7 pt-3">
+                {timeline.map((snapshot) => {
+                  const key = `${snapshot.nodeId}-${snapshot.ply}`;
+                  const isSelected = selectedKey === key;
+
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => selectSnapshot(snapshot)}
+                      aria-label={`View position after ply ${snapshot.ply}`}
+                      title={`Ply ${snapshot.ply} · ${Math.round(snapshot.score)}%`}
+                      className="group relative flex h-16 min-w-0 flex-1 cursor-pointer items-end rounded-t-sm outline-none focus-visible:ring-2 focus-visible:ring-[#b99bff]"
+                    >
+                      <span
+                        className={`w-full rounded-t-sm transition-colors ${
+                          isSelected
+                            ? "bg-[#e9d5ff]"
+                            : "bg-[#b99bff]/65 group-hover:bg-[#d8baff]"
+                        }`}
+                        style={{
+                          height: `${Math.max(
+                            4,
+                            getSafeAccuracy(snapshot.score),
+                          )}%`,
+                        }}
+                      />
+
+                      {isSelected && (
+                        <span className="absolute -top-5 left-1/2 -translate-x-1/2 whitespace-nowrap text-[9px] text-[#e9d5ff]">
+                          Selected
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="mt-1 flex justify-between text-[9px] text-white/35">
+                <span>Start</span>
+                <span>
+                  Move {Math.ceil((timeline.at(-1)?.ply ?? 0) / 2)}
+                </span>
+              </div>
+            </div>
+          )}
+
+          {selectedSnapshot && (
+            <div className="grid grid-cols-1 gap-4 rounded-xl border border-[#b99bff]/20 bg-white/2.5 p-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+              <div className="min-w-0">
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-semibold text-white">
+                      Position explorer
+                    </p>
+                    <p className="mt-1 text-[11px] text-white/45">
+                      After ply {selectedSnapshot.ply}
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setSelectedKey(null)}
+                    className="rounded-lg border border-white/10 px-2.5 py-1.5 text-[11px] text-white/60 transition-colors hover:bg-white/10 hover:text-white"
+                  >
+                    Clear
+                  </button>
+                </div>
+
+                <ChessBoard
+                  position={selectedSnapshot.fen}
+                  highlightedSquares={selectedSnapshot.highlightedSquares}
+                  isDraggable={false}
+                  className="max-w-105"
+                />
+
+                <p className="mt-2 text-[10px] text-[#b99bff]/80">
+                  Lavender squares identify pieces and king-safety areas
+                  used by the Development calculation.
+                </p>
+              </div>
+
+              <div className="space-y-3">
+                <p className="text-xs font-semibold uppercase tracking-wider text-white/40">
+                  Position evidence
+                </p>
+
+                <p className="text-xs leading-relaxed text-white/65">
+                  {selectedSnapshot.explanation}
+                </p>
+
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    ["Minor development", selectedSnapshot.minorDevelopment],
+                    ["King safety", selectedSnapshot.kingSafety],
+                    ["Rook activity", selectedSnapshot.rookActivity],
+                    ["Queen activity", selectedSnapshot.queenActivity],
+                    ["Move efficiency", selectedSnapshot.moveEfficiency],
+                    ["Combined score", selectedSnapshot.score],
+                  ].map(([label, value]) => (
+                    <div
+                      key={String(label)}
+                      className="rounded-lg border border-white/5 bg-black/10 p-2"
+                    >
+                      <p className="text-[10px] text-white/40">
+                        {label}
+                      </p>
+                      <p className="mt-1 text-sm font-semibold tabular-nums text-white">
+                        {Math.round(Number(value))}%
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
 
           <div className="rounded-xl border border-white/5 bg-white/3 p-3">
-            <p className="text-xs text-white/55">
+            <p className="text-xs leading-relaxed text-white/55">
               {analysis.completed
-                ? `All surviving minor pieces were developed by move ${
+                ? `All surviving minor pieces reached the development threshold by move ${
                     analysis.completionPly === null
                       ? "—"
                       : Math.ceil(analysis.completionPly / 2)
                   }.`
-                : "Full minor-piece development was not reached during the measured opening phase."}
+                : "All surviving minor pieces did not reach the development threshold during the measured opening phase."}
             </p>
           </div>
 
           <p className="text-[11px] text-white/35">
-            Based on {analysis.sampledPositions} opening and early-middlegame positions.
+            Based on {analysis.sampledPositions} opening and early-middlegame
+            positions. These are positional heuristics, not engine evaluations.
           </p>
         </div>
       )}
@@ -1701,11 +1807,12 @@ function DevelopmentCard({
   );
 }
 
-
 function GameAnalysisBreakdownSection({
   player,
+  selectedColor,
 }: {
   player: PlayerReview;
+  selectedColor: PlayerColor;
 }) {
   const analysis = player.analysis;
 
@@ -1744,8 +1851,9 @@ function GameAnalysisBreakdownSection({
       </div>
 
       {/* Full-width cards */}
-      <SpaceControlCard
+      <SpaceControlExplorer
         analysis={analysis.spaceControl}
+        color={selectedColor}
       />
 
       <DevelopmentCard
@@ -2212,11 +2320,10 @@ function CriticalMomentCard({
               </span>
 
               <span
-                className={`rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${
-                  swingPositive
+                className={`rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${swingPositive
                     ? "border-green/25 bg-green/10 text-green"
                     : "border-red-400/25 bg-red-400/10 text-red-400"
-                }`}
+                  }`}
               >
                 {swingPositive ? `+${swingPawns}` : swingPawns} swing
               </span>
@@ -2415,6 +2522,10 @@ const REPORT_SECTIONS = [
 
 type ReportSectionId = (typeof REPORT_SECTIONS)[number]["id"];
 
+function isReportSectionId(value: string): value is ReportSectionId {
+  return REPORT_SECTIONS.some((section) => section.id === value);
+}
+
 export default function DetailedGameReport({
   gameId,
 }: DetailedGameReportProps) {
@@ -2523,8 +2634,10 @@ export default function DetailedGameReport({
               a.boundingClientRect.top - b.boundingClientRect.top,
           );
 
-        if (visible.length > 0) {
-          setActiveSection(visible[0].target.id as ReportSectionId);
+        const visibleSectionId = visible[0]?.target.id;
+
+        if (visibleSectionId && isReportSectionId(visibleSectionId)) {
+          setActiveSection(visibleSectionId);
         }
       },
       {
@@ -2657,11 +2770,11 @@ export default function DetailedGameReport({
 
   const biggestSwingPawns = biggestSwingMove
     ? (
-        Math.abs(
-          biggestSwingMove.evaluationAfterWhiteCp -
-            biggestSwingMove.evaluationBeforeWhiteCp,
-        ) / 100
-      ).toFixed(2)
+      Math.abs(
+        biggestSwingMove.evaluationAfterWhiteCp -
+        biggestSwingMove.evaluationBeforeWhiteCp,
+      ) / 100
+    ).toFixed(2)
     : "0.00";
 
   return (
@@ -2784,11 +2897,10 @@ export default function DetailedGameReport({
                 key={section.id}
                 type="button"
                 onClick={() => scrollToSection(section.id)}
-                className={`shrink-0 cursor-pointer rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${
-                  active
+                className={`shrink-0 cursor-pointer rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${active
                     ? "bg-gold/15 text-gold"
                     : "text-muted hover:bg-background/70 hover:text-foreground"
-                }`}
+                  }`}
               >
                 {section.label}
               </button>
@@ -2802,11 +2914,10 @@ export default function DetailedGameReport({
               key={color}
               type="button"
               onClick={() => setSelectedColor(color)}
-              className={`cursor-pointer rounded-md px-3 py-1 text-[11px] font-semibold capitalize transition-colors ${
-                selectedColor === color
+              className={`cursor-pointer rounded-md px-3 py-1 text-[11px] font-semibold capitalize transition-colors ${selectedColor === color
                   ? "bg-purple text-white"
                   : "text-muted hover:text-foreground"
-              }`}
+                }`}
             >
               {color}
             </button>
@@ -2959,6 +3070,7 @@ export default function DetailedGameReport({
 
         <GameAnalysisBreakdownSection
           player={review[selectedColor]}
+          selectedColor={selectedColor}
         />
       </section>
 

@@ -15,12 +15,15 @@ import type {
   ExchangeQualityAnalysis,
   PawnStructureAnalysis,
   GameMetricAnalysis,
+  
 } from "@/types/game-review";
 import type {
   TacticalPlayEvent,
   TacticalEventType,
   SpaceControlAnalysis,
   DevelopmentAnalysis,
+  SpaceControlEvidence,
+SpaceControlPiecePair,
   SpaceControlSnapshot,
   DevelopmentSnapshot,
 } from "@/types/game-review";
@@ -440,43 +443,210 @@ const gameMetricAnalysisSchema = new Schema<GameMetricAnalysis>(
     _id: false,
   }
 );
-const spaceControlSnapshotSchema = new Schema<SpaceControlSnapshot>(
-  {
-    nodeId: { type: String, required: true },
-    ply: { type: Number, required: true, min: 0 },
-    score: { type: Number, required: true, min: 0, max: 100 },
-    centralControl: { type: Number, required: true, min: 0, max: 100 },
-    territoryControl: { type: Number, required: true, min: 0, max: 100 },
-    pawnSpace: { type: Number, required: true, min: 0, max: 100 },
-    opponentRestriction: { type: Number, required: true, min: 0, max: 100 },
-  },
-  { _id: false },
-);
 
-const spaceControlAnalysisSchema = new Schema<SpaceControlAnalysis>(
-  {
-    score: { type: Number, required: true, min: 0, max: 100 },
-    centralControl: { type: Number, required: true, min: 0, max: 100 },
-    territoryControl: { type: Number, required: true, min: 0, max: 100 },
-    pawnSpace: { type: Number, required: true, min: 0, max: 100 },
-    opponentRestriction: { type: Number, required: true, min: 0, max: 100 },
-    sampledPositions: { type: Number, required: true, min: 0 },
-    timeline: { type: [spaceControlSnapshotSchema], default: [] },
-  },
-  { _id: false },
-);
+
+
+
+const spaceControlPiecePairSchema =
+  new Schema<SpaceControlPiecePair>(
+    {
+      firstSquare: {
+        type: String,
+        required: true,
+      },
+      secondSquare: {
+        type: String,
+        required: true,
+      },
+    },
+    { _id: false },
+  );
+
+const spaceControlEvidenceSchema =
+  new Schema<SpaceControlEvidence>(
+    {
+      controlledSquares: {
+        type: [String],
+        default: [],
+      },
+      stableSquares: {
+        type: [String],
+        default: [],
+      },
+      contestedSquares: {
+        type: [String],
+        default: [],
+      },
+      unstableFriendlyPieces: {
+        type: [String],
+        default: [],
+      },
+      defendedFriendlyPieces: {
+        type: [String],
+        default: [],
+      },
+      attackedFriendlyPieces: {
+        type: [String],
+        default: [],
+      },
+      connectedPiecePairs: {
+        type: [spaceControlPiecePairSchema],
+        default: [],
+      },
+      isolatedPieces: {
+        type: [String],
+        default: [],
+      },
+      advancedPawns: {
+        type: [String],
+        default: [],
+      },
+      supportedAdvancedPawns: {
+        type: [String],
+        default: [],
+      },
+      unsupportedAdvancedPawns: {
+        type: [String],
+        default: [],
+      },
+      passedPawns: {
+        type: [String],
+        default: [],
+      },
+      pressuredOpponentPieces: {
+        type: [String],
+        default: [],
+      },
+    },
+    { _id: false },
+  );
+
+const spaceControlSnapshotSchema =
+  new Schema<SpaceControlSnapshot>(
+    {
+      nodeId: {
+        type: String,
+        required: true,
+      },
+      ply: {
+        type: Number,
+        required: true,
+        min: 0,
+      },
+      fen: {
+        type: String,
+        required: true,
+      },
+      score: {
+        type: Number,
+        required: true,
+        min: 0,
+        max: 100,
+      },
+      centralControl: {
+        type: Number,
+        required: true,
+        min: 0,
+        max: 100,
+      },
+      territoryControl: {
+        type: Number,
+        required: true,
+        min: 0,
+        max: 100,
+      },
+      pawnSpace: {
+        type: Number,
+        required: true,
+        min: 0,
+        max: 100,
+      },
+      opponentRestriction: {
+        type: Number,
+        required: true,
+        min: 0,
+        max: 100,
+      },
+      evidence: {
+        type: spaceControlEvidenceSchema,
+        required: true,
+      },
+    },
+    { _id: false },
+  );
+
+const spaceControlAnalysisSchema =
+  new Schema<SpaceControlAnalysis>(
+    {
+      score: {
+        type: Number,
+        required: true,
+        min: 0,
+        max: 100,
+      },
+      centralControl: {
+        type: Number,
+        required: true,
+        min: 0,
+        max: 100,
+      },
+      territoryControl: {
+        type: Number,
+        required: true,
+        min: 0,
+        max: 100,
+      },
+      pawnSpace: {
+        type: Number,
+        required: true,
+        min: 0,
+        max: 100,
+      },
+      opponentRestriction: {
+        type: Number,
+        required: true,
+        min: 0,
+        max: 100,
+      },
+      sampledPositions: {
+        type: Number,
+        required: true,
+        min: 0,
+      },
+      timeline: {
+        type: [spaceControlSnapshotSchema],
+        default: [],
+      },
+    },
+    { _id: false },
+  );
+
+
 
 const developmentSnapshotSchema = new Schema<DevelopmentSnapshot>(
   {
     nodeId: { type: String, required: true },
     ply: { type: Number, required: true, min: 0 },
+    fen: { type: String, required: true },
+
     score: { type: Number, required: true, min: 0, max: 100 },
+
+    minorDevelopment: { type: Number, required: true, min: 0, max: 100 },
+    kingSafety: { type: Number, required: true, min: 0, max: 100 },
+    rookActivity: { type: Number, required: true, min: 0, max: 100 },
+    queenActivity: { type: Number, required: true, min: 0, max: 100 },
+    moveEfficiency: { type: Number, required: true, min: 0, max: 100 },
+
     minorPiecesDeveloped: { type: Number, required: true, min: 0 },
     minorPiecesAvailable: { type: Number, required: true, min: 0 },
+
     castled: { type: Boolean, required: true },
     rooksConnected: { type: Boolean, required: true },
     queenDeveloped: { type: Boolean, required: true },
     repeatedPieceMoves: { type: Number, required: true, min: 0 },
+
+    highlightedSquares: { type: [String], default: [] },
+    explanation: { type: String, required: true },
   },
   { _id: false },
 );
@@ -487,12 +657,21 @@ const developmentAnalysisSchema = new Schema<DevelopmentAnalysis>(
     sampledPositions: { type: Number, required: true, min: 0 },
     completed: { type: Boolean, required: true },
     completionPly: { type: Number, default: null, min: 0 },
+
+    minorDevelopment: { type: Number, required: true, min: 0, max: 100 },
+    kingSafety: { type: Number, required: true, min: 0, max: 100 },
+    rookActivity: { type: Number, required: true, min: 0, max: 100 },
+    queenActivity: { type: Number, required: true, min: 0, max: 100 },
+    moveEfficiency: { type: Number, required: true, min: 0, max: 100 },
+
     minorPiecesDeveloped: { type: Number, required: true, min: 0 },
     minorPiecesAvailable: { type: Number, required: true, min: 0 },
+
     castled: { type: Boolean, required: true },
     rooksConnected: { type: Boolean, required: true },
     queenDeveloped: { type: Boolean, required: true },
     repeatedPieceMoves: { type: Number, required: true, min: 0 },
+
     timeline: { type: [developmentSnapshotSchema], default: [] },
   },
   { _id: false },
