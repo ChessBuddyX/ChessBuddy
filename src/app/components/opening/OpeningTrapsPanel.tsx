@@ -60,7 +60,7 @@ export default function OpeningTrapsPanel({
         <div className="rounded-2xl border border-gold/40 bg-linear-to-br from-gold/10 via-surface to-surface p-4">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-gold">
+              <span className="text-xs font-bold uppercase tracking-widest text-gold">
                 Trap Training Active
               </span>
               <h3 className="mt-1 text-base font-bold text-foreground">
@@ -68,7 +68,7 @@ export default function OpeningTrapsPanel({
               </h3>
             </div>
 
-            <span className="rounded-md border border-red-400/30 bg-red-400/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-red-300">
+            <span className="rounded-md border border-red-400/30 bg-red-400/10 px-2 py-0.5 font-mono text-xs font-semibold text-red-300">
               Mistake: {activeTrap.opponentMistakeSan}
             </span>
           </div>
@@ -159,11 +159,11 @@ export default function OpeningTrapsPanel({
 
       {/* Trap Identification Catalog */}
       <div className="rounded-2xl border border-border bg-surface p-4">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-purple">
             <Swords size={16} />
-            <span className="text-xs font-bold uppercase tracking-[0.16em]">
-              Identified Traps ({traps.length})
+            <span className="text-xs font-bold uppercase tracking-widest">
+              Trap practice
             </span>
           </div>
 
@@ -173,16 +173,30 @@ export default function OpeningTrapsPanel({
         </div>
 
         <p className="mt-1.5 text-xs leading-relaxed text-muted">
-          Tactical opportunities arising from common opponent mistakes in{" "}
-          {openingName}. Click any trap to train finding the strongest
-          punishment.
+          Find the strongest reply to a common mistake in {openingName}.
         </p>
       </div>
 
+      {traps.length > 0 && (
+        <div aria-hidden className="flex gap-1">
+          {traps.map((trap) => (
+            <span
+              key={trap.id}
+              className={`h-1.5 flex-1 rounded-full ${
+                solvedTrapIds.includes(trap.id)
+                  ? "bg-green"
+                  : activeTrapId === trap.id
+                    ? "bg-gold"
+                    : "bg-surface-elevated"
+              }`}
+            />
+          ))}
+        </div>
+      )}
       {traps.length === 0 ? (
         <div className="rounded-2xl border border-border bg-surface p-6 text-center text-xs text-muted">
-          Run the Stockfish scan in Stats &amp; Mistakes to detect live tactical
-          blunders in popular lines.
+          Run the Stockfish scan in Stats to detect live tactical blunders in
+          popular lines.
         </div>
       ) : (
         <div className="space-y-3">
@@ -199,21 +213,21 @@ export default function OpeningTrapsPanel({
                     : "border-border bg-surface"
                 }`}
               >
-                <div className="flex items-start justify-between gap-2">
+                <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded border border-border bg-background px-2 py-0.5 text-[10px] font-semibold text-cream">
+                      <span className="rounded border border-border bg-background px-2 py-0.5 text-xs font-semibold text-cream">
                         {trap.difficulty}
                       </span>
 
                       {trap.matchesVariation && (
-                        <span className="rounded-full border border-gold/35 bg-gold/10 px-2 py-0.5 text-[10px] font-semibold text-gold">
+                        <span className="rounded-full border border-gold/35 bg-gold/10 px-2 py-0.5 text-xs font-semibold text-gold">
                           Current Variation
                         </span>
                       )}
 
                       {isSolved && (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-green/30 bg-green/10 px-2 py-0.5 text-[10px] font-semibold text-green">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-green/30 bg-green/10 px-2 py-0.5 text-xs font-semibold text-green">
                           <CheckCircle2 size={11} />
                           Solved
                         </span>
@@ -230,7 +244,7 @@ export default function OpeningTrapsPanel({
                   {trap.motifs.map((motif) => (
                     <span
                       key={motif}
-                      className="rounded-full border border-purple/25 bg-purple/10 px-2 py-0.5 text-[10px] font-medium text-purple"
+                      className="rounded-full border border-purple/25 bg-purple/10 px-2 py-0.5 text-xs font-medium text-purple"
                     >
                       {motif}
                     </span>
@@ -254,19 +268,19 @@ export default function OpeningTrapsPanel({
                         </span>
                       </p>
                       {trap.matchesVariation && (
-                        <span className="rounded-full border border-gold/35 bg-gold/10 px-2 py-0.5 text-[10px] font-semibold text-gold">
+                        <span className="rounded-full border border-gold/35 bg-gold/10 px-2 py-0.5 text-xs font-semibold text-gold">
                           Current Variation
                         </span>
                       )}
 
                       {isSolved && (
-                        <p className="font-mono text-[11px] text-cream/90">
+                        <p className="font-mono text-xs text-cream/90">
                           Sequence: {trap.punishmentSan.join(" ")}
                         </p>
                       )}
                     </>
                   ) : (
-                    <p className="text-[11px] text-muted">
+                    <p className="text-xs text-muted">
                       Solve the exercise to unlock the full punishment sequence
                       &amp; tactical explanation.
                     </p>

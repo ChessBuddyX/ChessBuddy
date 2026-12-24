@@ -60,7 +60,7 @@ function EvaluationValue({
 }) {
   return (
     <div className="rounded-xl border border-white/10 bg-black/15 p-3">
-      <p className="text-[10px] uppercase tracking-wider text-white/40">
+      <p className="text-xs uppercase tracking-wider text-muted">
         {label}
       </p>
 
@@ -88,7 +88,7 @@ function MoveLine({
           : "border-white/10 bg-white/2"
       }`}
     >
-      <p className="text-[10px] font-semibold uppercase tracking-wider text-white/45">
+      <p className="text-xs font-semibold uppercase tracking-wider text-muted">
         {title}
       </p>
 
@@ -97,13 +97,13 @@ function MoveLine({
           moves.map((move, index) => (
             <span
               key={`${move}-${index}`}
-              className="rounded-md border border-white/10 bg-black/20 px-2 py-1 font-mono text-[11px] text-white/75"
+              className="rounded-md border border-white/10 bg-black/20 px-2 py-1 font-mono text-xs text-white/75"
             >
               {move}
             </span>
           ))
         ) : (
-          <span className="text-xs text-white/35">
+          <span className="text-xs text-muted">
             No continuation available.
           </span>
         )}
@@ -182,12 +182,18 @@ export default function TacticalPlayExplorer({
     >
       {events.length === 0 ? (
         <div>
-          <p className="mt-2 text-sm leading-relaxed text-white/50">
-            No tactical decisions or missed opportunities were detected for this player.
+          <p className="mt-2 text-sm leading-relaxed text-muted">
+            {!analysis.sampledPositions
+              ? "Tactical data is unavailable for this side in the saved review."
+              : analysis.opportunities
+                ? "Event details are unavailable in this saved review."
+                : "No tactical decisions or missed opportunities were detected for this player."}
           </p>
-          <p className="mt-3 text-xs text-white/35">
-            {analysis.sampledPositions} positions examined.
-          </p>
+          {analysis.sampledPositions > 0 && (
+            <p className="mt-3 text-xs text-muted">
+              {analysis.sampledPositions} positions examined.
+            </p>
+          )}
         </div>
       ) : (
         <div className="mt-5 space-y-5">
@@ -198,7 +204,7 @@ export default function TacticalPlayExplorer({
                 key={metric.label}
                 className="rounded-xl border border-white/10 bg-white/2.5 p-3"
               >
-                <p className="text-[11px] text-white/45">
+                <p className="text-xs text-muted">
                   {metric.label}
                 </p>
 
@@ -224,7 +230,7 @@ export default function TacticalPlayExplorer({
                 key={String(label)}
                 className="rounded-xl border border-white/10 bg-black/10 p-3"
               >
-                <p className="text-[10px] text-white/40">
+                <p className="text-xs text-muted">
                   {label}
                 </p>
 
@@ -245,13 +251,13 @@ export default function TacticalPlayExplorer({
                       Tactical position
                     </p>
 
-                    <p className="mt-1 text-xs text-white/45">
+                    <p className="mt-1 text-xs text-muted">
                       {getMoveLabel(selectedEvent)}
                     </p>
                   </div>
 
                   <span
-                    className={`rounded-md border px-2 py-1 text-[10px] font-semibold capitalize ${getEventColor(
+                    className={`rounded-md border px-2 py-1 text-xs font-semibold capitalize ${getEventColor(
                       selectedEvent.type,
                     )}`}
                   >
@@ -277,7 +283,7 @@ export default function TacticalPlayExplorer({
                     {highlightedSquares.map((square) => (
                       <span
                         key={square}
-                        className="rounded-md border border-gold/25 bg-gold/10 px-2 py-1 font-mono text-[10px] text-gold"
+                        className="rounded-md border border-gold/25 bg-gold/10 px-2 py-1 font-mono text-xs text-gold"
                       >
                         {square}
                       </span>
@@ -303,7 +309,7 @@ export default function TacticalPlayExplorer({
                     Engine evidence
                   </h4>
 
-                  <p className="mt-1 text-xs leading-relaxed text-white/40">
+                  <p className="mt-1 text-xs leading-relaxed text-muted">
                     Both evaluations are measured from the side
                     that had to make the selected move.
                   </p>
@@ -322,7 +328,7 @@ export default function TacticalPlayExplorer({
                 </div>
 
                 <div className="rounded-xl border border-white/10 bg-black/10 p-3">
-                  <p className="text-[10px] uppercase tracking-wider text-white/40">
+                  <p className="text-xs uppercase tracking-wider text-muted">
                     Expected points lost
                   </p>
 
@@ -344,20 +350,20 @@ export default function TacticalPlayExplorer({
                 />
 
                 <div className="rounded-xl border border-white/10 bg-white/2.5 p-3">
-                  <p className="text-[10px] uppercase tracking-wider text-white/40">
+                  <p className="text-xs uppercase tracking-wider text-muted">
                     Move comparison
                   </p>
 
                   <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
                     <div>
-                      <p className="text-white/40">Best move</p>
+                      <p className="text-muted">Best move</p>
                       <p className="mt-1 font-mono font-semibold text-gold">
                         {selectedEvent.bestMoveUci}
                       </p>
                     </div>
 
                     <div>
-                      <p className="text-white/40">Played move</p>
+                      <p className="text-muted">Played move</p>
                       <p className="mt-1 font-mono font-semibold text-white">
                         {selectedEvent.playedMoveUci}
                       </p>
@@ -376,12 +382,12 @@ export default function TacticalPlayExplorer({
                   {missesOnly ? "Missed opportunities" : "Decision timeline"}
                 </h4>
 
-                <p className="mt-1 text-xs text-white/40">
+                <p className="mt-1 text-xs text-muted">
                   Select an event to load its exact board position.
                 </p>
               </div>
 
-              <span className="text-xs text-white/40">
+              <span className="text-xs text-muted">
                 <button type="button" aria-pressed={missesOnly}
                   className="rounded-lg border border-gold/40 px-3 py-2 text-gold disabled:opacity-50"
                   disabled={!analysis.missed}
@@ -411,7 +417,7 @@ export default function TacticalPlayExplorer({
                         : "border-white/10 bg-white/2 hover:border-purple/50"
                     }`}
                   >
-                    <span className="block text-[10px] text-white/40">
+                    <span className="block text-xs text-muted">
                       {getMoveLabel(event)}
                     </span>
 
@@ -429,7 +435,7 @@ export default function TacticalPlayExplorer({
                       {event.score.toFixed(1)}%
                     </span>
 
-                    <span className="mt-1 block text-[10px] text-white/35">
+                    <span className="mt-1 block text-xs text-muted">
                       {event.playedBestMove
                         ? "Best move played"
                         : event.missedOpportunity ? "Missed opportunity" : "Close alternative"}
@@ -440,7 +446,7 @@ export default function TacticalPlayExplorer({
             </div>
           </div>
 
-          <p className="text-[10px] leading-relaxed text-white/35">
+          <p className="text-xs leading-relaxed text-muted">
             Examined {analysis.sampledPositions} positions. Tactical
             decisions include checks, forcing lines and costly quiet moves. A miss
             means at least 5 percentage points of estimated score lost, a missed

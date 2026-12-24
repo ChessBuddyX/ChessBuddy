@@ -1,6 +1,6 @@
-
 "use client";
 
+import { SkipBack, SkipForward, ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 
@@ -104,16 +104,10 @@ export default function MoveHistory({
   /**
    * Render one clickable move.
    */
-  function renderMoveButton(
-    node: VariationNode,
-    showNumber: boolean,
-  ) {
+  function renderMoveButton(node: VariationNode, showNumber: boolean) {
     const number = getMoveNumber(node);
 
-    const moveLabel =
-      node.move?.color === "w"
-        ? `${number}.`
-        : `${number}...`;
+    const moveLabel = node.move?.color === "w" ? `${number}.` : `${number}...`;
 
     const isActive = currentNodeId === node.id;
 
@@ -125,7 +119,7 @@ export default function MoveHistory({
         onClick={() => goToNode(node.id)}
         aria-current={isActive ? "step" : undefined}
         title={`Go to ${moveLabel} ${node.move?.san}`}
-        className={`inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-sm font-semibold transition-all ${
+        className={`inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-sm font-semibold transition-all ${
           isActive
             ? "bg-primary text-primary-foreground shadow-[0_2px_10px_color-mix(in_srgb,var(--gold)_25%,transparent)]"
             : "text-cream hover:bg-surface-elevated hover:text-foreground"
@@ -134,9 +128,7 @@ export default function MoveHistory({
         {showNumber && (
           <span
             className={`font-mono text-xs font-normal ${
-              isActive
-                ? "text-primary-foreground/75"
-                : "text-muted"
+              isActive ? "text-primary-foreground/75" : "text-muted"
             }`}
           >
             {moveLabel}
@@ -151,10 +143,7 @@ export default function MoveHistory({
   /**
    * Render an alternative continuation.
    */
-  function renderVariationLine(
-    startNodeId: string,
-    depth: number,
-  ): ReactNode {
+  function renderVariationLine(startNodeId: string, depth: number): ReactNode {
     const line = getMainLine(startNodeId);
 
     if (!line.length) return null;
@@ -167,22 +156,15 @@ export default function MoveHistory({
       >
         <div className="flex flex-wrap items-center gap-x-1 gap-y-1">
           {line.map((node, index) => {
-            const alternatives =
-              index === 0 ? [] : getAlternatives(node);
+            const alternatives = index === 0 ? [] : getAlternatives(node);
 
             return (
               <div key={node.id} className="contents">
                 {renderMoveButton(node, true)}
 
                 {alternatives.map((alternative) => (
-                  <div
-                    key={alternative.id}
-                    className="basis-full"
-                  >
-                    {renderVariationLine(
-                      alternative.id,
-                      depth + 1,
-                    )}
+                  <div key={alternative.id} className="basis-full">
+                    {renderVariationLine(alternative.id, depth + 1)}
                   </div>
                 ))}
               </div>
@@ -197,9 +179,7 @@ export default function MoveHistory({
    * Build the main line into rows.
    */
   const mainLine = getMainLine(
-    nodes.root?.mainChildId ??
-      nodes.root?.childrenIds[0] ??
-      "",
+    nodes.root?.mainChildId ?? nodes.root?.childrenIds[0] ?? "",
   );
 
   const rows = new Map<number, MoveRow>();
@@ -286,21 +266,17 @@ export default function MoveHistory({
     >
       {/* Header - always visible */}
       <header className="flex shrink-0 items-center justify-between border-b border-border bg-background/60 px-3 py-2.5">
-        <h3 className="text-sm font-semibold text-cream">
-          Game History
-        </h3>
+        <h3 className="text-sm font-semibold text-cream">Game History</h3>
 
         <button
           type="button"
           onClick={onToggleCollapse}
           aria-expanded={!isCollapsed}
           aria-label={
-            isCollapsed
-              ? "Expand move history"
-              : "Collapse move history"
+            isCollapsed ? "Expand move history" : "Collapse move history"
           }
           title={isCollapsed ? "Expand history" : "Collapse history"}
-          className="flex size-8 cursor-pointer items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-elevated hover:text-gold"
+          className="flex size-10 cursor-pointer items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-elevated hover:text-gold"
         >
           <svg
             xmlns="http://www.w3.org/2000/svg"
@@ -325,10 +301,10 @@ export default function MoveHistory({
       {!isCollapsed && (
         <div
           ref={scrollContainerRef}
-          className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-1.5"
+          className="min-h-0 flex-1 overflow-y-auto py-1.5"
         >
           {orderedRows.length === 0 ? (
-            <div className="flex min-h-48 flex-col items-center justify-center gap-2.5 px-4 text-center">
+            <div className="flex min-h-24 flex-col items-center justify-center gap-2.5 px-4 text-center">
               <span
                 aria-hidden="true"
                 className="flex size-10 items-center justify-center rounded-xl border border-border bg-surface-elevated text-xl text-purple/80"
@@ -337,7 +313,8 @@ export default function MoveHistory({
               </span>
 
               <p className="text-sm text-muted">
-                Make your first move to start the game.
+                Select a piece, then its destination. Your moves will appear
+                here.
               </p>
             </div>
           ) : (
@@ -368,7 +345,7 @@ export default function MoveHistory({
 
       {/* Navigation - always visible */}
       <footer className="shrink-0 border-t border-border bg-background/60 p-3">
-        <div className="grid grid-cols-5 gap-2">
+        <div className="grid grid-cols-4 gap-2">
           <button
             type="button"
             onClick={goToFirstMove}
@@ -376,7 +353,7 @@ export default function MoveHistory({
             aria-label="Starting position"
             className={navButtonClass}
           >
-            |◀
+            <SkipBack size={18} aria-hidden />
           </button>
 
           <button
@@ -386,7 +363,7 @@ export default function MoveHistory({
             aria-label="Previous move"
             className={navButtonClass}
           >
-            ◀
+            <ChevronLeft size={18} aria-hidden />
           </button>
 
           <button
@@ -396,7 +373,7 @@ export default function MoveHistory({
             aria-label="Next main-line move"
             className={navButtonClass}
           >
-            ▶
+            <ChevronRight size={18} aria-hidden />
           </button>
 
           <button
@@ -406,17 +383,7 @@ export default function MoveHistory({
             aria-label="End of main line"
             className={navButtonClass}
           >
-            ▶▶
-          </button>
-
-          <button
-            type="button"
-            onClick={goToNextMove}
-            disabled={!canGoForward}
-            aria-label="Next continuation"
-            className={navButtonClass}
-          >
-            ↪
+            <SkipForward size={18} aria-hidden />
           </button>
         </div>
       </footer>

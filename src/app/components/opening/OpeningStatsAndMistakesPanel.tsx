@@ -25,7 +25,11 @@ interface OpeningStatsAndMistakesPanelProps {
   explorerData: OpeningExplorerData | null;
   explorerStatus: "idle" | "loading" | "success" | "error";
   explorerError: string | null;
-  onPreviewExplorerMove: (uci: string, accuracy?: MoveAccuracy, bestArrow?: string) => void;
+  onPreviewExplorerMove: (
+    uci: string,
+    accuracy?: MoveAccuracy,
+    bestArrow?: string,
+  ) => void;
   mistakeAnalysis: {
     scanning: boolean;
     progress: { done: number; total: number };
@@ -122,7 +126,7 @@ export default function OpeningStatsAndMistakesPanel({
           <div>
             <div className="flex items-center gap-2 text-purple">
               <BarChart3 size={16} />
-              <span className="text-xs font-bold uppercase tracking-[0.16em]">
+              <span className="text-xs font-bold uppercase tracking-widest">
                 Popularity &amp; Common Mistakes
               </span>
             </div>
@@ -141,8 +145,9 @@ export default function OpeningStatsAndMistakesPanel({
               <button
                 key={item}
                 type="button"
+                aria-pressed={source === item}
                 onClick={() => onSourceChange(item)}
-                className={`cursor-pointer rounded-md px-2.5 py-1 text-[11px] font-semibold capitalize transition-colors ${
+                className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-semibold capitalize transition-colors ${
                   source === item
                     ? "bg-primary text-primary-foreground"
                     : "text-muted hover:text-foreground"
@@ -156,9 +161,12 @@ export default function OpeningStatsAndMistakesPanel({
 
         {/* Explorer Summary */}
         {explorerStatus === "loading" && (
-          <div className="mt-4 flex items-center justify-center gap-2 rounded-xl border border-border bg-background/50 py-6 text-xs text-muted">
+          <div
+            role="status"
+            className="mt-4 flex items-center justify-center gap-2 rounded-xl border border-border bg-background/50 py-6 text-xs text-muted"
+          >
             <LoaderCircle size={15} className="animate-spin text-purple" />
-            Loading Lichess Opening Explorer statistics...
+            Loading opening statistics…
           </div>
         )}
 
@@ -171,9 +179,9 @@ export default function OpeningStatsAndMistakesPanel({
         {explorerStatus === "success" && explorerData && (
           <div className="mt-4 space-y-4">
             <div className="rounded-xl border border-border bg-background/50 p-3">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-wider text-muted">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-muted">
                     Total Games Recorded
                   </p>
                   <p className="mt-0.5 font-mono text-xl font-bold text-gold-soft tabular-nums">
@@ -182,14 +190,14 @@ export default function OpeningStatsAndMistakesPanel({
                 </div>
 
                 {explorerData.opening && (
-                  <span className="rounded-full border border-purple/30 bg-purple/10 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-purple">
+                  <span className="rounded-full border border-purple/30 bg-purple/10 px-2.5 py-0.5 font-mono text-xs font-semibold text-purple">
                     {explorerData.opening.eco}
                   </span>
                 )}
               </div>
 
               <div className="mt-3">
-                <div className="mb-1 flex justify-between font-mono text-[10px] tabular-nums">
+                <div className="mb-1 flex justify-between font-mono text-xs tabular-nums">
                   <span className="font-semibold text-cream">
                     White {pct(explorerData.white, totalGames).toFixed(1)}%
                   </span>
@@ -231,7 +239,7 @@ export default function OpeningStatsAndMistakesPanel({
                   <Cpu size={14} className="text-purple" />
                   Stockfish Mistake Scanner (Top {explorerData.moves.length})
                 </p>
-                <p className="mt-0.5 text-[11px] text-muted">
+                <p className="mt-0.5 text-xs text-muted">
                   {mistakeAnalysis.scanning
                     ? `Evaluating popular moves (${mistakeAnalysis.progress.done}/${mistakeAnalysis.progress.total})...`
                     : isScanCurrent && mistakeAnalysis.baseBestMoveSan
@@ -286,19 +294,19 @@ export default function OpeningStatsAndMistakesPanel({
                             {mistake.san}
                           </span>
                           <span
-                            className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                            className={`rounded-full border px-2 py-0.5 text-xs font-semibold uppercase ${
                               CLASSIFICATION_BADGE[mistake.classification]
                             }`}
                           >
                             {mistake.classification}
                           </span>
-                          <span className="font-mono text-[11px] text-red-300 tabular-nums">
+                          <span className="font-mono text-xs text-red-300 tabular-nums">
                             -{mistake.evalLoss.toFixed(2)} eval loss
                           </span>
                         </div>
 
                         {mistake.punishmentSan.length > 0 && (
-                          <p className="mt-1 truncate font-mono text-[11px] text-muted">
+                          <p className="mt-1 wrap-break-word font-mono text-xs text-muted">
                             Punishment: {mistake.punishmentSan.join(" ")}
                           </p>
                         )}
@@ -308,7 +316,7 @@ export default function OpeningStatsAndMistakesPanel({
                         <button
                           type="button"
                           onClick={() => onTrainDetectedTrap(mistake)}
-                          className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-gold/40 bg-gold/15 px-2.5 py-1 text-[11px] font-semibold text-gold hover:bg-gold/25"
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-gold/40 bg-gold/15 px-2.5 py-1 text-xs font-semibold text-gold hover:bg-gold/25"
                         >
                           <Swords size={12} />
                           Practice Punishment
@@ -347,7 +355,7 @@ export default function OpeningStatsAndMistakesPanel({
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <span className="font-mono text-[10px] text-muted">
+                        <span className="font-mono text-xs text-muted">
                           #{index + 1}
                         </span>
                         <span className="font-mono text-sm font-bold text-cream">
@@ -355,7 +363,7 @@ export default function OpeningStatsAndMistakesPanel({
                         </span>
                         {analyzed && (
                           <span
-                            className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold capitalize ${
+                            className={`rounded-full border px-2 py-0.5 text-xs font-semibold capitalize ${
                               CLASSIFICATION_BADGE[analyzed.classification]
                             }`}
                           >
@@ -367,7 +375,7 @@ export default function OpeningStatsAndMistakesPanel({
                         )}
                       </div>
 
-                      <div className="flex items-center gap-2 font-mono text-[10px] tabular-nums">
+                      <div className="flex items-center gap-2 font-mono text-xs tabular-nums">
                         <span className="text-muted">
                           {formatCompact(games)} games
                         </span>
@@ -389,7 +397,7 @@ export default function OpeningStatsAndMistakesPanel({
                       />
                     </div>
 
-                    <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] text-muted">
+                    <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
                       <span className="font-mono tabular-nums">
                         W {wPct.toFixed(0)}% · D {dPct.toFixed(0)}% · B{" "}
                         {bPct.toFixed(0)}% · Avg {move.averageRating || "—"}

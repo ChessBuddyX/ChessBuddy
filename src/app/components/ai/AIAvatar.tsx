@@ -27,6 +27,7 @@ interface AIAvatarProps {
   commentary: AvatarCommentary | null;
   loading?: boolean;
   enabled: boolean;
+  docked?: boolean;
   onReplay?: () => void;
   onClose?: () => void;
 }
@@ -137,6 +138,7 @@ export default function AIAvatar({
   commentary,
   loading = false,
   enabled,
+  docked = false,
   onReplay,
   onClose,
 }: AIAvatarProps) {
@@ -253,7 +255,7 @@ export default function AIAvatar({
 
   // Keep the floating window within viewport bounds on resize and handle drag/resize pointer moves.
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || docked) return;
 
     const handleWindowResize = () => {
       setRect((previous) => clampRect(previous));
@@ -307,16 +309,18 @@ export default function AIAvatar({
       interactionRef.current = null;
     };
 
+    handleWindowResize();
     window.addEventListener("resize", handleWindowResize);
     window.addEventListener("pointermove", handlePointerMove);
     window.addEventListener("pointerup", handlePointerUp);
 
     return () => {
+      interactionRef.current = null;
       window.removeEventListener("resize", handleWindowResize);
       window.removeEventListener("pointermove", handlePointerMove);
       window.removeEventListener("pointerup", handlePointerUp);
     };
-  }, [enabled]);
+  }, [enabled, docked]);
 
   const startInteraction = (
     mode: "drag" | "resize-se" | "resize-e" | "resize-s",
@@ -348,32 +352,21 @@ export default function AIAvatar({
 
   if (!enabled || typeof document === "undefined") return null;
 
-  return createPortal(
-    <section
-      aria-label="ChessBuddy AI Avatar window"
-      style={{
-        left: rect.x,
-        top: rect.y,
-        width: rect.width,
-        height: rect.height,
-      }}
-      className="fixed z-50 flex flex-col overflow-hidden rounded-2xl border border-gold/30 bg-surface/95 shadow-[0_20px_50px_rgba(0,0,0,0.65)] backdrop-blur-md"
-    >
-      {/* Draggable header bar */}
+  const content = (
+    <>
       <div
-        onPointerDown={(event) => {
+        onPointerDown={docked ? undefined : (event) => {
           if ((event.target as HTMLElement).closest("button")) return;
           startInteraction("drag", event);
         }}
-        className="flex shrink-0 cursor-grab items-center justify-between border-b border-border/80 bg-surface-elevated/70 px-3 py-2 select-none active:cursor-grabbing"
+        className={`flex shrink-0 items-center justify-between border-b border-border/80 bg-surface-elevated/70 px-3 py-2 select-none ${docked ? "" : "cursor-grab active:cursor-grabbing"}`}
       >
         <div className="flex min-w-0 items-center gap-2">
-          <GripHorizontal
-            size={14}
-            className="shrink-0 text-muted/70"
-            aria-hidden="true"
-          />
-          {/* <Sparkles size={13} className="shrink-0 text-gold" /> */}
+          {docked ? (
+            <Sparkles size={14} className="shrink-0 text-gold" aria-hidden="true" />
+          ) : (
+            <GripHorizontal size={14} className="shrink-0 text-muted/70" aria-hidden="true" />
+          )}
           <span className="truncate text-xs font-bold text-foreground">
             Buddy
           </span>
@@ -416,7 +409,6 @@ export default function AIAvatar({
         </div>
       </div>
 
-      {/* Resizable content body */}
       <div className="flex min-h-0 flex-1 items-center gap-3 overflow-y-auto p-3.5">
         <div
           className={`flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-purple/25 bg-linear-to-br from-purple/20 to-gold/10 ${EMOTION_STYLES[emotion]}`}
@@ -465,6 +457,29 @@ export default function AIAvatar({
         </div>
       </div>
 
+    </>
+  );
+
+  if (docked) {
+    return (
+      <section aria-label="ChessBuddy AI Avatar" className="border-b border-border bg-surface">
+        {content}
+      </section>
+    );
+  }
+
+  return createPortal(
+    <section
+      aria-label="ChessBuddy AI Avatar window"
+      style={{
+        left: rect.x,
+        top: rect.y,
+        width: rect.width,
+        height: rect.height,
+      }}
+      className="fixed z-50 flex flex-col overflow-hidden rounded-2xl border border-gold/30 bg-surface/95 shadow-[0_20px_50px_rgba(0,0,0,0.65)] backdrop-blur-md"
+    >
+      {content}
       {/* Right edge resize handle */}
       <div
         role="separator"

@@ -15,16 +15,16 @@ import HomeDiscoveryLab from "@/app/components/home/HomeDiscoveryLab";
 const features = [
   {
     icon: "♟",
-    title: "Play Chess",
-    href: "/play",
+    title: "Analysis Board",
+    href: "/games",
     description:
       "Play chess on an interactive board with legal move validation and upcoming multiplayer modes.",
     detail:
       "Enter games cleanly with instant legal-move enforcement, piece promotion choices, and responsive board orientation.",
     points: [
-      "Challenge computer mode or prepare offline",
+      "Explore both sides in the analysis workspace",
       "Smooth drag-and-drop & click-to-move controls",
-      "Dedicated game modes built in ChessBuddy",
+      "Save variations for your next study session",
     ],
   },
   {
@@ -684,7 +684,7 @@ export default function Home() {
             YOUR CHESS WORKSPACE
           </span>
 
-          <Link href="/play" className="nav-button">
+          <Link href="/games" className="nav-button">
             Dashboard <span>↗</span>
           </Link>
         </div>

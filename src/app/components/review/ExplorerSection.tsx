@@ -43,15 +43,15 @@ export default function ExplorerSection({
           {score != null && (
             <span className="max-w-20 text-right sm:max-w-none">
               <span className="block text-2xl font-semibold tabular-nums text-white sm:text-3xl">{score}%</span>
-              <span className="block text-[10px] text-muted">{scoreLabel}</span>
+              <span className="block text-xs text-muted">{scoreLabel}</span>
             </span>
           )}
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-full text-white/60 group-hover:bg-white/10 group-hover:text-white">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-full text-muted group-hover:bg-white/10 group-hover:text-white">
             <Chevron size={20} aria-hidden="true" />
           </span>
         </button>
       </h3>
-      <div id={contentId} hidden={!expanded}>
+      <div id={contentId} hidden={!expanded} className="mt-5 border-t border-white/10">
         {expanded && children}
       </div>
     </section>

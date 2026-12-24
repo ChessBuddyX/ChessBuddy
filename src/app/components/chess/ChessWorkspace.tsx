@@ -41,6 +41,10 @@ import {
   AlertCircle,
   ArrowRight,
   BookOpen,
+  ClipboardCheck,
+  ArrowUpDown,
+  Maximize2,
+  Minimize2,
   Brain,
   ChartNoAxesCombined,
   ChevronDown,
@@ -52,6 +56,7 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
+import { BoardSettings, defaults } from "./BoardSettings";
 import { useSearchParams } from "next/navigation";
 // --------------------------------------------------
 // TYPES
@@ -157,7 +162,7 @@ function SidebarTabButton({
       }`}
     >
       <span className="text-lg">{icon}</span>
-      <span className="truncate">{label}</span>
+      <span className="max-w-full">{label}</span>
     </button>
   );
 }
@@ -173,6 +178,46 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
 
   const [activeTab, setActiveTab] = useState<SidebarTab>("analysis");
   const [showAnalysis, setShowAnalysis] = useState(false);
+  const [prefs, setPrefs] = useState(defaults);
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem("chessbuddy.board.v1");
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (
+        ["Walnut", "Sage", "Ocean", "Violet"].includes(parsed.palette) &&
+        Number.isFinite(parsed.width) &&
+        parsed.width >= 360 &&
+        parsed.width <= 520 &&
+        ["symbols", "coordinates", "motion", "dock", "left"].every(
+          (key) => typeof parsed[key] === "boolean",
+        )
+      ) {
+        const frame = requestAnimationFrame(() => setPrefs(parsed));
+        return () => cancelAnimationFrame(frame);
+      }
+    } catch {
+      /* Storage may be disabled. Keep the defaults. */
+    }
+  }, []);
+  const changePrefs = (value: typeof defaults) => {
+    setPrefs(value);
+    try {
+      localStorage.setItem("chessbuddy.board.v1", JSON.stringify(value));
+    } catch {
+      /* The workspace still supports in-memory changes. */
+    }
+  };
+  const [focus, setFocus] = useState(false);
+  useEffect(() => {
+    if (!focus) return;
+    const exit = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !document.querySelector("dialog[open]"))
+        setFocus(false);
+    };
+    document.addEventListener("keydown", exit);
+    return () => document.removeEventListener("keydown", exit);
+  }, [focus]);
   const [showAvatar, setShowAvatar] = useState(false);
   const [isHistoryCollapsed, setIsHistoryCollapsed] = useState(false);
 
@@ -424,6 +469,10 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
   // Avatar receives its commentary from the same AI Coach response.
   const avatarCommentary = explanation?.avatar ?? null;
 
+  const keyMoves = reviewGraphMoves.filter(
+    (m) => m.nodeId && /mistake|blunder|inaccuracy/i.test(m.classification),
+  );
+  const step = keyMoves.findIndex((m) => m.nodeId === currentNodeId);
   const avatarLoading = explaining;
 
   // --------------------------------------------------
@@ -580,20 +629,30 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
   // --------------------------------------------------
 
   return (
-    <section className="flex w-full flex-col gap-3 xl:min-h-0 xl:flex-1">
+    <section
+      data-focus={focus}
+      className="cb-work flex w-full flex-col gap-3 xl:min-h-0 xl:flex-1"
+    >
       {/* Compact single-row page header */}
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-surface px-4 py-2.5">
         <div className="flex min-w-0 flex-1 items-center gap-3">
           <h1 className="truncate text-base font-bold tracking-tight text-foreground sm:text-lg">
             {game.title}
           </h1>
-
-          <span className="hidden truncate text-xs text-muted md:inline">
-            Play chess and review your moves
-          </span>
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <BoardSettings value={prefs} update={changePrefs} />
+          <button
+            className="cb-tool"
+            type="button"
+            title={focus ? "Exit focus mode" : "Focus mode"}
+            aria-label="Focus mode"
+            aria-pressed={focus}
+            onClick={() => setFocus(!focus)}
+          >
+            {focus ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
+          </button>
           <div className="flex items-center gap-2 text-xs">
             <span
               className={`size-2 rounded-full ${
@@ -605,7 +664,9 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
               }`}
             />
 
-            <span className="whitespace-nowrap text-muted">{saveStatus}</span>
+            <span className="text-muted" role="status">
+              {saveStatus}
+            </span>
           </div>
 
           {status === "error" && canRetry ? (
@@ -630,7 +691,11 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
       </header>
 
       {/* Main workspace */}
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_420px] xl:grid-rows-1 xl:items-stretch">
+      <div
+        data-left={prefs.left}
+        style={{ "--panel-width": prefs.width + "px" } as React.CSSProperties}
+        className="cb-grid grid min-h-0 flex-1 grid-cols-1 gap-4 xl:grid-rows-1 xl:items-stretch"
+      >
         <div className="flex min-w-0 flex-col gap-2.5 rounded-2xl border border-border bg-surface p-3.5 sm:p-4 xl:h-full xl:min-h-0 xl:justify-between">
           <div className="flex shrink-0 items-center justify-between gap-3">
             <span className="rounded-md border border-border bg-background px-3 py-1 text-xs font-medium text-muted">
@@ -649,11 +714,11 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
                 }
                 className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
                   showAvatar
-                    ? "border-gold/50 bg-gold/15 text-gold shadow-[0_0_12px_rgba(250,204,21,0.12)]"
+                    ? "border-gold/50 bg-gold/15 text-gold"
                     : "border-border bg-background text-muted hover:border-purple/40 hover:text-foreground"
                 }`}
               >
-                <span>Buddy?</span>
+                <span>Coach avatar</span>
               </button>
 
               <button
@@ -667,7 +732,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
                 title="Flip board"
                 aria-label="Flip board"
               >
-                ⇅
+                <ArrowUpDown size={16} />
               </button>
             </div>
           </div>
@@ -676,6 +741,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
             <div className="mx-auto flex w-full max-w-2xl items-stretch gap-2.5 sm:gap-3.5 xl:max-w-[min(42rem,max(18rem,calc(100dvh-13.5rem)))]">
               <div className="min-w-0 flex-1">
                 <ChessBoard
+                  prefs={prefs}
                   position={fen}
                   bestMove={showAnalysis ? bestMove : undefined}
                   moveAccuracy={chessMoveAccuracy}
@@ -696,18 +762,6 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
               )}
             </div>
           </div>
-
-          {/* Floating draggable & resizable AI Avatar window */}
-          {showAvatar && (
-            <AIAvatar
-              moveId={currentNodeId}
-              classification={moveAccuracy}
-              commentary={avatarCommentary as AvatarCommentary | null}
-              loading={avatarLoading}
-              enabled={showAvatar}
-              onClose={() => setShowAvatar(false)}
-            />
-          )}
         </div>
 
         {/* Right sidebar */}
@@ -737,15 +791,15 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
 
             <SidebarTabButton
               active={activeTab === "review"}
-              label="Game Review"
-              icon={<ChartNoAxesCombined size={17} strokeWidth={1.8} />}
+              label="Review"
+              icon={<ClipboardCheck size={17} strokeWidth={1.8} />}
               onClick={() => setActiveTab("review")}
             />
           </div>
 
           {/* Active tab content */}
           <div
-            className={`min-h-0 min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain ${
+            className={`min-h-0 min-w-0 overflow-x-hidden overflow-y-auto ${
               isHistoryCollapsed
                 ? "flex-1"
                 : activeTab === "analysis"
@@ -753,6 +807,17 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
                   : "flex-1"
             }`}
           >
+            {showAvatar && (
+              <AIAvatar
+                docked={prefs.dock}
+                moveId={currentNodeId}
+                classification={moveAccuracy}
+                commentary={avatarCommentary as AvatarCommentary | null}
+                loading={avatarLoading}
+                enabled={showAvatar}
+                onClose={() => setShowAvatar(false)}
+              />
+            )}
             {/* ANALYSIS TAB */}
             {activeTab === "analysis" && (
               <div className="flex flex-col">
@@ -773,7 +838,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
                       </p>
 
                       <p
-                        className="mt-0.5 truncate text-xs font-medium text-purple opacity-60"
+                        className="mt-0.5 truncate text-xs font-medium text-purple"
                         title={opening?.name ?? "Starting Position"}
                       >
                         {opening?.name ?? "Starting Position"}
@@ -792,7 +857,11 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
                 </div>
 
                 {showAnalysis && (
-                  <EngineLines lines={topMoves} className="bg-transparent" />
+                  <EngineLines
+                    isAnalyzing={!isAfterEngineComplete}
+                    lines={topMoves}
+                    className="bg-transparent"
+                  />
                 )}
               </div>
             )}
@@ -1161,6 +1230,45 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
                       }}
                     />
 
+                    {keyMoves.length > 0 && (
+                      <div className="rounded-xl border border-border p-3 text-sm">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold">Review mistakes</span>
+                          <span className="text-muted">
+                            {step + 1} / {keyMoves.length}
+                          </span>
+                        </div>
+                        <p aria-live="polite" className="my-2 text-muted">
+                          {step < 0
+                            ? "Step through inaccuracies, mistakes and blunders on the board."
+                            : `Ply ${keyMoves[step].ply} · ${keyMoves[step].classification}`}
+                        </p>
+                        <div className="flex gap-3">
+                          <button
+                            className="cb-tool flex-1"
+                            disabled={step <= 0}
+                            onClick={() => goToNode(keyMoves[step - 1].nodeId)}
+                          >
+                            Previous
+                          </button>
+                          <button
+                            className="cb-tool flex-1"
+                            onClick={() =>
+                              goToNode(
+                                keyMoves[(step + 1) % keyMoves.length].nodeId,
+                              )
+                            }
+                          >
+                            {step < 0
+                              ? "Start"
+                              : step === keyMoves.length - 1
+                                ? "Restart"
+                                : "Next"}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
                     {/* Move Classifications */}
                     <div className="rounded-xl border border-border/80 bg-background/75 p-3">
                       <div className="mb-2 grid grid-cols-[1fr_48px_48px] items-center gap-2 border-b border-border/70 pb-2">
@@ -1432,8 +1540,8 @@ export default function ChessWorkspace({ gameId }: ChessWorkspaceProps) {
 
   if (loading) {
     return (
-      <div className="py-20 text-center text-muted">
-        Loading your chess game...
+      <div role="status" className="cb-loading">
+        Loading your chess game…
       </div>
     );
   }

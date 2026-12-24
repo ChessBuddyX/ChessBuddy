@@ -1,5 +1,6 @@
 "use client";
 
+import styles from "./Study.module.css";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -237,9 +238,8 @@ export default function OpeningTrainer({
   const [userSide, setUserSide] = useState<"white" | "black">(
     opening.primarySide,
   );
-  const [selectedLine, setSelectedLine] = useState<OpeningLineSummary>(
-    initialLine,
-  );
+  const [selectedLine, setSelectedLine] =
+    useState<OpeningLineSummary>(initialLine);
   const [mode, setMode] = useState<TrainerMode>("learn");
 
   const [steps, setSteps] = useState<LineStep[]>(initialSession.steps);
@@ -471,7 +471,9 @@ export default function OpeningTrainer({
     });
 
     curatedWithMatch.sort(
-      (a, b) => Number(Boolean(b.matchesVariation)) - Number(Boolean(a.matchesVariation)),
+      (a, b) =>
+        Number(Boolean(b.matchesVariation)) -
+        Number(Boolean(a.matchesVariation)),
     );
 
     const merged: ActiveTrapItem[] = [...curatedWithMatch];
@@ -610,7 +612,9 @@ export default function OpeningTrainer({
               `Play ${formatMoveLabel(nextMove)} (${nextMove.from} → ${nextMove.to})`,
             );
           } else {
-            setLineStatus("Your move. Play the theory continuation from memory.");
+            setLineStatus(
+              "Your move. Play the theory continuation from memory.",
+            );
           }
 
           autoTimerRef.current = null;
@@ -822,11 +826,7 @@ export default function OpeningTrainer({
   }, []);
 
   const handleLinePieceDrop = useCallback(
-    (
-      from: string,
-      to: string,
-      promotion: PromotionPiece = "q",
-    ): boolean => {
+    (from: string, to: string, promotion: PromotionPiece = "q"): boolean => {
       if (isAutoPlaying || hasWrongMove || isComplete) {
         return false;
       }
@@ -883,7 +883,9 @@ export default function OpeningTrainer({
         setIsComplete(true);
 
         if (mode === "learn") {
-          setLineStatus("Line learned! Start Test mode to play it from memory.");
+          setLineStatus(
+            "Line learned! Start Test mode to play it from memory.",
+          );
         } else {
           markLineMastered(selectedLine.id);
           if (mode === "random-test") {
@@ -1142,11 +1144,7 @@ export default function OpeningTrainer({
   }, [activeTrap, trapHintLevel, trapOutcome, trapWaitingOpp]);
 
   const handleTrapPieceDrop = useCallback(
-    (
-      from: string,
-      to: string,
-      promotion: PromotionPiece = "q",
-    ): boolean => {
+    (from: string, to: string, promotion: PromotionPiece = "q"): boolean => {
       if (
         !activeTrap ||
         !trapChessRef.current ||
@@ -1177,7 +1175,9 @@ export default function OpeningTrainer({
         setTrapAccuracy("Blunder");
         setTrapHasWrong(true);
         setTrapHintLevel("none");
-        setTrapStatus("Not the strongest punishment. Click Retry to try again.");
+        setTrapStatus(
+          "Not the strongest punishment. Click Retry to try again.",
+        );
         return true;
       }
 
@@ -1228,9 +1228,7 @@ export default function OpeningTrainer({
           chess.move({
             from: oppFrom,
             to: oppTo,
-            ...(oppMove[4]
-              ? { promotion: oppMove[4] as PromotionPiece }
-              : {}),
+            ...(oppMove[4] ? { promotion: oppMove[4] as PromotionPiece } : {}),
           });
 
           const oppPlayed = { from: oppFrom, to: oppTo };
@@ -1378,7 +1376,10 @@ export default function OpeningTrainer({
   // Trap board computed props
   const trapExpectedUci = activeTrap?.punishmentUci[trapStepIndex];
   const trapHintSquares =
-    activeTrap && trapOutcome === "playing" && trapExpectedUci && trapHintLevel !== "none"
+    activeTrap &&
+    trapOutcome === "playing" &&
+    trapExpectedUci &&
+    trapHintLevel !== "none"
       ? {
           from: trapExpectedUci.slice(0, 2),
           ...(trapHintLevel === "move"
@@ -1387,13 +1388,18 @@ export default function OpeningTrainer({
         }
       : null;
   const trapArrow =
-    activeTrap && trapOutcome === "playing" && trapExpectedUci && trapHintLevel === "move"
+    activeTrap &&
+    trapOutcome === "playing" &&
+    trapExpectedUci &&
+    trapHintLevel === "move"
       ? trapExpectedUci
       : undefined;
   const trapOrientation: "white" | "black" = activeTrap
     ? trapFen.split(" ")[1] === "b" && trapStepIndex === 0
       ? "black"
-      : (activeTrap.customStartFen ?? getFenFromPgn(activeTrap.setupPgn).fen).split(" ")[1] === "b"
+      : (
+            activeTrap.customStartFen ?? getFenFromPgn(activeTrap.setupPgn).fen
+          ).split(" ")[1] === "b"
         ? "black"
         : "white"
     : userSide;
@@ -1544,7 +1550,7 @@ export default function OpeningTrainer({
   ];
 
   return (
-    <div className="min-h-dvh p-3 text-foreground sm:p-4 lg:p-5 xl:flex xl:h-dvh xl:flex-col xl:overflow-hidden xl:p-4">
+    <div className={styles.trainer}>
       <div className="mx-auto flex w-full max-w-7xl flex-col gap-3 xl:min-h-0 xl:flex-1">
         {/* Compact Single-Row Header Bar + Expandable Overview & Traits Popover */}
         <div ref={overviewContainerRef} className="relative shrink-0">
@@ -1558,9 +1564,12 @@ export default function OpeningTrainer({
                 <span>Openings</span>
               </Link>
 
-              <span className="h-4 w-px shrink-0 bg-border" aria-hidden="true" />
+              <span
+                className="h-4 w-px shrink-0 bg-border"
+                aria-hidden="true"
+              />
 
-              <h1 className="truncate text-base font-bold tracking-tight sm:text-lg">
+              <h1 className="min-w-0 wrap-break-word font-serif text-lg font-semibold leading-tight sm:text-xl">
                 {opening.name}
               </h1>
 
@@ -1572,7 +1581,7 @@ export default function OpeningTrainer({
                 {opening.lineCount} Lines
               </span>
 
-              <span className="hidden shrink-0 rounded-full border border-purple/30 bg-purple/10 px-2.5 py-0.5 text-[11px] font-medium text-purple lg:inline-flex">
+              <span className="hidden shrink-0 rounded-full border border-purple/30 bg-purple/10 px-2.5 py-0.5 text-xs font-medium text-purple xl:inline-flex">
                 {masteredLineIds.length} Mastered
               </span>
             </div>
@@ -1596,11 +1605,30 @@ export default function OpeningTrainer({
             </button>
           </header>
 
+          <div
+            role="progressbar"
+            aria-label="Opening lines mastered"
+            aria-valuemin={0}
+            aria-valuemax={opening.lineCount || 1}
+            aria-valuenow={Math.min(masteredLineIds.length, opening.lineCount)}
+            className="mt-1.5 h-1 overflow-hidden rounded-full bg-surface-elevated"
+          >
+            <div
+              className="h-full rounded-full bg-linear-to-r from-purple to-gold"
+              style={{
+                width:
+                  Math.min(
+                    100,
+                    (100 * masteredLineIds.length) / (opening.lineCount || 1),
+                  ) + "%",
+              }}
+            />
+          </div>
           {showOverview && (
             <div
               role="dialog"
               aria-label={`${opening.name} overview and traits`}
-              className="absolute top-full right-0 z-40 mt-2 w-full max-w-2xl rounded-2xl border border-border bg-surface p-5 shadow-2xl shadow-black/50"
+              className="absolute top-full right-0 z-40 mt-2 max-h-[64dvh] w-full overflow-y-auto max-w-2xl rounded-2xl border border-border bg-surface p-5 shadow-2xl shadow-black/50"
             >
               <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0 flex-1">
@@ -1646,9 +1674,9 @@ export default function OpeningTrainer({
         </div>
 
         {/* Main Workspace Grid */}
-        <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_470px] xl:grid-rows-1 xl:items-stretch">
+        <div className={styles.workspace}>
           {/* Left: Interactive Chessboard */}
-          <div className="flex min-w-0 flex-col rounded-2xl border border-border bg-surface p-3.5 sm:p-4 xl:h-full xl:min-h-0 xl:justify-between">
+          <div className="flex min-w-0 flex-col rounded-2xl border border-border bg-surface p-3.5 sm:p-4 xl:h-full xl:min-h-0 xl:justify-between xl:overflow-y-auto">
             {/* Compact Board Context Toolbar + Mode & Side Controls */}
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 pb-2.5">
               <div className="min-w-0 flex-1">
@@ -1741,64 +1769,64 @@ export default function OpeningTrainer({
                 !isTrapPreviewActive &&
                 !isStatsBoardActive &&
                 !isAiBoardActive && (
-                <div className="flex shrink-0 flex-wrap items-center gap-2">
-                  <div
-                    role="group"
-                    aria-label="Practice mode"
-                    className="inline-flex rounded-xl border border-border bg-background p-0.5"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => handleModeChange("learn")}
-                      aria-pressed={mode === "learn"}
-                      className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
-                        mode === "learn"
-                          ? "bg-purple/20 text-purple"
-                          : "text-muted hover:text-foreground"
-                      }`}
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    <div
+                      role="group"
+                      aria-label="Practice mode"
+                      className="inline-flex rounded-xl border border-border bg-background p-0.5"
                     >
-                      <GraduationCap size={13} />
-                      Learn
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleModeChange("test")}
-                      aria-pressed={mode === "test"}
-                      className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
-                        mode === "test"
-                          ? "bg-gold/20 text-gold"
-                          : "text-muted hover:text-foreground"
-                      }`}
-                    >
-                      <Target size={13} />
-                      Test
-                    </button>
-                  </div>
-
-                  <div
-                    role="group"
-                    aria-label="Choose side to play"
-                    className="inline-flex rounded-xl border border-border bg-background p-0.5"
-                  >
-                    {(["white", "black"] as const).map((side) => (
                       <button
-                        key={side}
                         type="button"
-                        onClick={() => handleSideChange(side)}
-                        aria-pressed={userSide === side}
-                        className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-semibold capitalize transition-colors ${
-                          userSide === side
-                            ? "bg-primary text-primary-foreground"
+                        onClick={() => handleModeChange("learn")}
+                        aria-pressed={mode === "learn"}
+                        className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                          mode === "learn"
+                            ? "bg-purple/20 text-purple"
                             : "text-muted hover:text-foreground"
                         }`}
                       >
-                        {side}
+                        <GraduationCap size={13} />
+                        Learn
                       </button>
-                    ))}
+
+                      <button
+                        type="button"
+                        onClick={() => handleModeChange("test")}
+                        aria-pressed={mode === "test"}
+                        className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                          mode === "test"
+                            ? "bg-gold/20 text-gold"
+                            : "text-muted hover:text-foreground"
+                        }`}
+                      >
+                        <Target size={13} />
+                        Test
+                      </button>
+                    </div>
+
+                    <div
+                      role="group"
+                      aria-label="Choose side to play"
+                      className="inline-flex rounded-xl border border-border bg-background p-0.5"
+                    >
+                      {(["white", "black"] as const).map((side) => (
+                        <button
+                          key={side}
+                          type="button"
+                          onClick={() => handleSideChange(side)}
+                          aria-pressed={userSide === side}
+                          className={`cursor-pointer rounded-lg px-2.5 py-1 text-xs font-semibold capitalize transition-colors ${
+                            userSide === side
+                              ? "bg-primary text-primary-foreground"
+                              : "text-muted hover:text-foreground"
+                          }`}
+                        >
+                          {side}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
             </div>
 
             {/* Board + EvalBar */}
@@ -1838,151 +1866,162 @@ export default function OpeningTrainer({
               !isTrapPreviewActive &&
               !isStatsBoardActive &&
               !isAiBoardActive && (
-              <div className="shrink-0 pt-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-border bg-surface-elevated px-3 py-2">
-                  <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                    <p
-                      className={`truncate text-xs font-medium sm:text-sm ${
-                        isComplete
-                          ? "text-green"
-                          : hasWrongMove
-                            ? "text-red-400"
-                            : mode === "learn" || hintLevel === "piece"
-                              ? "text-purple"
-                              : hintLevel === "move"
-                                ? "text-gold"
-                                : "text-foreground"
-                      }`}
-                      title={lineStatus}
-                    >
-                      {lineStatus}
-                    </p>
-
-                    <span className="shrink-0 rounded border border-border bg-background/70 px-1.5 py-0.5 font-mono text-[11px] text-muted tabular-nums">
-                      {stepIndex}/{steps.length}
-                    </span>
-                  </div>
-
-                  <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-                    <div
-                      role="group"
-                      aria-label="Step through opening moves"
-                      className="inline-flex items-center rounded-lg border border-border bg-background p-0.5"
-                    >
-                      <button
-                        type="button"
-                        onClick={handleStepBack}
-                        disabled={!canStepBack}
-                        aria-label="Previous move"
-                        title="1 move back (<)"
-                        className="inline-flex cursor-pointer items-center justify-center rounded-md px-2 py-1 text-cream transition-colors hover:bg-surface-elevated hover:text-gold disabled:cursor-not-allowed disabled:opacity-35"
+                <div className="shrink-0 pt-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-border bg-surface-elevated px-3 py-2">
+                    <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                      <p
+                        role="status"
+                        className={`wrap-break-word text-xs font-medium sm:text-sm ${
+                          isComplete
+                            ? "text-green"
+                            : hasWrongMove
+                              ? "text-red-400"
+                              : mode === "learn" || hintLevel === "piece"
+                                ? "text-purple"
+                                : hintLevel === "move"
+                                  ? "text-gold"
+                                  : "text-foreground"
+                        }`}
+                        title={lineStatus}
                       >
-                        <ChevronLeft size={14} />
-                      </button>
+                        {lineStatus}
+                      </p>
 
-                      <button
-                        type="button"
-                        onClick={handleStepForward}
-                        disabled={!canStepForward}
-                        aria-label="Next move"
-                        title="1 move forward (>)"
-                        className="inline-flex cursor-pointer items-center justify-center rounded-md px-2 py-1 text-cream transition-colors hover:bg-surface-elevated hover:text-gold disabled:cursor-not-allowed disabled:opacity-35"
-                      >
-                        <ChevronRight size={14} />
-                      </button>
+                      <span className="shrink-0 rounded border border-border bg-background/70 px-1.5 py-0.5 font-mono text-[11px] text-muted tabular-nums">
+                        {stepIndex}/{steps.length}
+                      </span>
                     </div>
 
-                    {hasWrongMove && (
-                      <button
-                        type="button"
-                        onClick={handleRetry}
-                        disabled={isAutoPlaying}
-                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-gold/55 bg-gold/15 px-2.5 py-1.5 text-xs font-semibold text-gold transition-all hover:bg-gold/25 disabled:cursor-not-allowed disabled:opacity-40"
+                    <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                      <div
+                        role="group"
+                        aria-label="Step through opening moves"
+                        className="inline-flex items-center rounded-lg border border-border bg-background p-0.5"
                       >
-                        <RotateCcw size={13} />
-                        Retry
-                      </button>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={handleReset}
-                      disabled={!canReset}
-                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-semibold text-cream transition-all hover:border-purple/40 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      <RotateCcw size={13} />
-                      Reset
-                    </button>
-
-                    {mode !== "learn" && (
-                      <button
-                        type="button"
-                        onClick={handleHint}
-                        disabled={
-                          isAutoPlaying || isComplete || hintLevel !== "none"
-                        }
-                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-semibold text-purple transition-all hover:border-purple/45 hover:bg-purple/10 disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        <Lightbulb size={13} />
-                        Hint
-                      </button>
-                    )}
-
-                    {mode !== "learn" &&
-                      hintLevel === "piece" &&
-                      !isComplete && (
                         <button
                           type="button"
-                          onClick={handleRevealMove}
-                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-gold/45 bg-gold/15 px-2.5 py-1.5 text-xs font-semibold text-gold transition-all hover:bg-gold/25"
+                          onClick={handleStepBack}
+                          disabled={!canStepBack}
+                          aria-label="Previous move"
+                          title="1 move back (<)"
+                          className="inline-flex cursor-pointer items-center justify-center rounded-md px-2 py-1 text-cream transition-colors hover:bg-surface-elevated hover:text-gold disabled:cursor-not-allowed disabled:opacity-35"
                         >
-                          <Eye size={13} />
-                          Reveal Move
+                          <ChevronLeft size={14} />
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={handleStepForward}
+                          disabled={!canStepForward}
+                          aria-label="Next move"
+                          title="1 move forward (>)"
+                          className="inline-flex cursor-pointer items-center justify-center rounded-md px-2 py-1 text-cream transition-colors hover:bg-surface-elevated hover:text-gold disabled:cursor-not-allowed disabled:opacity-35"
+                        >
+                          <ChevronRight size={14} />
+                        </button>
+                      </div>
+
+                      {hasWrongMove && (
+                        <button
+                          type="button"
+                          onClick={handleRetry}
+                          disabled={isAutoPlaying}
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-gold/55 bg-gold/15 px-2.5 py-1.5 text-xs font-semibold text-gold transition-all hover:bg-gold/25 disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          <RotateCcw size={13} />
+                          Retry
                         </button>
                       )}
 
-                    {mode === "learn" && isComplete && (
                       <button
                         type="button"
-                        onClick={() => handleModeChange("test")}
-                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+                        onClick={handleReset}
+                        disabled={!canReset}
+                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-semibold text-cream transition-all hover:border-purple/40 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
                       >
-                        <Play size={13} />
-                        Start Test
+                        <RotateCcw size={13} />
+                        Reset
                       </button>
-                    )}
 
-                    {mode === "random-test" && (
-                      <button
-                        type="button"
-                        onClick={() => handleModeChange("random-test")}
-                        className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
-                      >
-                        <Shuffle size={13} />
-                        Next Random
-                      </button>
-                    )}
+                      {mode !== "learn" && (
+                        <button
+                          type="button"
+                          onClick={handleHint}
+                          disabled={
+                            isAutoPlaying || isComplete || hintLevel !== "none"
+                          }
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-semibold text-purple transition-all hover:border-purple/45 hover:bg-purple/10 disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          <Lightbulb size={13} />
+                          Hint
+                        </button>
+                      )}
+
+                      {mode !== "learn" &&
+                        hintLevel === "piece" &&
+                        !isComplete && (
+                          <button
+                            type="button"
+                            onClick={handleRevealMove}
+                            className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-gold/45 bg-gold/15 px-2.5 py-1.5 text-xs font-semibold text-gold transition-all hover:bg-gold/25"
+                          >
+                            <Eye size={13} />
+                            Reveal Move
+                          </button>
+                        )}
+
+                      {mode === "learn" && isComplete && (
+                        <button
+                          type="button"
+                          onClick={() => handleModeChange("test")}
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+                        >
+                          <Play size={13} />
+                          Start Test
+                        </button>
+                      )}
+
+                      {mode === "random-test" && (
+                        <button
+                          type="button"
+                          onClick={() => handleModeChange("random-test")}
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+                        >
+                          <Shuffle size={13} />
+                          Next Random
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
-              </div>
-            )}
+              )}
           </div>
 
           {/* Right Column: Fixed-Height Tabbed Feature Panels */}
           <aside className="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-border bg-surface xl:h-full">
             {/* Tab Bar */}
-            <nav
-              aria-label="Opening study sections"
-              className="grid shrink-0 grid-cols-5 border-b border-border bg-surface"
-            >
+            <nav aria-label="Opening study sections" className={styles.tabs}>
               {tabs.map((tab) => {
                 const Icon = tab.icon;
+                const compactLabel = {
+                  lines: "Lines",
+                  "best-against": "Counters",
+                  stats: "Stats",
+                  traps: "Traps",
+                  ai: "AI coach",
+                }[tab.id];
                 const active = activeTab === tab.id;
 
                 return (
                   <button
                     key={tab.id}
                     type="button"
+                    title={tab.label}
+                    aria-label={
+                      compactLabel === tab.label
+                        ? tab.label
+                        : compactLabel + " · " + tab.label
+                    }
                     onClick={() => setActiveTab(tab.id)}
                     aria-pressed={active}
                     className={`flex cursor-pointer flex-col items-center justify-center gap-1 border-b-2 px-1.5 py-2.5 text-[11px] font-semibold transition-colors ${
@@ -1992,7 +2031,7 @@ export default function OpeningTrainer({
                     }`}
                   >
                     <Icon size={15} />
-                    <span className="truncate">{tab.label}</span>
+                    <span>{compactLabel}</span>
                   </button>
                 );
               })}
@@ -2000,7 +2039,7 @@ export default function OpeningTrainer({
 
             {/* TAB 1: LINE SEQUENCE, NAMED LINES & RANDOMIZED TEST */}
             {activeTab === "lines" && (
-              <div className="flex min-h-0 flex-1 flex-col gap-3 p-3 xl:overflow-hidden">
+              <div className="flex min-h-0 flex-1 flex-col gap-3 p-3 xl:overflow-y-auto">
                 {/* Active Line Sequence Strip */}
                 <div className="shrink-0 rounded-xl border border-border bg-background/50 px-3 py-2.5">
                   <div className="flex items-center justify-between gap-2">
@@ -2012,7 +2051,7 @@ export default function OpeningTrainer({
                     </span>
                   </div>
 
-                  <div className="mt-1.5 flex max-h-16 flex-wrap gap-1 overflow-y-auto overscroll-contain pr-1">
+                  <div className="mt-1.5 flex max-h-16 flex-wrap gap-1 overflow-y-auto pr-1">
                     {steps.map((step, index) => {
                       const isDone = index < stepIndex;
                       const isCurrent = index === stepIndex && !isComplete;
@@ -2146,7 +2185,7 @@ export default function OpeningTrainer({
                             </div>
                           </div>
 
-                          <div className="flex max-h-24 flex-wrap gap-1.5 overflow-y-auto overscroll-contain pr-1">
+                          <div className="flex max-h-24 flex-wrap gap-1.5 overflow-y-auto pr-1">
                             <button
                               type="button"
                               onClick={() => {
@@ -2200,7 +2239,7 @@ export default function OpeningTrainer({
                   </div>
 
                   {/* Grouped Scrollable Lines List */}
-                  <div className="max-h-96 min-h-0 flex-1 divide-y divide-border overflow-y-auto overscroll-contain xl:max-h-none">
+                  <div className="max-h-96 min-h-0 flex-1 divide-y divide-border overflow-y-auto xl:max-h-none xl:min-h-44">
                     {groupedLines.length === 0 ? (
                       <div className="p-8 text-center text-xs text-muted">
                         No lines match your filter.
@@ -2257,7 +2296,8 @@ export default function OpeningTrainer({
                             {isOpen && (
                               <div className="divide-y divide-border/50">
                                 {group.lines.map((line) => {
-                                  const isSelected = line.id === selectedLine.id;
+                                  const isSelected =
+                                    line.id === selectedLine.id;
                                   const isMastered = masteredLineIds.includes(
                                     line.id,
                                   );
@@ -2342,7 +2382,8 @@ export default function OpeningTrainer({
                       </div>
 
                       <p className="mt-0.5 truncate text-[11px] text-muted">
-                        Test any random line from all {opening.lineCount} variations without guidance.
+                        Test any random line from all {opening.lineCount}{" "}
+                        variations without guidance.
                       </p>
                     </div>
 
@@ -2352,7 +2393,9 @@ export default function OpeningTrainer({
                       className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
                     >
                       <Shuffle size={14} />
-                      {mode === "random-test" ? "Draw Another" : "Start Random Test"}
+                      {mode === "random-test"
+                        ? "Draw Another"
+                        : "Start Random Test"}
                     </button>
                   </div>
                 </div>
@@ -2361,7 +2404,7 @@ export default function OpeningTrainer({
 
             {/* TAB 2: BEST AGAINST RECOMMENDATIONS */}
             {activeTab === "best-against" && (
-              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-4">
+              <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
                 <OpeningBestAgainstPanel
                   openingName={opening.name}
                   recommendations={recommendations}
@@ -2372,7 +2415,7 @@ export default function OpeningTrainer({
 
             {/* TAB 3: POPULARITY STATISTICS & STOCKFISH MISTAKE SCAN */}
             {activeTab === "stats" && (
-              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-4">
+              <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
                 <OpeningStatsAndMistakesPanel
                   openingName={studyOpeningName}
                   explorerFen={studyFen}
@@ -2403,7 +2446,7 @@ export default function OpeningTrainer({
 
             {/* TAB 4: TRAP IDENTIFICATION & TRAP TRAINING */}
             {activeTab === "traps" && (
-              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-4">
+              <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
                 <OpeningTrapsPanel
                   openingName={studyOpeningName}
                   traps={allTraps}
@@ -2424,7 +2467,7 @@ export default function OpeningTrainer({
 
             {/* TAB 5: WEAKNESSES & AI EXPLANATIONS */}
             {activeTab === "ai" && (
-              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-4">
+              <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
                 <OpeningWeaknessesAIPanel
                   openingName={studyOpeningName}
                   ecoRange={selectedLine.eco}

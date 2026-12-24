@@ -1,0 +1,72 @@
+.catalog, .trainer {
+  color: var(--foreground);
+  min-width: 0;
+  padding: clamp(.875rem, 2vw, 2rem);
+}
+.catalog :is(input, select) { min-height: 44px; max-width: 100%; }
+.catalog button, .catalog a, .trainer header :is(button,a) { min-height: 38px; }
+:is(.catalog,.trainer) :is(button,a,input,select):focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
+  gap: 1.125rem;
+  margin-top: 1rem;
+}
+.cards > * { min-width: 0; container-type: inline-size; overflow-wrap: anywhere; }
+.cards > a { background-image: radial-gradient(ellipse at top right, #bb92ff14, transparent 55%); }
+.cards > a[data-side="white"] { background-image: radial-gradient(ellipse at top right, #facc1510, transparent 55%); }
+.cards > a[data-side="white"]:hover { border-color: #facc1570; }
+.profile {
+  display: flex;
+  align-items: center;
+  margin-top: auto;
+  gap: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+@container (max-width: 22rem) {
+  .profile > :first-child { display: none; }
+}
+@container (max-width: 16rem) {
+  .cards > * > div:first-of-type { flex-direction: column; }
+  .profile > :first-child { display: block; }
+}
+.trainer { padding: .875rem; min-height: 100dvh; }
+.workspace { display:grid; min-height:0; flex:1; gap:1rem; grid-template-columns:minmax(0,1fr); }
+.workspace > * { min-width:0; }
+.workspace > aside { container-type:inline-size; }
+.workspace aside :is(button,select,input) { min-height: 34px; }
+.workspace aside :is(p,span,button)[class*="text-[10px]"] {font-size:.723rem;line-height:1.4}
+.tabs {
+  display:grid;
+  grid-template-columns:repeat(5,minmax(0,1fr));
+  border-bottom:1px solid var(--border);
+  flex-shrink:0;
+}
+.tabs button { padding-inline:0; font-size:.75rem; line-height:1.3; }
+.tabs button[aria-pressed=true] {background:linear-gradient(0deg,#facc1515,transparent); }
+.tabs button:focus-visible {outline-offset:-3px!important}
+@container (max-width: 21rem) {
+  .tabs {grid-template-columns: 1fr 1.35fr 1fr 1fr 1.15fr}
+  .tabs button {font-size:.6875rem}
+}
+@media (min-width:1280px) {
+  .trainer {display:flex; flex-direction:column; height:max(100dvh,42rem)}
+  .workspace {grid-template-columns:minmax(0,1fr) clamp(26rem,35vw,31rem);grid-template-rows:minmax(0,1fr)}
+}
+@media (max-width:1279px) {
+  .workspace > div:first-child {width:100%;max-width:46rem;margin:auto}
+  .trainer header > div:first-child {flex-basis:100%}
+}
+@media (max-width:639px) {
+  .catalog button, .trainer header :is(button,a), .workspace aside button {min-height:42px}
+  .workspace > div:first-child > div:first-child > div:first-child {flex-basis:100%}
+  .workspace > div:first-child {padding:.625rem}
+}
+@media (prefers-reduced-motion:reduce) {
+  :is(.catalog,.trainer) * {transition:none!important;animation:none!important}
+  .cards > a:hover {translate:none}
+}
