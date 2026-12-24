@@ -1,803 +1,367 @@
+import { calculateMoveAccuracy, winPercent } from "../../engine/accuracy";
 
-import { TacticalColor, TacticalEventType, TacticalPlayAnalysis, TacticalPlayEvent } from "@/types/game-review";
+import type {
+  TacticalColor,
+  TacticalEventType,
+  TacticalPlayAnalysis,
+  TacticalPlayEvent,
+} from "@/types/game-review";
 import { Chess, type Square } from "chess.js";
 
-
-
-
 export interface TacticalMoveInput {
-    fen: string;
-    ply: number;
-    color: TacticalColor;
+  nodeId: string;
+  fen: string;
+  ply: number;
+  color: TacticalColor;
 
-    bestMoveUci: string;
-    bestLineUci: string[];
+  bestMoveUci: string;
+  bestLineUci: string[];
 
-    playedMoveUci: string;
+  playedMoveUci: string;
+  playedLineUci: string[];
 
-    bestScore: number;
-    bestMate: number | null;
+  bestScore: number;
+  bestMate: number | null;
 
-    playedScore: number;
-    playedMate: number | null;
+  playedScore: number;
+  playedMate: number | null;
 
-    classification: string;
-
-    // Expected points lost, in the range 0–1.
-    expectedPointsLoss: number;
-
-    // Set only when a previous opponent move created
-    // a concrete tactical opportunity.
-    opponentMadeTacticalError?: boolean;
+  opponentMadeTacticalError?: boolean;
 }
 
 export interface TacticalAccumulator {
-    sampledPositions: number;
-    sampledPositionsByColor: Record<TacticalColor, number>;
-
-    events: TacticalPlayEvent[];
-
-    // Prevent duplicate events for the same move and line.
-    seenSequences: Set<string>;
+  sampledPositions: number;
+  sampledPositionsByColor: Record<TacticalColor, number>;
+  events: TacticalPlayEvent[];
+  seenSequences: Set<string>;
 }
-
-// --------------------------------------------------
-// CONFIGURATION
-// --------------------------------------------------
-
-const TACTICAL_CONFIG = {
-    MIN_OPPORTUNITY_LOSS: 0.025,
-    MAJOR_TACTICAL_LOSS: 0.08,
-
-    MAX_FORCING_PV_PLIES: 5,
-    OPPONENT_ERROR_THRESHOLD: 0.08,
-
-    CATEGORY_WEIGHTS: {
-        offensive: 35,
-        defensive: 30,
-        accuracy: 25,
-        punishment: 10,
-    },
-} as const;
-export const TACTICAL_OPPONENT_ERROR_THRESHOLD =
-    TACTICAL_CONFIG.OPPONENT_ERROR_THRESHOLD;
-// --------------------------------------------------
-// ACCUMULATOR
-// --------------------------------------------------
-
-export function createTacticalPlayAccumulator(): TacticalAccumulator {
-    return {
-        sampledPositions: 0,
-
-        sampledPositionsByColor: {
-            w: 0,
-            b: 0,
-        },
-
-        events: [],
-        seenSequences: new Set<string>(),
-    };
-}
-
-// --------------------------------------------------
-// ENGINE SCORE HELPERS
-// --------------------------------------------------
-
-function winPercent(
-    scoreCp: number,
-    mate: number | null,
-): number {
-    if (mate !== null) {
-        return mate > 0 ? 100 : 0;
-    }
-
-    const cp = Math.max(
-        -1000,
-        Math.min(1000, scoreCp),
-    );
-
-    return 100 / (1 + Math.exp(-0.00368208 * cp));
-}
-
-function getEvaluationLoss(
-    bestScore: number,
-    bestMate: number | null,
-    playedScore: number,
-    playedMate: number | null,
-): number {
-    const best = winPercent(bestScore, bestMate);
-    const played = winPercent(playedScore, playedMate);
-
-    return Number(
-        (Math.max(0, best - played) / 100).toFixed(4),
-    );
-}
-
-/**
- * Both values represent expected points lost.
- *
- * We use the larger value so that a small difference
- * caused by rounding does not hide a meaningful loss.
- */
-function getEffectiveEvaluationLoss(
-    evaluationLoss: number,
-    expectedPointsLoss: number,
-): number {
-    const normalizedExpectedLoss = Math.max(
-        0,
-        Math.min(1, expectedPointsLoss),
-    );
-
-    return Math.max(
-        evaluationLoss,
-        normalizedExpectedLoss,
-    );
-}
-
-// --------------------------------------------------
-// UCI HELPERS
-// --------------------------------------------------
 
 type PromotionPiece = "q" | "r" | "b" | "n";
 
 interface ParsedUci {
-    from: Square;
-    to: Square;
-    promotion?: PromotionPiece;
+  from: Square;
+  to: Square;
+  promotion?: PromotionPiece;
+}
+
+interface MoveFacts {
+  capture: boolean;
+  check: boolean;
+  promotion: boolean;
+  checkmate: boolean;
+}
+
+interface LineFacts {
+  material: number;
+  san: string[];
+  isLegal: boolean;
+  hasForcingMove: boolean;
+  containsCapture: boolean;
+  containsCheck: boolean;
+  containsPromotion: boolean;
+  containsMate: boolean;
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
 }
 
 function parseUci(uci: string): ParsedUci | null {
-    const match = uci.match(
-        /^([a-h][1-8])([a-h][1-8])([qrbn])?$/i,
-    );
+  const match = uci.match(/^([a-h][1-8])([a-h][1-8])([qrbn])?$/i);
 
-    if (!match) return null;
+  if (!match) return null;
+
+  return {
+    from: match[1] as Square,
+    to: match[2] as Square,
+    promotion: match[3]?.toLowerCase() as PromotionPiece | undefined,
+  };
+}
+
+function inspectMove(fen: string, uci: string): MoveFacts | null {
+  try {
+    const chess = new Chess(fen);
+    const parsed = parseUci(uci);
+
+    if (!parsed) return null;
+
+    const move = chess.move({
+      from: parsed.from,
+      to: parsed.to,
+      promotion: parsed.promotion,
+    });
+
+    if (!move) return null;
 
     return {
-        from: match[1] as Square,
-        to: match[2] as Square,
-        promotion: match[3]?.toLowerCase() as
-            | PromotionPiece
-            | undefined,
+      capture: Boolean(move.captured),
+      check: chess.isCheck(),
+      promotion: move.isPromotion(),
+      checkmate: chess.isCheckmate(),
     };
+  } catch {
+    return null;
+  }
 }
-
-interface TacticalMoveFlags {
-    capture: boolean;
-    check: boolean;
-    promotion: boolean;
-    checkmate: boolean;
-}
-
-function inspectMove(
-    fen: string,
-    uci: string,
-): TacticalMoveFlags | null {
-    try {
-        const chess = new Chess(fen);
-        const parsed = parseUci(uci);
-
-        if (!parsed) return null;
-
-        const move = chess.move({
-            from: parsed.from,
-            to: parsed.to,
-            promotion: parsed.promotion,
-        });
-
-        if (!move) return null;
-
-        return {
-            capture: move.isCapture(),
-            check: chess.isCheck(),
-            promotion: move.isPromotion(),
-            checkmate: chess.isCheckmate(),
-        };
-    } catch {
-        return null;
-    }
-}
-
-// --------------------------------------------------
-// FORCING LINE DETECTION
-// --------------------------------------------------
 
 /**
- * Checks whether the engine's principal variation
- * contains a forcing move.
- *
- * This detects tactical signals such as captures,
- * checks, promotions and mate.
- *
- * It does not prove a specific motif like a fork,
- * pin, skewer or discovered attack.
+ * Replays the actual UCI principal variation on a legal chess position.
+ * A forcing signal is only recorded when the line contains a legal
+ * capture, check, promotion, or checkmate.
  */
-function hasForcingContinuation(
-    fen: string,
-    pv: string[],
-): boolean {
-    if (!pv.length) return false;
+function inspectLine(fen: string, pv: string[]): LineFacts {
+  const result: LineFacts = {
+    material: 0,
+    san: [],
+    isLegal: true,
+    hasForcingMove: false,
+    containsCapture: false,
+    containsCheck: false,
+    containsPromotion: false,
+    containsMate: false,
+  };
 
-    try {
-        const chess = new Chess(fen);
+  if (pv.length === 0) {
+    result.isLegal = false;
+    return result;
+  }
 
-        const moves = pv.slice(
-            0,
-            TACTICAL_CONFIG.MAX_FORCING_PV_PLIES,
-        );
+  try {
+    const chess = new Chess(fen);
 
-        for (const uci of moves) {
-            const parsed = parseUci(uci);
+    for (const uci of pv.slice(0, 5)) {
+      const parsed = parseUci(uci);
 
-            if (!parsed) break;
+      if (!parsed) {
+        result.isLegal = false;
+        break;
+      }
 
-            const move = chess.move({
-                from: parsed.from,
-                to: parsed.to,
-                promotion: parsed.promotion,
-            });
+      const move = chess.move({
+        from: parsed.from,
+        to: parsed.to,
+        promotion: parsed.promotion,
+      });
 
-            if (!move) break;
+      if (!move) {
+        result.isLegal = false;
+        break;
+      }
 
-            if (
-                move.isCapture() ||
-                move.isPromotion() ||
-                chess.isCheck() ||
-                chess.isCheckmate()
-            ) {
-                return true;
-            }
+      const values = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+      const gain = (move.captured ? values[move.captured] : 0) +
+        (move.promotion ? values[move.promotion] - 1 : 0);
+      result.material += result.san.length % 2 === 0 ? gain : -gain;
+      result.san.push(move.san);
+      const capture = Boolean(move.captured);
+      const check = chess.isCheck();
+      const promotion = move.isPromotion();
+      const mate = chess.isCheckmate();
 
-            if (chess.isGameOver()) break;
-        }
+      result.containsCapture ||= capture;
+      result.containsCheck ||= check;
+      result.containsPromotion ||= promotion;
+      result.containsMate ||= mate;
 
-        return false;
-    } catch {
-        return false;
+      result.hasForcingMove ||= capture || check || promotion || mate;
+
+      if (chess.isGameOver()) break;
     }
+  } catch {
+    result.isLegal = false;
+  }
+
+  return result;
 }
-
-// --------------------------------------------------
-// POSITION HELPERS
-// --------------------------------------------------
-
-function isPositionInCheck(fen: string): boolean {
-    try {
-        return new Chess(fen).isCheck();
-    } catch {
-        return false;
-    }
-}
-
-function isMateOpportunity(
-    mate: number | null,
-): boolean {
-    return mate !== null && mate > 0;
-}
-
-// --------------------------------------------------
-// MOVE CLASSIFICATION HELPERS
-// --------------------------------------------------
-
-function getClassificationSeverity(
-    classification: string,
-): number {
-    switch (classification.toLowerCase()) {
-        case "blunder":
-            return 4;
-
-        case "mistake":
-            return 3;
-
-        case "inaccuracy":
-            return 2;
-
-        default:
-            return 1;
-    }
-}
-
-// --------------------------------------------------
-// TACTICAL RESPONSE SCORING
-// --------------------------------------------------
-
-/**
- * Measures how well the player handled a detected
- * tactical opportunity.
- *
- * This is not the same as general move accuracy.
- */
-function scoreTacticalResponse(
-    evaluationLoss: number,
-): number {
-    if (evaluationLoss <= 0.01) return 100;
-    if (evaluationLoss <= 0.025) return 90;
-    if (evaluationLoss <= 0.05) return 75;
-    if (evaluationLoss <= 0.10) return 55;
-    if (evaluationLoss <= 0.18) return 30;
-
-    return 0;
-}
-
-function getEventWeight(
-    evaluationLoss: number,
-    mateOpportunity: boolean,
-    classification: string,
-): number {
-    if (mateOpportunity) return 3;
-
-    let weight = 1;
-
-    if (evaluationLoss >= 0.15) {
-        weight = 3;
-    } else if (evaluationLoss >= 0.08) {
-        weight = 2.5;
-    } else if (evaluationLoss >= 0.04) {
-        weight = 2;
-    }
-
-    // A serious classification increases the importance
-    // of an already-detected tactical event.
-    const severity = getClassificationSeverity(classification);
-
-    if (severity === 4) {
-        weight *= 1.2;
-    }
-
-    return Number(weight.toFixed(2));
-}
-
-// --------------------------------------------------
-// EVENT DESCRIPTION
-// --------------------------------------------------
-
-function getEventDescription(
-    type: TacticalEventType,
-    score: number,
-    evaluationLoss: number,
-): string {
-    if (type === "defensive") {
-        if (score >= 90) {
-            return "Found a strong defensive response to a tactical threat.";
-        }
-
-        if (score >= 55) {
-            return "Handled a defensive opportunity, but the response was not fully accurate.";
-        }
-
-        return "Missed or inaccurately handled a defensive opportunity.";
-    }
-
-    if (type === "punishment") {
-        if (score >= 90) {
-            return "Successfully punished the opponent's tactical error.";
-        }
-
-        if (score >= 55) {
-            return "Partially exploited the opponent's tactical error.";
-        }
-
-        return "Failed to fully exploit the opponent's tactical error.";
-    }
-
-    if (type === "offensive") {
-        if (score >= 90) {
-            return "Successfully executed an available tactical opportunity.";
-        }
-
-        if (score >= 55) {
-            return "Found a tactical continuation, but did not execute it accurately.";
-        }
-
-        return "Missed or inaccurately executed an available tactic.";
-    }
-
-    if (evaluationLoss >= TACTICAL_CONFIG.MAJOR_TACTICAL_LOSS) {
-        return "The played move significantly reduced the available tactical advantage.";
-    }
-
-    return "Played the strongest tactical continuation available.";
-}
-
-// --------------------------------------------------
-// EVENT DEDUPLICATION
-// --------------------------------------------------
 
 function getSequenceKey(
-    color: TacticalColor,
-    ply: number,
-    bestLineUci: string[],
-): string | null {
-    if (!bestLineUci.length) return null;
-
-    return [
-        color,
-        ply,
-        ...bestLineUci.slice(0, 3),
-    ].join(":");
+  nodeId: string,
+  color: TacticalColor,
+  bestLine: string[],
+): string {
+  return `${nodeId}:${color}:${bestLine.slice(0, 4).join(":")}`;
 }
 
-// --------------------------------------------------
-// ADD ONE MOVE TO TACTICAL ANALYSIS
-// --------------------------------------------------
+// Use short, legally replayed lines. A deeper unrelated capture is weak evidence.
+function explain(input: TacticalMoveInput, best: LineFacts, played: LineFacts,
+    type: TacticalEventType, missed: boolean, loss: number) {
+  if (!missed) return input.bestMoveUci === input.playedMoveUci
+    ? best.san[0] + " matches Stockfish's first choice."
+    : played.san[0] + " is a close alternative to " + best.san[0] + ".";
+  const reason = (input.bestMate ?? 0) > 0 && (input.playedMate ?? 0) <= 0
+    ? "Missed forced mate in " + input.bestMate + "."
+    : (input.playedMate ?? 0) < 0 && (input.bestMate ?? 0) >= 0
+    ? "The move allows forced mate in " + Math.abs(input.playedMate!) + "."
+    : type === "defensive" ? "Missed a stronger defense."
+    : type === "punishment" ? "Missed a chance to exploit the previous error."
+    : best.san[0].includes("=") ? "Missed a stronger promotion."
+    : best.san[0].includes("+") ? "A check forces a response."
+    : best.san[0].includes("x") ? "A capture gives better prospects."
+    : "A stronger continuation was available.";
+  const reply = played.san.length > 1
+    ? " Stockfish's reply line is " + played.san.slice(1).join(" ") + "." : "";
+  // Only compare material at matching horizons. The line may continue.
+  const difference = best.material - played.material;
+  const material = difference > 0 && best.san.length === played.san.length &&
+    !best.containsMate && !played.containsMate
+    ? " After " + best.san.length + " plies the better line leaves you about " +
+      difference + " pawn units ahead of the played line." : "";
+  return reason + " You played " + played.san[0] + "." + reply +
+    " Compare " + best.san.join(" ") + "." + material + " Estimated score loss " +
+    (loss * 100).toFixed(1) + " percentage points.";
+}
+
+export function createTacticalPlayAccumulator(): TacticalAccumulator {
+  return {
+    sampledPositions: 0,
+    sampledPositionsByColor: {
+      w: 0,
+      b: 0,
+    },
+    events: [],
+    seenSequences: new Set<string>(),
+  };
+}
 
 export function addTacticalPlaySample(
-    accumulator: TacticalAccumulator,
-    input: TacticalMoveInput,
+  accumulator: TacticalAccumulator,
+  input: TacticalMoveInput,
 ): void {
-    const {
-        fen,
-        ply,
-        color,
-        bestMoveUci,
-        bestLineUci,
-        playedMoveUci,
-        bestScore,
-        bestMate,
-        playedScore,
-        playedMate,
-        classification,
-        expectedPointsLoss,
-        opponentMadeTacticalError = false,
-    } = input;
+  accumulator.sampledPositions++;
+  accumulator.sampledPositionsByColor[input.color]++;
 
-    // ----------------------------------------------
-    // COUNT VALID SAMPLED POSITIONS
-    // ----------------------------------------------
+  const bestMoveFacts = inspectMove(input.fen, input.bestMoveUci);
+  const playedMoveFacts = inspectMove(input.fen, input.playedMoveUci);
 
-    accumulator.sampledPositions++;
-    accumulator.sampledPositionsByColor[color]++;
+  if (!bestMoveFacts || !playedMoveFacts) return;
 
-    // ----------------------------------------------
-    // INSPECT BEST AND PLAYED MOVES
-    // ----------------------------------------------
+  const bestLineFacts = inspectLine(input.fen, input.bestLineUci);
+  const playedLineFacts = inspectLine(input.fen, input.playedLineUci);
 
-    const bestMoveFlags = inspectMove(
-        fen,
-        bestMoveUci,
-    );
+  if (!bestLineFacts.isLegal || !playedLineFacts.isLegal) return;
 
-    const playedMoveFlags = inspectMove(
-        fen,
-        playedMoveUci,
-    );
+  const bestMoveIsForcing =
+    bestMoveFacts.capture ||
+    bestMoveFacts.check ||
+    bestMoveFacts.promotion ||
+    bestMoveFacts.checkmate;
 
-    if (!bestMoveFlags || !playedMoveFlags) {
-        return;
-    }
+  const bestLineIsTactical =
+    bestMoveIsForcing || bestLineFacts.hasForcingMove;
 
-    // ----------------------------------------------
-    // DETECT FORCING TACTICAL LINES
-    // ----------------------------------------------
+  const playedLineIsTactical =
+    playedMoveFacts.capture ||
+    playedMoveFacts.check ||
+    playedMoveFacts.promotion ||
+    playedMoveFacts.checkmate ||
+    playedLineFacts.hasForcingMove;
 
-    const bestLineIsForcing = hasForcingContinuation(
-        fen,
-        bestLineUci,
-    );
+  const chess = new Chess(input.fen);
+  const playedBestMove = input.bestMoveUci === input.playedMoveUci;
+  const bestExpectedPoints = winPercent(input.bestScore, input.bestMate) / 100;
+  const playedExpectedPoints = winPercent(input.playedScore, input.playedMate) / 100;
+  const evaluationLoss = clamp(bestExpectedPoints - playedExpectedPoints, 0, 1);
+  const missedMate = (input.bestMate ?? 0) > 0 && (input.playedMate ?? 0) <= 0;
+  const allowsMate = (input.playedMate ?? 0) < 0 && (input.bestMate ?? 0) >= 0;
+  // Five percentage points is a reporting threshold, not a confidence interval.
+  const missedOpportunity = !playedBestMove && (evaluationLoss >= 0.05 || missedMate || allowsMate);
+  if (!bestLineIsTactical && !playedLineIsTactical && !missedOpportunity && !chess.isCheck()) return;
+  if (chess.moves().length === 1) return;
 
-    const bestMoveIsForcing =
-        bestMoveFlags.capture ||
-        bestMoveFlags.check ||
-        bestMoveFlags.promotion ||
-        bestMoveFlags.checkmate;
+  const type: TacticalEventType = chess.isCheck() || allowsMate ? "defensive"
+    : input.opponentMadeTacticalError && bestLineIsTactical ? "punishment"
+    : bestMoveIsForcing || missedMate ? "offensive" : "accuracy";
+  const score = calculateMoveAccuracy(input.bestScore, input.bestMate, input.playedScore, input.playedMate);
 
+  const sequenceKey = getSequenceKey(
+    input.nodeId,
+    input.color,
+    input.bestLineUci,
+  );
 
-    const isInCheck = isPositionInCheck(fen);
+  if (accumulator.seenSequences.has(sequenceKey)) return;
 
-    const isDefensiveOpportunity = isInCheck;
+  accumulator.seenSequences.add(sequenceKey);
 
-    const isPunishmentOpportunity =
-        opponentMadeTacticalError &&
-        bestLineIsForcing;
-
-    // A forcing continuation must exist for an
-    // offensive opportunity. A routine capture alone
-    // is not enough to create a tactical event.
-    const isOffensiveOpportunity =
-        !isDefensiveOpportunity &&
-        !isPunishmentOpportunity &&
-        bestLineIsForcing;
-
-    if (
-        !isDefensiveOpportunity &&
-        !isPunishmentOpportunity &&
-        !isOffensiveOpportunity
-    ) {
-        return;
-    }
-
-    // ----------------------------------------------
-    // EVALUATION LOSS
-    // ----------------------------------------------
-
-    const rawEvaluationLoss = getEvaluationLoss(
-        bestScore,
-        bestMate,
-        playedScore,
-        playedMate,
-    );
-
-    const evaluationLoss = getEffectiveEvaluationLoss(
-        rawEvaluationLoss,
-        expectedPointsLoss,
-    );
-
-    const playedBestMove =
-        bestMoveUci.toLowerCase() ===
-        playedMoveUci.toLowerCase();
-
-    // ----------------------------------------------
-    // MEANINGFUL OPPORTUNITY CHECK
-    // ----------------------------------------------
-
-    const hasMeaningfulLoss =
-        evaluationLoss >=
-        TACTICAL_CONFIG.MIN_OPPORTUNITY_LOSS;
-
-    const correctlyExecutedForcingMove =
-        playedBestMove &&
-        (bestMoveIsForcing || bestLineIsForcing);
-
-    const isMeaningfulOpportunity =
-        hasMeaningfulLoss ||
-        correctlyExecutedForcingMove ||
-        isDefensiveOpportunity ||
-        isPunishmentOpportunity;
-
-    if (!isMeaningfulOpportunity) {
-        return;
-    }
-
-    // ----------------------------------------------
-    // DEDUPLICATE
-    // ----------------------------------------------
-
-    const sequenceKey = getSequenceKey(
-        color,
-        ply,
-        bestLineUci,
-    );
-
-    if (
-        sequenceKey &&
-        accumulator.seenSequences.has(sequenceKey)
-    ) {
-        return;
-    }
-
-    if (sequenceKey) {
-        accumulator.seenSequences.add(sequenceKey);
-    }
-
-    // ----------------------------------------------
-    // EVENT TYPE
-    // ----------------------------------------------
-
-    let type: TacticalEventType;
-
-    if (isDefensiveOpportunity) {
-        type = "defensive";
-    } else if (isPunishmentOpportunity) {
-        type = "punishment";
-    } else if (playedBestMove) {
-        type = "accuracy";
-    } else {
-        type = "offensive";
-    }
-
-    // ----------------------------------------------
-    // SCORE AND IMPORTANCE
-    // ----------------------------------------------
-
-    const score = scoreTacticalResponse(
-        evaluationLoss,
-    );
-
-    const weight = getEventWeight(
-        evaluationLoss,
-        isMateOpportunity(bestMate),
-        classification,
-    );
-
-    // ----------------------------------------------
-    // SAVE EVENT
-    // ----------------------------------------------
-
-    accumulator.events.push({
-        ply,
-        color,
-        type,
-        score,
-        weight,
-
-        bestMoveUci,
-        playedMoveUci,
-
-        evaluationLoss,
-
-        description: getEventDescription(
-            type,
-            score,
-            evaluationLoss,
-        ),
-    });
+  accumulator.events.push({
+    nodeId: input.nodeId,
+    fen: input.fen,
+    ply: input.ply,
+    color: input.color,
+    type,
+    score,
+    bestMoveUci: input.bestMoveUci,
+    playedMoveUci: input.playedMoveUci,
+    bestLineUci: input.bestLineUci,
+    playedLineUci: input.playedLineUci,
+    bestExpectedPoints,
+    playedExpectedPoints,
+    evaluationLoss,
+    playedBestMove,
+    missedOpportunity,
+    description: explain(input, bestLineFacts, playedLineFacts, type, missedOpportunity, evaluationLoss),
+  });
 }
-
-// --------------------------------------------------
-// CATEGORY SCORE
-// --------------------------------------------------
 
 function calculateCategoryScore(
-    events: TacticalPlayEvent[],
-    type: TacticalEventType,
+  events: TacticalPlayEvent[],
+  type: TacticalEventType,
 ): number | null {
-    const matchingEvents = events.filter(
-        (event) => event.type === type,
-    );
+  const matching = events.filter((event) => event.type === type);
 
-    if (!matchingEvents.length) return null;
+  if (matching.length === 0) return null;
 
-    const totalWeight = matchingEvents.reduce(
-        (sum, event) => sum + event.weight,
-        0,
-    );
+  const total = matching.reduce(
+    (sum, event) => sum + event.score,
+    0,
+  );
 
-    if (totalWeight <= 0) return null;
-
-    const weightedScore = matchingEvents.reduce(
-        (sum, event) =>
-            sum + event.score * event.weight,
-        0,
-    );
-
-    return Number(
-        (weightedScore / totalWeight).toFixed(2),
-    );
+  return total / matching.length;
 }
-
-// --------------------------------------------------
-// FINAL SCORE
-// --------------------------------------------------
-
-function calculateOverallScore(
-    categories: {
-        offensive: number | null;
-        defensive: number | null;
-        accuracy: number | null;
-        punishment: number | null;
-    },
-): number | null {
-    const categoryWeights =
-        TACTICAL_CONFIG.CATEGORY_WEIGHTS;
-
-    const availableCategories = [
-        {
-            score: categories.offensive,
-            weight: categoryWeights.offensive,
-        },
-        {
-            score: categories.defensive,
-            weight: categoryWeights.defensive,
-        },
-        {
-            score: categories.accuracy,
-            weight: categoryWeights.accuracy,
-        },
-        {
-            score: categories.punishment,
-            weight: categoryWeights.punishment,
-        },
-    ].filter(
-        (
-            category,
-        ): category is typeof category & { score: number } =>
-            category.score !== null,
-    );
-
-    if (!availableCategories.length) {
-        return null;
-    }
-
-    const totalWeight = availableCategories.reduce(
-        (sum, category) => sum + category.weight,
-        0,
-    );
-
-    const weightedScore = availableCategories.reduce(
-        (sum, category) =>
-            sum + category.score * category.weight,
-        0,
-    );
-
-    return Number(
-        (weightedScore / totalWeight).toFixed(2),
-    );
-}
-
-// --------------------------------------------------
-// FINALIZE PLAYER TACTICAL ANALYSIS
-// --------------------------------------------------
 
 export function finalizeTacticalPlay(
-    accumulator: TacticalAccumulator,
-    color: TacticalColor,
+  accumulator: TacticalAccumulator,
+  color: TacticalColor,
 ): TacticalPlayAnalysis {
-    const events = accumulator.events.filter(
-        (event) => event.color === color,
-    );
+  const events = accumulator.events.filter(
+    (event) => event.color === color,
+  );
 
-    const offensiveRaw = calculateCategoryScore(
-        events,
-        "offensive",
-    );
+  const offensive = calculateCategoryScore(events, "offensive");
+  const defensive = calculateCategoryScore(events, "defensive");
+  const accuracy = calculateCategoryScore(events, "accuracy");
+  const punishment = calculateCategoryScore(events, "punishment");
 
-    const defensiveRaw = calculateCategoryScore(
-        events,
-        "defensive",
-    );
+  const score = events.length > 0
+    ? events.reduce((sum, event) => sum + event.score, 0) / events.length
+    : null;
 
-    const accuracyRaw = calculateCategoryScore(
-        events,
-        "accuracy",
-    );
+  const successful = events.filter(
+    (event) => !event.missedOpportunity,
+  ).length;
 
-    const punishmentRaw = calculateCategoryScore(
-        events,
-        "punishment",
-    );
+  const missed = events.length - successful;
 
-    // Always return numeric values for the UI.
-    // A category without detected opportunities gets 0,
-    // rather than null.
-    const offensive = offensiveRaw ?? 0;
-    const defensive = defensiveRaw ?? 0;
-    const accuracy = accuracyRaw ?? 0;
-    const punishment = punishmentRaw ?? 0;
+  const defensiveResources = events.filter(
+    (event) => event.type === "defensive" && !event.missedOpportunity,
+  ).length;
 
-    // Calculate the overall score using only categories
-    // for which actual opportunities were detected.
-    const score = calculateOverallScore({
-        offensive: offensiveRaw,
-        defensive: defensiveRaw,
-        accuracy: accuracyRaw,
-        punishment: punishmentRaw,
-    });
+  const tacticalErrors = events.filter(
+    (event) => event.missedOpportunity,
+  ).length;
 
-    const successful = events.filter(
-        (event) => event.score >= 75,
-    ).length;
-
-    const missed = events.filter(
-        (event) => event.score < 55,
-    ).length;
-
-    const defensiveResources = events.filter(
-        (event) =>
-            event.type === "defensive" &&
-            event.score >= 75,
-    ).length;
-
-    const tacticalErrors = events.filter(
-        (event) => event.score < 55,
-    ).length;
-
-    return {
-        score,
-
-        opportunities: events.length,
-        successful,
-        missed,
-        defensiveResources,
-        tacticalErrors,
-
-        offensive,
-        defensive,
-        accuracy,
-        punishment,
-
-        sampledPositions:
-            accumulator.sampledPositionsByColor[color],
-
-        events,
-    };
+  return {
+    score,
+    opportunities: events.length,
+    successful,
+    missed,
+    defensiveResources,
+    tacticalErrors,
+    offensive,
+    defensive,
+    accuracy,
+    punishment,
+    sampledPositions: accumulator.sampledPositionsByColor[color],
+    events,
+  };
 }

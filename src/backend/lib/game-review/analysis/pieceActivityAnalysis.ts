@@ -58,6 +58,9 @@ export function addPieceActivitySample(
 ): void {
     const activity = calculatePieceActivity(fen, color);
 
+    // Pawn-only endings have no pieces eligible for this metric.
+    const material = fen.split(" ")[0];
+    if (!(color === "w" ? /[NBRQ]/ : /[nbrq]/).test(material)) return;
     accumulator.total += activity.total;
     accumulator.mobility += activity.mobility;
     accumulator.squareControl += activity.squareControl;

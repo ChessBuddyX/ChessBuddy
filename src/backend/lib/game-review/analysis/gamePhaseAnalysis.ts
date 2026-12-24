@@ -56,7 +56,8 @@ export function getUndevelopedMinorPieces(
 
         if (
             piece &&
-            (piece.type === "n" || piece.type === "b")
+            piece.color === (square[1] === "1" ? "w" : "b") &&
+            piece.type === ("bg".includes(square[0]) ? "n" : "b")
         ) {
             undeveloped++;
         }
@@ -73,25 +74,18 @@ export function detectGamePhase(
     fen: string,
     ply: number,
 ): GamePhase {
-    const materialPhase = getRemainingMaterialPhase(fen);
+    const material = getRemainingMaterialPhase(fen);
+    const fields = fen.split(" ");
+    const queens = fields[0].match(/[Qq]/g)?.length ?? 0;
+    const elapsed = Math.max(ply, Number(fields[5]) * 2 - (fields[1] === "w" ? 1 : 0));
+    // Queenless positions transition earlier. Two lone queens also form an ending.
+    if (material <= 6 || (!queens && material <= 9) ||
+        (queens === 2 && material === 8)) return "endgame";
 
-    if (materialPhase <= 6) {
-        return "endgame";
-    }
-
-    const undevelopedPieces =
-        getUndevelopedMinorPieces(fen);
-
-    if (ply <= 16) {
+    const home = getUndevelopedMinorPieces(fen);
+    if (elapsed <= 30 && material >= 16 &&
+        (home >= 3 || (elapsed <= 16 && home >= 1 && material >= 20))) {
         return "opening";
     }
-
-    if (
-        ply <= 30 &&
-        undevelopedPieces >= 3
-    ) {
-        return "opening";
-    }
-
     return "middlegame";
 }

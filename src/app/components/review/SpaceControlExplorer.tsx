@@ -4,7 +4,7 @@
 import { useMemo, useState } from "react";
 
 import ChessBoard from "@/app/components/chess/ChessBoard";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import ExplorerSection from "./ExplorerSection";
 import type {
   SpaceControlAnalysis,
   SpaceControlEvidence,
@@ -314,7 +314,6 @@ export default function SpaceControlExplorer({
 
   const [selectedEvidence, setSelectedEvidence] =
     useState<EvidenceKey | null>("controlledSquares");
-  const [isCollapsed, setIsCollapsed] = useState(false);
 
   const selectedSnapshot = snapshots[selectedIndex] ?? null;
 
@@ -335,220 +334,164 @@ export default function SpaceControlExplorer({
     Math.max(0, Math.min(100, analysis.score)),
   );
 
-  if (snapshots.length === 0) {
-    return (
-      <section className="rounded-2xl border border-white/10 bg-[#151020] p-5">
-        <h3 className="text-base font-semibold text-white">
-          Space Control Explorer
-        </h3>
-
+  return (
+    <ExplorerSection
+      title="Space Control Explorer"
+      description="Explore the squares and pieces behind this player's Space Control score."
+      score={snapshots.length ? averageScore : null}
+      accent="gold"
+    >
+      {snapshots.length === 0 ? (
         <p className="mt-2 text-sm leading-relaxed text-white/55">
           This saved review contains summary scores, but not the
           position evidence required for board highlights. Run a new
           game review with the updated analysis version to enable the
           interactive board.
         </p>
-      </section>
-    );
-  }
-
- return (
-  <section className="rounded-2xl border border-white/10 bg-[#151020] p-4 sm:p-5">
-    {/* Explorer header */}
-    <header className="flex flex-wrap items-center justify-between gap-4">
-      <div className="min-w-0 flex-1">
-        <h3 className="text-base font-semibold text-white">
-          Space Control Explorer
-        </h3>
-
-        <p className="mt-1 text-xs leading-relaxed text-white/45">
-          Explore the squares and pieces behind this player&apos;s
-          Space Control score.
-        </p>
-
-        <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/10">
-          <div
-            className="h-full rounded-full bg-gold transition-all"
-            style={{ width: `${averageScore}%` }}
-          />
-        </div>
-      </div>
-
-      <div className="flex shrink-0 items-center gap-3">
-        <div className="text-right">
-          <span className="text-3xl font-semibold tabular-nums text-white">
-            {averageScore}%
-          </span>
-          <p className="text-[10px] text-white/40">
-            Game average
-          </p>
-        </div>
-
-        <button
-  type="button"
-  onClick={() => setIsCollapsed((current) => !current)}
-  aria-expanded={!isCollapsed}
-  aria-controls="space-control-explorer-content"
-  aria-label={isCollapsed ? "Expand Space Control Explorer" : "Collapse Space Control Explorer"}
-  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white/60 transition-colors hover:bg-white/10 hover:text-white cursor-pointer"
->
-  {isCollapsed ? (
-    <ChevronRight size={20} />
-  ) : (
-    <ChevronDown size={20} />
-  )}
-</button>
-      </div>
-    </header>
-
-    {/* Collapsible explorer content */}
-    {!isCollapsed && (
-      <div
-        id="space-control-explorer-content"
-        className="mt-5 space-y-5"
-      >
-        {/* Board and evidence */}
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {/* Chessboard */}
-          <div className="min-w-0 rounded-xl border space-y-2.5 border-white/10 bg-black/10 p-3">
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <p className="text-sm font-semibold text-white">
-                  Selected board position
-                </p>
-                <p className="mt-1 text-xs text-white/45">
-                  {getMoveLabel(selectedSnapshot?.ply ?? 0)}
-                </p>
-              </div>
-
-              <span className="rounded-md border border-purple/30 bg-purple/10 px-2 py-1 text-[10px] text-purple">
-                {color === "white"
-                  ? "White's perspective"
-                  : "Black's perspective"}
-              </span>
-            </div>
-
-            {selectedSnapshot && (
-              <ChessBoard
-                position={selectedSnapshot.fen}
-                boardOrientation={color}
-                isDraggable={false}
-                highlightedSquares={highlightedSquares}
-                highlightColor="#facc15"
-                className="mx-auto w-full max-w-130"
-              />
-            )}
-            {/* Selected evidence description */}
-            {selectedDefinition && (
-              <div className="rounded-xl border border-gold/25 bg-gold/6 p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <h4 className="text-sm font-semibold text-white">
-                    {selectedDefinition.label}
-                  </h4>
-
-                  <span className="rounded-md bg-gold/15 px-2 py-1 text-xs font-semibold tabular-nums text-gold">
-                    {highlightedSquares.length}
-                  </span>
-                </div>
-
-                <p className="mt-2 text-xs leading-relaxed text-white/65">
-                  {selectedDefinition.description}
-                </p>
-
-                <div className="mt-3 flex flex-wrap gap-1.5">
-                  {highlightedSquares.length > 0 ? (
-                    highlightedSquares.map((square) => (
-                      <span
-                        key={square}
-                        className="rounded-md border border-gold/25 bg-gold/10 px-2 py-1 font-mono text-[10px] text-gold"
-                      >
-                        {square}
-                      </span>
-                    ))
-                  ) : (
-                    <span className="text-xs text-white/40">
-                      No squares or pieces match this metric in the
-                      selected position.
-                    </span>
-                  )}
-                </div>
-              </div>
-            )}
-
-            <div className="mt-3 flex flex-wrap items-center gap-3 text-[10px] text-white/50">
-              <span className="flex items-center gap-1.5">
-                <span className="size-2.5 rounded-sm bg-gold/70" />
-                Selected evidence
-              </span>
-
-              <span>
-                {highlightedSquares.length} highlighted squares
-              </span>
-            </div>
-          </div>
-
-          {/* Evidence panel */}
-          <div className="min-w-0 space-y-4">
-            <div>
+      ) : (
+        <div className="mt-5 space-y-5">
+          {/* Board and evidence */}
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {/* Chessboard */}
+            <div className="min-w-0 rounded-xl border space-y-2.5 border-white/10 bg-black/10 p-3">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <h4 className="text-sm font-semibold text-white">
-                  Position breakdown
-                </h4>
+                <div>
+                  <p className="text-sm font-semibold text-white">
+                    Selected board position
+                  </p>
+                  <p className="mt-1 text-xs text-white/45">
+                    {getMoveLabel(selectedSnapshot?.ply ?? 0)}
+                  </p>
+                </div>
 
-                <span className="text-[10px] text-white/40">
-                  {selectedSnapshot
-                    ? getMoveLabel(selectedSnapshot.ply)
-                    : ""}
+                <span className="rounded-md border border-purple/30 bg-purple/10 px-2 py-1 text-[10px] text-purple">
+                  {color === "white"
+                    ? "White's perspective"
+                    : "Black's perspective"}
                 </span>
               </div>
 
-              <p className="mb-3 text-xs leading-relaxed text-white/45">
-                These counts describe the selected board position.
-                Choose a tile to highlight the corresponding squares
-                or pieces.
-              </p>
-
               {selectedSnapshot && (
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                  {EVIDENCE_DEFINITIONS.map((definition) => (
-                    <EvidenceTile
-                      key={definition.key}
-                      definition={definition}
-                      evidence={selectedSnapshot.evidence}
-                      selected={selectedEvidence === definition.key}
-                      onSelect={() =>
-                        setSelectedEvidence((current) =>
-                          current === definition.key
-                            ? null
-                            : definition.key,
-                        )
-                      }
-                    />
-                  ))}
+                <ChessBoard
+                  position={selectedSnapshot.fen}
+                  boardOrientation={color}
+                  isDraggable={false}
+                  highlightedSquares={highlightedSquares}
+                  highlightColor="#facc15"
+                  className="mx-auto w-full max-w-130"
+                />
+              )}
+              {/* Selected evidence description */}
+              {selectedDefinition && (
+                <div className="rounded-xl border border-gold/25 bg-gold/6 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-sm font-semibold text-white">
+                      {selectedDefinition.label}
+                    </h4>
+
+                    <span className="rounded-md bg-gold/15 px-2 py-1 text-xs font-semibold tabular-nums text-gold">
+                      {highlightedSquares.length}
+                    </span>
+                  </div>
+
+                  <p className="mt-2 text-xs leading-relaxed text-white/65">
+                    {selectedDefinition.description}
+                  </p>
+
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {highlightedSquares.length > 0 ? (
+                      highlightedSquares.map((square) => (
+                        <span
+                          key={square}
+                          className="rounded-md border border-gold/25 bg-gold/10 px-2 py-1 font-mono text-[10px] text-gold"
+                        >
+                          {square}
+                        </span>
+                      ))
+                    ) : (
+                      <span className="text-xs text-white/40">
+                        No squares or pieces match this metric in the
+                        selected position.
+                      </span>
+                    )}
+                  </div>
                 </div>
               )}
+
+              <div className="mt-3 flex flex-wrap items-center gap-3 text-[10px] text-white/50">
+                <span className="flex items-center gap-1.5">
+                  <span className="size-2.5 rounded-sm bg-gold/70" />
+                  Selected evidence
+                </span>
+
+                <span>
+                  {highlightedSquares.length} highlighted squares
+                </span>
+              </div>
             </div>
 
-            
+            {/* Evidence panel */}
+            <div className="min-w-0 space-y-4">
+              <div>
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="text-sm font-semibold text-white">
+                    Position breakdown
+                  </h4>
+
+                  <span className="text-[10px] text-white/40">
+                    {selectedSnapshot
+                      ? getMoveLabel(selectedSnapshot.ply)
+                      : ""}
+                  </span>
+                </div>
+
+                <p className="mb-3 text-xs leading-relaxed text-white/45">
+                  These counts describe the selected board position.
+                  Choose a tile to highlight the corresponding squares
+                  or pieces.
+                </p>
+
+                {selectedSnapshot && (
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {EVIDENCE_DEFINITIONS.map((definition) => (
+                      <EvidenceTile
+                        key={definition.key}
+                        definition={definition}
+                        evidence={selectedSnapshot.evidence}
+                        selected={selectedEvidence === definition.key}
+                        onSelect={() =>
+                          setSelectedEvidence((current) =>
+                            current === definition.key
+                              ? null
+                              : definition.key,
+                          )
+                        }
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+
+
+            </div>
+          </div>
+
+          {/* Timeline */}
+          <div className="border-t border-white/10 pt-4">
+            <Timeline
+              snapshots={snapshots}
+              selectedIndex={selectedIndex}
+              onSelect={setSelectedIndex}
+            />
+
+            <p className="mt-2 text-[10px] leading-relaxed text-white/35">
+              The game average is calculated across all sampled positions.
+              The position breakdown above describes only the selected
+              position.
+            </p>
           </div>
         </div>
-
-        {/* Timeline */}
-        <div className="border-t border-white/10 pt-4">
-          <Timeline
-            snapshots={snapshots}
-            selectedIndex={selectedIndex}
-            onSelect={setSelectedIndex}
-          />
-
-          <p className="mt-2 text-[10px] leading-relaxed text-white/35">
-            The game average is calculated across all sampled positions.
-            The position breakdown above describes only the selected
-            position.
-          </p>
-        </div>
-      </div>
-    )}
-  </section>
-);
+      )}
+    </ExplorerSection>
+  );
 }

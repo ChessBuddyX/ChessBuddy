@@ -55,6 +55,7 @@ interface ChessBoardProps {
   hintSquares?: { from?: string; to?: string } | null;
   boardOrientation?: "white" | "black";
   isDraggable?: boolean;
+  onInspectSquare?: (square: Square) => void;
   onPieceDrop?: (
     sourceSquare: string,
     targetSquare: string,
@@ -159,6 +160,7 @@ export default function ChessBoard({
   hintSquares,
   boardOrientation = "white",
   isDraggable = true,
+  onInspectSquare,
   onPieceDrop,
   showAccuracy,
   className = "",
@@ -318,7 +320,10 @@ highlightColor, hintSquares, activePromotion,]);
   // Handle clicking a square.
   const handleSquareClick = useCallback(
     ({ square }: { square: string; piece: unknown }) => {
-      if (!isDraggable) return;
+      if (!isDraggable) {
+        onInspectSquare?.(square as Square);
+        return;
+      }
 
       if (activePromotion) {
         setPendingPromotion(null);
@@ -377,6 +382,7 @@ highlightColor, hintSquares, activePromotion,]);
     },
     [
       isDraggable,
+      onInspectSquare,
       activePromotion,
       position,
       selectedSquare,

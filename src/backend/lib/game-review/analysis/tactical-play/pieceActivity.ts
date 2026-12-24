@@ -1,3 +1,4 @@
+import { mobilityProfile } from "../mobility";
 
 import { Chess, type Square } from "chess.js";
 
@@ -88,38 +89,6 @@ function getPawnCoordinates(
 
 // --------------------------------------------------
 // 1. MOBILITY
-// --------------------------------------------------
-
-function getPieceMobility(
-    chess: Chess,
-    square: Square,
-    color: ActivityColor,
-): number {
-    let mobility = 0;
-
-    for (const file of FILES) {
-        for (let rank = 1; rank <= 8; rank++) {
-            const target = `${file}${rank}` as Square;
-
-            if (target === square) continue;
-
-            const targetPiece = chess.get(target);
-
-            if (targetPiece?.color === color) continue;
-
-            const attackers = chess.attackers(target, color);
-
-            if (attackers.includes(square)) {
-                mobility++;
-            }
-        }
-    }
-
-    return mobility;
-}
-
-// --------------------------------------------------
-// 2. CENTRALIZATION
 // --------------------------------------------------
 
 function getCentrality(square: Square): number {
@@ -225,8 +194,8 @@ function isPieceOnOutpost(
     const canBeChallenged = enemyPawns.some((pawn) => {
         const attacksSquare =
             color === "w"
-                ? pawn.rank === rank + 1
-                : pawn.rank === rank - 1;
+                ? pawn.rank > rank
+                : pawn.rank < rank;
 
         return (
             attacksSquare &&
@@ -267,16 +236,10 @@ export function calculatePieceActivity(
 
     let mobilityTotal = 0;
 
-    const mobilityBySquare = new Map<Square, number>();
+    const { effective: mobilityBySquare } = mobilityProfile(chess, color);
 
     for (const piece of pieces) {
-        const mobility = getPieceMobility(
-            chess,
-            piece.square,
-            color,
-        );
-
-        mobilityBySquare.set(piece.square, mobility);
+        const mobility = mobilityBySquare.get(piece.square) ?? 0;
 
         const maximum =
             PIECE_MAX_MOBILITY[piece.type] ?? 1;
@@ -340,7 +303,8 @@ export function calculatePieceActivity(
         );
 
         if (defenders.length > 0) {
-            defendedPieces++;
+            const pressure = chess.attackers(piece.square, color === "w" ? "b" : "w").length;
+            defendedPieces += Math.min(1, defenders.length / Math.max(1, pressure));
         }
     }
 
@@ -393,13 +357,14 @@ export function calculatePieceActivity(
     // WEIGHTED ACTIVITY SCORE
     // ----------------------------------------------
 
-    const total =
+    const weighted =
         mobility * ACTIVITY_WEIGHTS.mobility / 100 +
         squareControl * ACTIVITY_WEIGHTS.squareControl / 100 +
         centralization * ACTIVITY_WEIGHTS.centralization / 100 +
         coordination * ACTIVITY_WEIGHTS.coordination / 100 +
         outposts * ACTIVITY_WEIGHTS.outposts / 100 +
         restriction * ACTIVITY_WEIGHTS.restriction / 100;
+    const total = minorPieces.length ? weighted : weighted * 100 / (100 - ACTIVITY_WEIGHTS.outposts);
 
     return {
         mobility: Number(mobility.toFixed(2)),

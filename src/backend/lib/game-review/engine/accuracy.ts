@@ -91,39 +91,12 @@ export function getVolatilityWeights(
         Math.min(8, Math.floor(moveCount / 10)),
     );
 
-    const windows: number[][] = [];
-
-    const firstWindow = positionWinPercents.slice(
-        0,
-        windowSize,
-    );
-
-    const repeatedFirstWindowCount = Math.max(
-        0,
-        Math.min(windowSize, positionWinPercents.length) - 2,
-    );
-
-    for (let i = 0; i < repeatedFirstWindowCount; i++) {
-        windows.push(firstWindow);
-    }
-
-    for (
-        let i = 0;
-        i <= positionWinPercents.length - windowSize;
-        i++
-    ) {
-        windows.push(
-            positionWinPercents.slice(i, i + windowSize),
-        );
-    }
-
-    return windows.slice(0, moveCount).map((window) => {
-        const volatility = standardDeviation(window);
-
-        return Math.max(
-            0.5,
-            Math.min(12, volatility),
-        );
+    // Each window ends at the position after this decision. Never use future moves.
+    return Array.from({ length: moveCount }, (_, i) => {
+        const end = i + 2;
+        const sample = positionWinPercents.slice(Math.max(0, end - windowSize), end);
+        // Smoothly saturate so a single large swing cannot dominate the game.
+        return 1 + 2 * Math.tanh(standardDeviation(sample) / 10);
     });
 }
 
@@ -134,14 +107,14 @@ export function getVolatilityWeights(
 export function calculateWeightedAccuracy(
     records: WeightedAccuracyRecord[],
 ): number {
-    if (!records.length) return 100;
+    if (!records.length) return 0;
 
     const totalWeight = records.reduce(
         (sum, record) => sum + record.weight,
         0,
     );
 
-    if (totalWeight <= 0) return 100;
+    if (totalWeight <= 0) return 0;
 
     const weightedMean =
         records.reduce(
@@ -150,13 +123,12 @@ export function calculateWeightedAccuracy(
             0,
         ) / totalWeight;
 
-    const harmonicMean =
-        records.length /
-        records.reduce(
-            (sum, record) =>
-                sum + 1 / Math.max(1, record.accuracy),
-            0,
-        );
+    // A shifted harmonic mean keeps zero-accuracy moves finite without
+    // letting a single blunder erase the rest of a long game.
+    const offset = 20;
+    const harmonicMean = totalWeight / records.reduce(
+        (sum, record) => sum + record.weight / (offset + record.accuracy), 0,
+    ) - offset;
 
     return Number(
         Math.max(
@@ -207,27 +179,18 @@ export function calculatePhaseAccuracy(
         "endgame",
     ];
 
-    const weights = getVolatilityWeights(
-        positionWinPercents,
-        records.length,
-    );
-
     const result = {} as PhaseAccuracyInput;
 
     for (const phase of phases) {
-        const playerMoves: WeightedAccuracyRecord[] =
-            records
-                .map((record, index) => ({
-                    accuracy: record.accuracy,
-                    weight: weights[index] ?? 0.5,
-                    color: record.color,
-                    phase: record.phase,
-                }))
-                .filter(
-                    (record) =>
-                        record.color === color &&
-                        record.phase === phase,
-                );
+        const start = records.findIndex(record => record.phase === phase);
+        const segment = records.filter(record => record.phase === phase);
+        const weights = getVolatilityWeights(
+            positionWinPercents.slice(start, start + segment.length + 1),
+            segment.length,
+        );
+        const playerMoves = segment.map((record, index) => ({
+            ...record, weight: weights[index],
+        })).filter(record => record.color === color);
 
         result[phase] = {
             accuracy: playerMoves.length

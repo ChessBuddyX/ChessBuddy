@@ -102,18 +102,54 @@ const pieceActivityAnalysisSchema = z.object({
 // TACTICAL PLAY ANALYSIS
 // --------------------------------------------------
 
+const tacticalPlayEventSchema = z.object({
+  nodeId: z.string().min(1),
+  fen: z.string().min(1),
+
+  ply: z.number().int().positive(),
+  color: z.enum(["w", "b"]),
+
+  type: z.enum([
+    "offensive",
+    "defensive",
+    "accuracy",
+    "punishment",
+  ]),
+
+  score: z.number().min(0).max(100),
+
+  bestMoveUci: z.string().min(4).max(5),
+  playedMoveUci: z.string().min(4).max(5),
+
+  bestLineUci: z.array(z.string()),
+  playedLineUci: z.array(z.string()),
+
+  bestExpectedPoints: z.number().min(0).max(1),
+  playedExpectedPoints: z.number().min(0).max(1),
+  evaluationLoss: z.number().min(0).max(1),
+
+  missedOpportunity: z.boolean(),
+  playedBestMove: z.boolean(),
+  description: z.string().min(1).max(500),
+});
+
 const tacticalPlayAnalysisSchema = z.object({
-  score: z.number().min(0).max(100).optional(),
+  score: z.number().min(0).max(100).nullable(),
 
   opportunities: z.number().int().min(0),
-
   successful: z.number().int().min(0),
-
   missed: z.number().int().min(0),
-
   defensiveResources: z.number().int().min(0),
-
   tacticalErrors: z.number().int().min(0),
+
+  offensive: z.number().min(0).max(100).nullable(),
+  defensive: z.number().min(0).max(100).nullable(),
+  accuracy: z.number().min(0).max(100).nullable(),
+  punishment: z.number().min(0).max(100).nullable(),
+
+  sampledPositions: z.number().int().min(0),
+
+  events: z.array(tacticalPlayEventSchema),
 });
 
 // --------------------------------------------------

@@ -1,3 +1,4 @@
+import { mobilityProfile } from "../mobility";
 
 import { Chess, SQUARES, type Square } from "chess.js";
 
@@ -208,18 +209,13 @@ function getConnectedPiecePairs(
 
     const targetsByPiece = new Map<Square, Set<Square>>();
 
-    for (const piece of friendlyPieces) {
-        const targets = new Set<Square>();
-
-        for (const target of SQUARES) {
-            if (
-                getAttackers(chess, target, color).includes(piece.square)
-            ) {
-                targets.add(target);
-            }
+    // Invert the attack map once instead of rescanning all squares per piece.
+    for (const target of SQUARES) {
+        for (const source of getAttackers(chess, target, color)) {
+            const targets = targetsByPiece.get(source) ?? new Set<Square>();
+            targets.add(target);
+            targetsByPiece.set(source, targets);
         }
-
-        targetsByPiece.set(piece.square, targets);
     }
 
     const pairs: SpaceControlPiecePair[] = [];
@@ -241,12 +237,12 @@ function getConnectedPiecePairs(
             const firstTargets = targetsByPiece.get(first.square);
             const secondTargets = targetsByPiece.get(second.square);
 
-            if (!firstTargets || !secondTargets) continue;
+            if (!firstTargets && !secondTargets) continue;
 
             let sharedTargets = 0;
 
-            for (const target of firstTargets) {
-                if (secondTargets.has(target)) {
+            for (const target of firstTargets ?? []) {
+                if (secondTargets?.has(target)) {
                     sharedTargets++;
                 }
             }
@@ -419,23 +415,19 @@ function buildEvidence(
 export function analyzeSpaceControlPosition(
     fen: string,
     color: Color,
+    evidence = buildEvidence(new Chess(fen), color),
 ): SpaceControlMetrics {
     const chess = new Chess(fen);
     const opponent = getOpponent(color);
 
-    const coreControlled = CORE_CENTER.filter(
-        (square) => chess.isAttacked(square, color),
-    ).length;
-
-    const extendedControlled = EXTENDED_CENTER.filter(
-        (square) => chess.isAttacked(square, color),
-    ).length;
-
-    const coreScore =
-        (coreControlled / CORE_CENTER.length) * 100;
-
-    const extendedScore =
-        (extendedControlled / EXTENDED_CENTER.length) * 100;
+    // Diminishing returns for extra attackers and partial credit on contested squares.
+    const coverage = (squares: Square[]) => 100 * squares.reduce((sum, square) => {
+        const own = chess.attackers(square, color).length;
+        const enemy = chess.attackers(square, opponent).length;
+        return sum + (own ? own / (own + enemy) : 0);
+    }, 0) / squares.length;
+    const coreScore = coverage(CORE_CENTER);
+    const extendedScore = coverage(EXTENDED_CENTER.filter(s => !CORE_CENTER.includes(s)));
 
     const centralControl = clamp(
         coreScore * 0.65 + extendedScore * 0.35,
@@ -445,35 +437,22 @@ export function analyzeSpaceControlPosition(
         (square) => isOpponentHalf(square, color),
     );
 
-    const controlledTerritory = opponentHalfSquares.filter(
-        (square) => chess.isAttacked(square, color),
-    ).length;
-
-    const territoryControl = clamp(
-        (controlledTerritory / opponentHalfSquares.length) * 100,
-    );
-
-   const pieces = getBoardPieces(chess).filter(
-  (piece) => piece.color === color && piece.type !== "k",
-);
+    const territoryControl = coverage(opponentHalfSquares);
+    const material = getBoardPieces(chess).filter(piece => piece.type !== "k");
+    const pieces = material.filter(piece => piece.color === color);
     const pawnSpace = getPawnSpace(chess, color, pieces);
+    const opponentPieces = material.filter(piece => piece.color === opponent);
+    const pressure = opponentPieces.reduce((sum, piece) => {
+        const attacks = chess.attackers(piece.square, color).length;
+        const defenses = chess.attackers(piece.square, opponent).length;
+        return sum + (attacks ? attacks / (attacks + defenses) : 0);
+    }, 0);
+    const { unsafeFraction } = mobilityProfile(chess, opponent);
+    const opponentRestriction = clamp(100 * (
+        0.5 * pressure / Math.max(1, opponentPieces.length) + 0.5 * unsafeFraction
+    ));
 
-    const opponentPieces = pieces.filter(
-        (piece) => piece.color === opponent && piece.type !== "k",
-    );
 
-    const pressuredPieces = opponentPieces.filter(
-        (piece) => chess.isAttacked(piece.square, color),
-    ).length;
-
-    const opponentRestriction =
-        opponentPieces.length === 0
-            ? 0
-            : clamp(
-                (pressuredPieces / opponentPieces.length) * 100,
-            );
-
-   const evidence = buildEvidence(chess, color);
 
 const squareInfluence = clamp(
   centralControl * 0.65 + territoryControl * 0.35,
@@ -548,7 +527,7 @@ function addSample(
     accumulator: SpaceAccumulator,
     sample: PositionSample,
     metrics: SpaceControlMetrics,
-    color: Color,
+    evidence: SpaceControlEvidence,
 ): void {
     accumulator.score += metrics.score;
     accumulator.centralControl += metrics.centralControl;
@@ -562,7 +541,7 @@ function addSample(
         ply: sample.ply,
         fen: sample.fen,
         ...metrics,
-        evidence: analyzePositionEvidence(sample.fen, color),
+        evidence,
     });
 }
 
@@ -653,18 +632,11 @@ export function analyzeGameSpaceControl(
     ];
 
     for (const sample of samples) {
-        const whiteMetrics = analyzeSpaceControlPosition(
-            sample.fen,
-            "w",
-        );
-
-        const blackMetrics = analyzeSpaceControlPosition(
-            sample.fen,
-            "b",
-        );
-
-        addSample(white, sample, whiteMetrics, "w");
-        addSample(black, sample, blackMetrics, "b");
+        for (const color of ["w", "b"] as const) {
+            const evidence = analyzePositionEvidence(sample.fen, color);
+            const metrics = analyzeSpaceControlPosition(sample.fen, color, evidence);
+            addSample(color === "w" ? white : black, sample, metrics, evidence);
+        }
     }
 
     return {

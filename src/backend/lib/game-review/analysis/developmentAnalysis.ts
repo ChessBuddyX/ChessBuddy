@@ -1,3 +1,5 @@
+import { mobilityProfile } from "./mobility";
+import { detectGamePhase } from "./gamePhaseAnalysis";
 import { Chess, SQUARES } from "chess.js";
 import type { Square } from "chess.js";
 
@@ -152,14 +154,16 @@ function getAlivePieces(
   return result;
 }
 
-function getLegalMobility(
-  chess: Chess,
-  square: Square,
-): number {
-  return chess.moves({
-    square,
-    verbose: true,
-  }).length;
+const mobilityCache = new WeakMap<Chess, Map<Color, Map<Square, number>>>();
+
+function getLegalMobility(chess: Chess, square: Square): number {
+  const side = chess.get(square)?.color;
+  if (!side) return 0;
+  // Each snapshot has an immutable board instance.
+  const cache = mobilityCache.get(chess) ?? new Map<Color, Map<Square, number>>();
+  mobilityCache.set(chess, cache);
+  if (!cache.has(side)) cache.set(side, mobilityProfile(chess, side).effective);
+  return cache.get(side)?.get(square) ?? 0;
 }
 
 function getAttackPressure(
@@ -200,7 +204,7 @@ function getMinorDevelopment(
 
   for (const { piece, square } of minors) {
     const mobility = getLegalMobility(chess, square);
-    const mobilityScore = clamp((mobility / 8) * 100);
+    const mobilityScore = clamp((mobility / (piece.type === "n" ? 8 : 13)) * 100);
 
     const centralityScore = getCentrality(square);
 
@@ -551,7 +555,10 @@ function getQueenActivity(
 
   // A queen that leaves its starting square but is repeatedly attacked
   // should not receive a high activity score.
-  const developmentScore = displaced ? 100 : 20;
+  const undeveloped = alive.filter(({ piece, square }) =>
+    (piece.type === "b" || piece.type === "n") && square === piece.originalSquare
+  ).length;
+  const developmentScore = displaced ? 100 - 20 * undeveloped : 20 + 15 * undeveloped;
 
   const score =
     mobilityScore * 0.3 +
@@ -690,7 +697,7 @@ function moveTrackedPiece(
 
   if (!piece) return;
 
-  if (piece.moves > 0) {
+  if (piece.type !== "k" && piece.moves > 0) {
     state.repeatedPieceMoves++;
   } else if (piece.type === "n" || piece.type === "b") {
     state.firstMinorMoves++;
@@ -726,11 +733,13 @@ function applyTrackedMove(
   const kingSideTarget = color === "w" ? "g1" : "g8";
   const queenSideTarget = color === "w" ? "c1" : "c8";
 
+  const id = state.squareToPieceId.get(from);
+  const king = id && state.pieces.get(id)?.type === "k";
   const isKingSideCastle =
-    from === kingStart && to === kingSideTarget;
+    king && from === kingStart && to === kingSideTarget;
 
   const isQueenSideCastle =
-    from === kingStart && to === queenSideTarget;
+    king && from === kingStart && to === queenSideTarget;
 
   moveTrackedPiece(state, from, to);
 
@@ -747,7 +756,12 @@ function applyTrackedMove(
   );
 
   if (rookFrom && rookTo) {
-    moveTrackedPiece(state, rookFrom, rookTo);
+    // Castling is one king move, never a separate rook tempo.
+    const rook = state.squareToPieceId.get(rookFrom);
+    if (rook) {
+      state.squareToPieceId.delete(rookFrom);
+      state.squareToPieceId.set(rookTo, rook);
+    }
   }
 }
 
@@ -762,7 +776,7 @@ function captureSnapshot(
   const score = calculateCompositeScore(result.metrics);
 
   const allSurvivingMinorsDeveloped =
-    result.minorPiecesAvailable === 0 ||
+    result.minorPiecesAvailable > 0 &&
     result.minorPiecesDeveloped === result.minorPiecesAvailable;
 
   if (
@@ -857,11 +871,15 @@ export function analyzeGameDevelopment(
 
   let chess = new Chess(mainline.startingFen);
 
+  if (detectGamePhase(mainline.startingFen, 1) !== "opening") {
+    return { white: finalize(white), black: finalize(black) };
+  }
+
   captureSnapshot(chess, white, "root", 0, mainline.startingFen);
   captureSnapshot(chess, black, "root", 0, mainline.startingFen);
 
   for (const move of mainline.moves) {
-    
+    if (detectGamePhase(move.beforeFen, move.ply) !== "opening") break;
 
     const from = getSquare(move.uci.slice(0, 2));
     const to = getSquare(move.uci.slice(2, 4));

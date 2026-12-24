@@ -1,5 +1,14 @@
 
 import { Types } from "mongoose";
+import type { ChessMoveData } from "./chess/game";
+
+// Included in the details response from the saved game, not duplicated in MongoDB.
+export interface ReviewPosition {
+  nodeId: string;
+  fen: string;
+  move: Pick<ChessMoveData, "from" | "to" | "color" | "piece" | "san" | "promotion"> | null;
+}
+
 export const CLASSIFICATIONS = [
   "brilliant",
   "great",
@@ -141,17 +150,29 @@ export type TacticalEventType =
   | "punishment";
 
 export interface TacticalPlayEvent {
+  nodeId: string;
+  fen: string;
   ply: number;
   color: TacticalColor;
   type: TacticalEventType;
+
+  // Percentage of expected points retained.
   score: number;
-  weight: number;
+
   bestMoveUci: string;
   playedMoveUci: string;
+
+  bestLineUci: string[];
+  playedLineUci: string[];
+
+  bestExpectedPoints: number;
+  playedExpectedPoints: number;
   evaluationLoss: number;
+
+  missedOpportunity: boolean;
+  playedBestMove: boolean;
   description: string;
 }
-
 export interface TacticalPlayAnalysis {
   // null means there were no measurable tactical opportunities.
   score: number | null;
@@ -289,6 +310,7 @@ export interface GameReviewMove {
 // ─── Player review ───────────────────────────────────────────
 
 export interface PlayerReview {
+  aiReport?: GameAIReport;
   accuracy: number;
   counts: ClassificationCounts;
   phases: PlayerPhaseReview;

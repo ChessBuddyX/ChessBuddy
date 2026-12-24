@@ -185,6 +185,16 @@ const pieceActivityAnalysisSchema = new Schema<PieceActivityAnalysis>(
 
 const tacticalPlayEventSchema = new Schema<TacticalPlayEvent>(
   {
+    nodeId: {
+      type: String,
+      required: true,
+    },
+
+    fen: {
+      type: String,
+      required: true,
+    },
+
     ply: {
       type: Number,
       required: true,
@@ -215,12 +225,6 @@ const tacticalPlayEventSchema = new Schema<TacticalPlayEvent>(
       max: 100,
     },
 
-    weight: {
-      type: Number,
-      required: true,
-      min: 0,
-    },
-
     bestMoveUci: {
       type: String,
       required: true,
@@ -231,10 +235,41 @@ const tacticalPlayEventSchema = new Schema<TacticalPlayEvent>(
       required: true,
     },
 
+    bestLineUci: {
+      type: [String],
+      default: [],
+    },
+
+    playedLineUci: {
+      type: [String],
+      default: [],
+    },
+
+    bestExpectedPoints: {
+      type: Number,
+      required: true,
+      min: 0,
+      max: 1,
+    },
+
+    playedExpectedPoints: {
+      type: Number,
+      required: true,
+      min: 0,
+      max: 1,
+    },
+
     evaluationLoss: {
       type: Number,
       required: true,
       min: 0,
+      max: 1,
+    },
+
+    missedOpportunity: { type: Boolean, required: true },
+    playedBestMove: {
+      type: Boolean,
+      required: true,
     },
 
     description: {
@@ -245,7 +280,7 @@ const tacticalPlayEventSchema = new Schema<TacticalPlayEvent>(
   },
   {
     _id: false,
-  }
+  },
 );
 
 const tacticalPlayAnalysisSchema =
@@ -756,11 +791,49 @@ const gameAnalysisBreakdownSchema = new Schema(
 );
 
 // --------------------------------------------------
+// FINAL AI REPORT
+// --------------------------------------------------
+
+const aiReportSchema = new Schema<GameAIReport>(
+  {
+    summary: {
+      type: String,
+      required: true,
+      maxlength: 2000,
+    },
+
+    strengths: {
+      type: [String],
+      default: [],
+    },
+
+    weaknesses: {
+      type: [String],
+      default: [],
+    },
+
+    recommendations: {
+      type: [String],
+      default: [],
+    },
+
+    generatedAt: {
+      type: Date,
+      required: true,
+    },
+  },
+  {
+    _id: false,
+  }
+);
+
+// --------------------------------------------------
 // PLAYER REVIEW
 // --------------------------------------------------
 
 const playerReviewSchema = new Schema<PlayerReview>(
   {
+    aiReport: { type: aiReportSchema, default: undefined },
     accuracy: {
       type: Number,
       default: 0,
@@ -967,43 +1040,6 @@ const criticalMomentSchema = new Schema<CriticalMoment>(
 
     evaluationAfterWhiteCp: {
       type: Number,
-      required: true,
-    },
-  },
-  {
-    _id: false,
-  }
-);
-
-// --------------------------------------------------
-// FINAL AI REPORT
-// --------------------------------------------------
-
-const aiReportSchema = new Schema<GameAIReport>(
-  {
-    summary: {
-      type: String,
-      required: true,
-      maxlength: 2000,
-    },
-
-    strengths: {
-      type: [String],
-      default: [],
-    },
-
-    weaknesses: {
-      type: [String],
-      default: [],
-    },
-
-    recommendations: {
-      type: [String],
-      default: [],
-    },
-
-    generatedAt: {
-      type: Date,
       required: true,
     },
   },

@@ -2,9 +2,9 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
 
 import ChessBoard from "@/app/components/chess/ChessBoard";
+import ExplorerSection from "./ExplorerSection";
 import type {
   DevelopmentAnalysis,
   DevelopmentMetricScores,
@@ -246,7 +246,6 @@ export default function DevelopmentExplorer({
   const [selectedMetric, setSelectedMetric] =
     useState<MetricKey | null>("minorDevelopment");
 
-  const [isCollapsed, setIsCollapsed] = useState(false);
 
   const selectedSnapshot = snapshots[selectedIndex] ?? null;
 
@@ -263,81 +262,18 @@ export default function DevelopmentExplorer({
     Math.max(0, Math.min(100, analysis.score)),
   );
 
-  if (snapshots.length === 0) {
-    return (
-      <section className="rounded-2xl border border-white/10 bg-[#151020] p-5">
-        <h3 className="text-base font-semibold text-white">
-          Development Explorer
-        </h3>
-
-        <p className="mt-2 text-sm leading-relaxed text-white/55">
-          No Development timeline is available in this review.
-          Run a new game review with the updated analysis version
-          to generate the complete timeline and metric-specific
-          board highlights.
-        </p>
-      </section>
-    );
-  }
-
   return (
-    <section className="rounded-2xl border border-white/10 bg-[#151020] p-4 sm:p-5">
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <div className="min-w-0 flex-1">
-          <h3 className="text-base font-semibold text-white">
-            Development Explorer
-          </h3>
-
-          <p className="mt-1 text-xs leading-relaxed text-white/45">
-            Explore piece development, king safety, rook and queen
-            activity throughout the game.
-          </p>
-
-          <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/10">
-            <div
-              className="h-full rounded-full bg-purple transition-all"
-              style={{ width: `${averageScore}%` }}
-            />
-          </div>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-3">
-          <div className="text-right">
-            <span className="text-3xl font-semibold tabular-nums text-white">
-              {averageScore}%
-            </span>
-
-            <p className="text-[10px] text-white/40">
-              Game average
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setIsCollapsed((current) => !current)}
-            aria-expanded={!isCollapsed}
-            aria-controls="development-explorer-content"
-            aria-label={
-              isCollapsed
-                ? "Expand Development Explorer"
-                : "Collapse Development Explorer"
-            }
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white/60 transition-colors hover:bg-white/10 hover:text-white"
-          >
-            {isCollapsed ? (
-              <ChevronRight size={20} />
-            ) : (
-              <ChevronDown size={20} />
-            )}
-          </button>
-        </div>
-      </header>
-
-      {!isCollapsed && (
-        <div
-          id="development-explorer-content"
-          className="mt-5 space-y-5"
-        >
+    <ExplorerSection
+      title="Development Explorer"
+      description="Explore piece development, king safety, rook and queen activity during the opening."
+      score={snapshots.length ? averageScore : null}
+    >
+      {snapshots.length === 0 ? (
+        <p className="mt-2 text-sm leading-relaxed text-white/55">
+          No opening positions were available for development analysis.
+        </p>
+      ) : (
+        <div className="mt-5 space-y-5">
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             {/* LEFT: CHESSBOARD */}
             <div className="min-w-0 rounded-xl border border-white/10 bg-black/10 p-3">
@@ -539,6 +475,6 @@ export default function DevelopmentExplorer({
           )}
         </div>
       )}
-    </section>
+    </ExplorerSection>
   );
 }
