@@ -809,7 +809,6 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
           >
             {showAvatar && (
               <AIAvatar
-                docked={prefs.dock}
                 moveId={currentNodeId}
                 classification={moveAccuracy}
                 commentary={avatarCommentary as AvatarCommentary | null}
