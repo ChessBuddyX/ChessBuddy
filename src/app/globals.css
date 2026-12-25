@@ -2823,6 +2823,15 @@ body {
 .cb-work [class*="text-muted/"] {
   color: var(--muted);
 }
+@media (width < 64rem) {
+  html[data-board-viewport],
+  html[data-board-viewport] body {
+    height: 100dvh;
+    min-height: 0;
+    overflow: clip;
+    overscroll-behavior-y: none;
+  }
+}
 body:has(.cb-work[data-focus="true"]) .cb-nav {
   display: none;
 }

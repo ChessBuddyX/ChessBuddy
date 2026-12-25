@@ -1,5 +1,7 @@
 "use client";
 
+import { useBoardViewport } from "@/app/hooks/useBoardViewport";
+
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   ArrowUpDown, BookOpen, ChartNoAxesCombined, ChevronDown, ClipboardCheck,
@@ -92,6 +94,7 @@ export default function MobileChessWorkspace({
   game, title, focus, onFlip, headerActions, saveStatus, saveError, board, meter,
   avatar, avatarToggle, history, activeTab, selectTab, children,
 }: MobileWorkspaceProps) {
+  useBoardViewport();
   const [open, setOpen] = useState<SidebarTab | "moves" | null>(null);
   const panel = useRef<HTMLDivElement>(null);
   const turn = game.turn === "w" ? "White" : "Black";
