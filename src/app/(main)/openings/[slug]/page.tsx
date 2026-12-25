@@ -1,4 +1,5 @@
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 
 import OpeningTrainer from "@/app/components/opening/OpeningTrainer";
 import { getOpeningBySlug } from "@/backend/lib/openings/openingCatalog";
@@ -14,7 +15,21 @@ interface OpeningDetailPageProps {
   }>;
 }
 
-export default async function OpeningDetailPage({
+export default function OpeningDetailPage(props: OpeningDetailPageProps) {
+  return (
+    <Suspense
+      fallback={
+        <div className="cb-loading" role="status">
+          Loading opening trainer…
+        </div>
+      }
+    >
+      <OpeningDetail {...props} />
+    </Suspense>
+  );
+}
+
+async function OpeningDetail({
   params,
   searchParams,
 }: OpeningDetailPageProps) {
