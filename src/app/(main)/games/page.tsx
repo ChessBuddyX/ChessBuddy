@@ -467,7 +467,7 @@ export default function GamesPage() {
                         onClick={() => handleStartRename(game)}
                         aria-label={`Rename ${game.title}`}
                         title="Rename game"
-                        className="shrink-0 cursor-pointer rounded-md p-1.5 text-muted opacity-100 transition-colors hover:bg-primary/10 hover:text-primary sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
+                        className="shrink-0 cursor-pointer rounded-md p-1.5 text-muted opacity-100 transition-colors hover:bg-primary/10 hover:text-primary pointer-fine:sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
                       >
                         <svg
                           xmlns="http://www.w3.org/2000/svg"

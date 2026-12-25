@@ -2,7 +2,7 @@
 
 import AIAvatar from "@/app/components/ai/AIAvatar";
 import ChessBoard from "@/app/components/chess/ChessBoard";
-import MoveHistory from "@/app/components/chess/MoveHistory";
+import MoveHistory, { MoveNavigation } from "@/app/components/chess/MoveHistory";
 import axios from "axios";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -118,7 +118,7 @@ function AnalysisToggle({
       aria-label="Toggle engine analysis"
       title={enabled ? "Turn analysis off" : "Turn analysis on"}
       onClick={onChange}
-      className={`inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-all duration-200 ${
+      className={`relative inline-flex h-5 w-9 shrink-0 max-lg:after:absolute max-lg:after:-inset-y-3 max-lg:after:-inset-x-1 cursor-pointer items-center rounded-full border transition-all duration-200 ${
         enabled
           ? "border-gold/60 bg-gold/20 shadow-[0_0_10px_rgba(250,204,21,0.2)]"
           : "border-border bg-background hover:border-purple/50"
@@ -738,7 +738,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
           </div>
 
           <div className="flex min-h-0 flex-1 items-center justify-center">
-            <div className="mx-auto flex w-full max-w-2xl items-stretch gap-2.5 sm:gap-3.5 xl:max-w-[min(42rem,max(18rem,calc(100dvh-13.5rem)))]">
+            <div className="cb-board-frame mx-auto flex w-full max-w-2xl items-stretch gap-2.5 sm:gap-3.5 xl:max-w-[min(42rem,max(18rem,calc(100dvh-13.5rem)))]">
               <div className="min-w-0 flex-1">
                 <ChessBoard
                   prefs={prefs}
@@ -762,6 +762,26 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
               )}
             </div>
           </div>
+          <div className="min-[960px]:hidden">
+            <MoveNavigation
+              goToFirstMove={goToFirstMove}
+              goToPreviousMove={goToPreviousMove}
+              goToNextMove={goToNextMove}
+              goToLastMove={goToLastMove}
+              canGoBack={canGoBack}
+              canGoForward={canGoForward}
+            />
+          </div>
+          {showAvatar && (
+            <AIAvatar
+              moveId={currentNodeId}
+              classification={moveAccuracy}
+              commentary={avatarCommentary as AvatarCommentary | null}
+              loading={avatarLoading}
+              enabled={showAvatar}
+              onClose={() => setShowAvatar(false)}
+            />
+          )}
         </div>
 
         {/* Right sidebar */}
@@ -807,16 +827,6 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
                   : "flex-1"
             }`}
           >
-            {showAvatar && (
-              <AIAvatar
-                moveId={currentNodeId}
-                classification={moveAccuracy}
-                commentary={avatarCommentary as AvatarCommentary | null}
-                loading={avatarLoading}
-                enabled={showAvatar}
-                onClose={() => setShowAvatar(false)}
-              />
-            )}
             {/* ANALYSIS TAB */}
             {activeTab === "analysis" && (
               <div className="flex flex-col">

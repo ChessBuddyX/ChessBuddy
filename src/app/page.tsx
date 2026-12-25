@@ -1,6 +1,7 @@
 "use client";
 
 import { Chess } from "chess.js";
+import { Menu } from "lucide-react";
 import Lenis from "lenis";
 import Image from "next/image";
 import Link from "next/link";
@@ -288,6 +289,7 @@ function getGameEvalLabel(ply: number): string {
 --------------------------------- */
 
 export default function Home() {
+  const menuRef = useRef<HTMLElement>(null);
   const experienceRef = useRef<HTMLElement>(null);
   const lenisRef = useRef<Lenis | null>(null);
 
@@ -574,6 +576,40 @@ export default function Home() {
      RENDER
   --------------------------------- */
 
+  const sectionLinks = (
+    <>
+      <button
+        type="button"
+        onClick={() => scrollToElement("learn")}
+        className="cursor-pointer text-xs font-semibold tracking-wider text-muted transition-colors hover:text-gold"
+      >
+        Features
+      </button>
+
+      <button
+        type="button"
+        onClick={() => scrollToElement("analysis")}
+        className="cursor-pointer text-xs font-semibold tracking-wider text-muted transition-colors hover:text-gold"
+      >
+        Live Lab
+      </button>
+
+      <Link
+        href="/openings"
+        className="text-xs font-semibold tracking-wider text-muted transition-colors hover:text-gold"
+      >
+        Openings
+      </Link>
+
+      <Link
+        href="/puzzles"
+        className="text-xs font-semibold tracking-wider text-muted transition-colors hover:text-gold"
+      >
+        Puzzles
+      </Link>
+    </>
+  );
+
   return (
     <main className="chessmind-page">
       {/* EXPANDING LOGO INTRO */}
@@ -645,37 +681,9 @@ export default function Home() {
 
         <nav
           aria-label="Primary sections"
-          className="hidden items-center gap-6 md:flex"
+          className="hidden items-center gap-6 lg:flex"
         >
-          <button
-            type="button"
-            onClick={() => scrollToElement("learn")}
-            className="cursor-pointer text-xs font-semibold tracking-wider text-muted transition-colors hover:text-gold"
-          >
-            Features
-          </button>
-
-          <button
-            type="button"
-            onClick={() => scrollToElement("analysis")}
-            className="cursor-pointer text-xs font-semibold tracking-wider text-muted transition-colors hover:text-gold"
-          >
-            Live Lab
-          </button>
-
-          <Link
-            href="/openings"
-            className="text-xs font-semibold tracking-wider text-muted transition-colors hover:text-gold"
-          >
-            Openings
-          </Link>
-
-          <Link
-            href="/puzzles"
-            className="text-xs font-semibold tracking-wider text-muted transition-colors hover:text-gold"
-          >
-            Puzzles
-          </Link>
+          {sectionLinks}
         </nav>
 
         <div className="nav-right">
@@ -687,6 +695,24 @@ export default function Home() {
           <Link href="/games" className="nav-button">
             Dashboard <span>↗</span>
           </Link>
+          <button
+            type="button"
+            aria-label="Open navigation menu"
+            popoverTarget="home-menu"
+            className="grid size-11 place-items-center rounded-xl border border-border text-foreground lg:hidden"
+          >
+            <Menu size={20} />
+          </button>
+          <nav
+            id="home-menu"
+            popover="auto"
+            ref={menuRef}
+            aria-label="Primary sections"
+            onClick={() => menuRef.current?.hidePopover()}
+            className="fixed inset-auto top-16 right-3 m-0 max-h-[calc(100dvh-5rem)] w-52 overflow-y-auto rounded-xl border border-border bg-surface p-2 shadow-xl lg:hidden [&>*]:flex [&>*]:min-h-11 [&>*]:w-full [&>*]:items-center [&>*]:px-3"
+          >
+            {sectionLinks}
+          </nav>
         </div>
       </header>
 
@@ -695,9 +721,6 @@ export default function Home() {
         ref={experienceRef}
         className="cinematic-experience"
         aria-label="ChessBuddy cinematic introduction"
-        style={{
-          height: isMobile ? "430vh" : "540vh",
-        }}
       >
         <div className="cinematic-sticky">
           <div

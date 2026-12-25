@@ -13,14 +13,14 @@ export default function MainLayout({ children }: MainLayoutProps) {
         fallback={
           <div
             aria-hidden
-            className="hidden w-58 shrink-0 bg-surface md:block"
+            className="hidden w-58 shrink-0 bg-surface lg:block"
           />
         }
       >
         <AppSidebar />
       </Suspense>
 
-      <main className="min-w-0 flex-1 overflow-x-clip pt-16 md:pt-0">
+      <main className="min-w-0 flex-1 overflow-x-clip pt-16 lg:pt-0">
         <Suspense
           fallback={
             <p role="status" className="p-6 text-sm text-muted">

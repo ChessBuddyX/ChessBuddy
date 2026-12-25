@@ -122,9 +122,10 @@ export default function EvaluationGraph({
         `${WIDTH},${HEIGHT}`,
     ].join(" ");
 
+    const selectedIndex = points.findIndex((point) => point.move.nodeId === currentNodeId);
     const activePoint =
         points.find((point) => point.move.nodeId === hoveredNodeId) ??
-        points.find((point) => point.move.nodeId === currentNodeId) ??
+        points[selectedIndex] ??
         null;
 
     const whiteBottomGradId = `${svgIdPrefix}-white-bottom`;
@@ -133,7 +134,7 @@ export default function EvaluationGraph({
     return (
         <section className="space-y-2 rounded-xl border border-border/80 bg-surface-elevated/35 p-2.5">
             {/* Compact header */}
-            <div className="flex items-center justify-between gap-2 px-0.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
                 <h4 className="text-xs font-semibold uppercase tracking-[0.08em] text-foreground">
                     Evaluation Graph
                 </h4>
@@ -431,6 +432,26 @@ export default function EvaluationGraph({
                         );
                     })}
                 </svg>
+            </div>
+
+            <div className="flex gap-2 lg:pointer-fine:hidden">
+                {[-1, 1].map((step) => {
+                    const target = moves[selectedIndex + step];
+                    return (
+                        <button
+                            key={step}
+                            type="button"
+                            disabled={!target}
+                            className="min-h-11 flex-1 rounded-lg border border-border bg-background text-xs font-semibold disabled:opacity-40"
+                            onClick={() => {
+                                setHoveredNodeId(null);
+                                onSelectMove(target.nodeId, target.ply);
+                            }}
+                        >
+                            {step < 0 ? "Previous move" : "Next move"}
+                        </button>
+                    );
+                })}
             </div>
 
             {/* Compact legend row */}

@@ -267,7 +267,7 @@ body {
 
 .cinematic-experience {
   position: relative;
-  height: 850vh;
+  height: 540vh;
 }
 
 .cinematic-sticky {
@@ -1845,10 +1845,6 @@ body {
     gap: 12px;
   }
 
-  .cinematic-experience {
-    height: 650vh;
-  }
-
   .cinematic-sticky {
     top: 68px;
     height: calc(100svh - 68px);
@@ -2042,9 +2038,44 @@ body {
    27. SMALL MOBILE
 ========================================= */
 
+@media (max-width: 1023px) {
+  .nav-status { display: none; }
+  .cinematic-experience { height: 245svh; }
+  .nav-right { gap: .5rem; }
+  .nav-button, .game-caption button { min-height: 44px; }
+  .cinematic-sticky { min-height: 0; }
+  .animated-board-container {
+    top: 38%;
+    width: min(94vw, 440px, calc(100svh - 285px));
+  }
+  .actual-chessboard { container-type: inline-size; }
+  .board-piece { font-size: 10cqw; }
+  .game-caption { bottom: 3%; width: 96%; }
+}
+@media (max-width: 1023px) and (max-height: 530px) and (orientation: landscape) {
+  .scene-spec, .board-heading, .board-footer, .scroll-indicator { display: none; }
+  .hero-title { font-size: 2.25rem; }
+  .hero-description { margin-top: 8px; }
+  .animated-board-container {
+    top: 50%;
+    left: 25%;
+    padding: 6px;
+    width: min(46vw, calc(100svh - 88px));
+  }
+  .game-caption {
+    left: 75%;
+    bottom: 50%;
+    transform: translate(-50%, 50%);
+    width: 46%;
+  }
+}
 @media (max-width: 380px) {
+  .chess-nav { padding-inline: .625rem; }
+  .nav-button { padding-inline: .625rem; gap: .25rem; }
+  .chess-logo { font-size: 20px; }
+
   .hero-title {
-    font-size: 42px;
+    font-size: clamp(1.8rem, 9vw, 2.15rem);
   }
 
   .hero-eyebrow {
@@ -2828,9 +2859,72 @@ body:has(.cb-work[data-focus="true"]) main {
     height: clamp(32rem, 76dvh, 48rem);
   }
 }
+/* A swipe over a piece should pan the page in tap-to-move mode.
+   The board library sets touch-action inline on every piece. */
+[data-tap-only="true"] [data-piece] {
+  touch-action: pan-y pinch-zoom !important;
+}
+@media (max-width: 1023px) {
+  .cb-board-frame {
+    max-width: min(41rem, max(13rem, calc(100dvh - 8.5rem)));
+    scroll-margin-top: 4.5rem;
+  }
+  .cb-grid [aria-label="Choose promotion piece"] button {
+    min-width: 0;
+  }
+  .cb-avatar > div:first-child {
+    cursor: auto;
+    padding-block: 0;
+  }
+  .cb-avatar > div:first-child > svg,
+  .cb-avatar > .absolute {
+    display: none;
+  }
+  .cb-avatar button {
+    min-width: 44px;
+    min-height: 44px;
+    display: grid;
+    place-items: center;
+  }
+  .cb-avatar > div:nth-child(2) {
+    flex: auto;
+    padding: .625rem;
+  }
+  .cb-avatar > div:nth-child(2) > div:first-child {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+  body:has(#mobile-sidebar[aria-hidden="false"]) {
+    overflow: hidden;
+  }
+  #mobile-sidebar > div:last-child {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  #mobile-sidebar > div:last-child > div:first-child {
+    flex: none;
+    overflow: visible;
+  }
+}
 @media (max-width: 959px) {
   .cb-grid > aside {
-    height: clamp(32rem, 82dvh, 48rem);
+    height: auto;
+  }
+  .cb-grid > aside > div:nth-child(2),
+  .cb-grid > aside > div:last-child {
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    flex: auto;
+  }
+  .cb-grid > aside > div:nth-child(2) {
+    overflow: visible;
+  }
+  .cb-grid > aside > div:last-child {
+    order: -1;
+  }
+  .cb-grid > aside > div:first-child {
+    border-top: 1px solid var(--border);
   }
   .cb-grid > div:first-child {
     width: 100%;
@@ -2864,7 +2958,7 @@ body:has(.cb-work[data-focus="true"]) main {
     justify-content: center;
   }
   .cb-work > header button,
-  .cb-grid > div:first-child button,
+  .cb-grid > div:first-child > div:first-child button,
   .cb-nav button,
   .cb-report nav button {
     min-height: 44px;

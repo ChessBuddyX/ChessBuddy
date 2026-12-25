@@ -1,5 +1,7 @@
 "use client";
 
+import { useMediaQuery } from "@/app/hooks/useMediaQuery";
+
 import { defaults, palettes, type Preferences } from "./BoardSettings";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
@@ -188,6 +190,7 @@ export default function ChessBoard({
   prefs = defaults,
   className = "",
 }: ChessBoardProps) {
+  const tapOnly = useMediaQuery("(pointer: coarse)");
   const [selectedSquare, setSelectedSquare] = useState<Square | null>(null);
   const [pendingPromotion, setPendingPromotion] =
     useState<PendingPromotion | null>(null);
@@ -454,7 +457,7 @@ export default function ChessBoard({
       },
       position,
       boardOrientation,
-      allowDragging: isDraggable,
+      allowDragging: isDraggable && !tapOnly,
 
       pieces: prefs.symbols ? symbols : defaultPieces,
       showNotation: prefs.coordinates,
@@ -496,6 +499,7 @@ export default function ChessBoard({
       position,
       boardOrientation,
       isDraggable,
+      tapOnly,
       handlePieceDrop,
       handleSquareClick,
       squareStyles,
@@ -522,6 +526,7 @@ export default function ChessBoard({
 
   return (
     <div
+      data-tap-only={tapOnly}
       className={`relative @container mx-auto aspect-square w-full max-w-160 rounded-lg ${className}`}
     >
       <Chessboard options={chessboardOptions} />
@@ -562,7 +567,7 @@ export default function ChessBoard({
         >
           <div
             onClick={(event) => event.stopPropagation()}
-            className={`absolute flex h-[50%] w-[12.5%] gap-0.5 rounded-xl border border-gold/55 bg-surface-elevated/95 p-1 shadow-[0_14px_34px_rgba(0,0,0,0.7),0_0_24px_color-mix(in_srgb,var(--purple)_22%,transparent)] ${
+            className={`absolute flex h-[50%] w-[12.5%] max-lg:inset-0! max-lg:m-auto max-lg:h-16 max-lg:w-[96%] max-lg:flex-row! gap-0.5 rounded-xl border border-gold/55 bg-surface-elevated/95 p-1 shadow-[0_14px_34px_rgba(0,0,0,0.7),0_0_24px_color-mix(in_srgb,var(--purple)_22%,transparent)] ${
               promotionLayout.isTopEdge
                 ? "top-0 flex-col"
                 : "bottom-0 flex-col-reverse"

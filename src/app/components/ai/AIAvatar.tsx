@@ -1,5 +1,7 @@
 "use client";
 
+import { useMediaQuery } from "@/app/hooks/useMediaQuery";
+
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -7,7 +9,6 @@ import { createPortal } from "react-dom";
 import {
   GripHorizontal,
   RotateCcw,
-  Sparkles,
   Volume2,
   VolumeX,
   X,
@@ -140,6 +141,7 @@ export default function AIAvatar({
   onReplay,
   onClose,
 }: AIAvatarProps) {
+  const inline = useMediaQuery("(max-width: 1023px)");
   const [voiceEnabled, setVoiceEnabled] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [rect, setRect] = useState<FloatingRect>(getInitialFloatingRect);
@@ -348,21 +350,21 @@ export default function AIAvatar({
 
   if (!enabled || typeof document === "undefined") return null;
 
-  return createPortal(
+  const panel = (
     <section
       aria-label="ChessBuddy AI Avatar window"
-      style={{
+      style={inline ? undefined : {
         left: rect.x,
         top: rect.y,
         width: rect.width,
         height: rect.height,
       }}
-      className="fixed z-50 flex flex-col overflow-hidden rounded-2xl border border-gold/30 bg-surface/95 shadow-[0_20px_50px_rgba(0,0,0,0.65)] backdrop-blur-md"
+      className="cb-avatar lg:fixed lg:z-50 flex flex-col overflow-hidden rounded-2xl border border-gold/30 bg-surface/95 shadow-[0_20px_50px_rgba(0,0,0,0.65)] backdrop-blur-md"
     >
       {/* Draggable header bar */}
       <div
         onPointerDown={(event) => {
-          if ((event.target as HTMLElement).closest("button")) return;
+          if (inline || (event.target as HTMLElement).closest("button")) return;
           startInteraction("drag", event);
         }}
         className="flex shrink-0 cursor-grab items-center justify-between border-b border-border/80 bg-surface-elevated/70 px-3 py-2 select-none active:cursor-grabbing"
@@ -373,7 +375,6 @@ export default function AIAvatar({
             className="shrink-0 text-muted/70"
             aria-hidden="true"
           />
-          {/* <Sparkles size={13} className="shrink-0 text-gold" /> */}
           <span className="truncate text-xs font-bold text-foreground">
             Buddy
           </span>
@@ -499,7 +500,8 @@ export default function AIAvatar({
           />
         </svg>
       </div>
-    </section>,
-    document.body,
+    </section>
   );
+
+  return inline ? panel : createPortal(panel, document.body);
 }

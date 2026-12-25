@@ -6,11 +6,7 @@ import type { ReactNode } from "react";
 
 import type { VariationNode } from "@/types/chess/game";
 
-interface MoveHistoryProps {
-  nodes: Record<string, VariationNode>;
-  currentNodeId: string;
-
-  goToNode: (nodeId: string) => void;
+interface MoveNavigationProps {
   goToFirstMove: () => void;
   goToPreviousMove: () => void;
   goToNextMove: () => void;
@@ -18,9 +14,70 @@ interface MoveHistoryProps {
 
   canGoBack: boolean;
   canGoForward: boolean;
+}
 
+interface MoveHistoryProps extends MoveNavigationProps {
+  nodes: Record<string, VariationNode>;
+  currentNodeId: string;
+  goToNode: (nodeId: string) => void;
   isCollapsed: boolean;
   onToggleCollapse: () => void;
+}
+
+export function MoveNavigation({
+  goToFirstMove,
+  goToPreviousMove,
+  goToNextMove,
+  goToLastMove,
+  canGoBack,
+  canGoForward,
+}: MoveNavigationProps) {
+  const navButtonClass =
+    "flex h-11 cursor-pointer items-center justify-center rounded-xl border border-border bg-surface-elevated text-base text-cream transition-all hover:border-purple/40 hover:text-gold active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:border-border disabled:hover:text-cream";
+
+  return (
+    <div className="grid grid-cols-4 gap-2">
+      <button
+        type="button"
+        onClick={goToFirstMove}
+        disabled={!canGoBack}
+        aria-label="Starting position"
+        className={navButtonClass}
+      >
+        <SkipBack size={18} aria-hidden />
+      </button>
+
+      <button
+        type="button"
+        onClick={goToPreviousMove}
+        disabled={!canGoBack}
+        aria-label="Previous move"
+        className={navButtonClass}
+      >
+        <ChevronLeft size={18} aria-hidden />
+      </button>
+
+      <button
+        type="button"
+        onClick={goToNextMove}
+        disabled={!canGoForward}
+        aria-label="Next main-line move"
+        className={navButtonClass}
+      >
+        <ChevronRight size={18} aria-hidden />
+      </button>
+
+      <button
+        type="button"
+        onClick={goToLastMove}
+        disabled={!canGoForward}
+        aria-label="End of main line"
+        className={navButtonClass}
+      >
+        <SkipForward size={18} aria-hidden />
+      </button>
+    </div>
+  );
 }
 
 interface MoveRow {
@@ -33,14 +90,9 @@ export default function MoveHistory({
   nodes,
   currentNodeId,
   goToNode,
-  goToFirstMove,
-  goToPreviousMove,
-  goToNextMove,
-  goToLastMove,
-  canGoBack,
-  canGoForward,
   isCollapsed,
   onToggleCollapse,
+  ...navigation
 }: MoveHistoryProps) {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
@@ -119,7 +171,7 @@ export default function MoveHistory({
         onClick={() => goToNode(node.id)}
         aria-current={isActive ? "step" : undefined}
         title={`Go to ${moveLabel} ${node.move?.san}`}
-        className={`inline-flex min-h-9 cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-sm font-semibold transition-all ${
+        className={`inline-flex min-h-9 max-lg:min-h-11 cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-sm font-semibold transition-all ${
           isActive
             ? "bg-primary text-primary-foreground shadow-[0_2px_10px_color-mix(in_srgb,var(--gold)_25%,transparent)]"
             : "text-cream hover:bg-surface-elevated hover:text-foreground"
@@ -220,11 +272,11 @@ export default function MoveHistory({
 
     if (!activeMove) return;
 
-    activeMove.scrollIntoView({
-      behavior: "smooth",
-      block: "nearest",
-      inline: "nearest",
-    });
+    // Only scroll the move list, even when the whole panel is below the board.
+    const list = container.getBoundingClientRect();
+    const move = activeMove.getBoundingClientRect();
+    if (move.top < list.top) container.scrollTop += move.top - list.top;
+    else if (move.bottom > list.bottom) container.scrollTop += move.bottom - list.bottom;
   }, [currentNodeId, nodes, isCollapsed]);
 
   /**
@@ -254,9 +306,6 @@ export default function MoveHistory({
       ));
     });
   }
-
-  const navButtonClass =
-    "flex h-11 cursor-pointer items-center justify-center rounded-xl border border-border bg-surface-elevated text-base text-cream transition-all hover:border-purple/40 hover:text-gold active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:border-border disabled:hover:text-cream";
 
   return (
     <section
@@ -301,7 +350,7 @@ export default function MoveHistory({
       {!isCollapsed && (
         <div
           ref={scrollContainerRef}
-          className="min-h-0 flex-1 overflow-y-auto py-1.5"
+          className="min-h-0 flex-1 overflow-y-auto py-1.5 max-[960px]:max-h-44 max-[960px]:flex-auto"
         >
           {orderedRows.length === 0 ? (
             <div className="flex min-h-24 flex-col items-center justify-center gap-2.5 px-4 text-center">
@@ -344,48 +393,8 @@ export default function MoveHistory({
       )}
 
       {/* Navigation - always visible */}
-      <footer className="shrink-0 border-t border-border bg-background/60 p-3">
-        <div className="grid grid-cols-4 gap-2">
-          <button
-            type="button"
-            onClick={goToFirstMove}
-            disabled={!canGoBack}
-            aria-label="Starting position"
-            className={navButtonClass}
-          >
-            <SkipBack size={18} aria-hidden />
-          </button>
-
-          <button
-            type="button"
-            onClick={goToPreviousMove}
-            disabled={!canGoBack}
-            aria-label="Previous move"
-            className={navButtonClass}
-          >
-            <ChevronLeft size={18} aria-hidden />
-          </button>
-
-          <button
-            type="button"
-            onClick={goToNextMove}
-            disabled={!canGoForward}
-            aria-label="Next main-line move"
-            className={navButtonClass}
-          >
-            <ChevronRight size={18} aria-hidden />
-          </button>
-
-          <button
-            type="button"
-            onClick={goToLastMove}
-            disabled={!canGoForward}
-            aria-label="End of main line"
-            className={navButtonClass}
-          >
-            <SkipForward size={18} aria-hidden />
-          </button>
-        </div>
+      <footer className="hidden shrink-0 border-t border-border bg-background/60 p-3 min-[960px]:block">
+        <MoveNavigation {...navigation} />
       </footer>
     </section>
   );

@@ -266,6 +266,13 @@ export default function OpeningTrainer({
   const [expandedTags, setExpandedTags] = useState<Record<string, boolean>>(
     () => (initialLine ? { [initialLine.variationTag]: true } : {}),
   );
+  const boardRef = useRef<HTMLDivElement>(null);
+  const showStudyBoard = useCallback(() => {
+    if (window.matchMedia("(max-width: 1279px)").matches) {
+      boardRef.current?.scrollIntoView({ block: "start" });
+    }
+  }, []);
+
   const tagPickerContainerRef = useRef<HTMLDivElement | null>(null);
   const overviewContainerRef = useRef<HTMLDivElement | null>(null);
 
@@ -639,8 +646,9 @@ export default function OpeningTrainer({
   const handleSelectLine = useCallback(
     (line: OpeningLineSummary) => {
       startSession(line, "learn", userSide);
+      showStudyBoard();
     },
-    [startSession, userSide],
+    [startSession, userSide, showStudyBoard],
   );
 
   const handleModeChange = useCallback(
@@ -1019,8 +1027,9 @@ export default function OpeningTrainer({
         accuracy,
         bestArrow,
       });
+      showStudyBoard();
     },
-    [studyFen],
+    [studyFen, showStudyBoard],
   );
 
   // --- Trap Training Handlers ---
@@ -1831,7 +1840,7 @@ export default function OpeningTrainer({
 
             {/* Board + EvalBar */}
             <div className="flex min-h-0 flex-1 items-center justify-center py-1">
-              <div className="mx-auto flex w-full max-w-164 items-stretch gap-2.5 sm:gap-3.5 xl:max-w-[min(41.5rem,max(21.5rem,calc(100dvh-12rem)))]">
+              <div ref={boardRef} className="cb-board-frame mx-auto flex w-full max-w-164 items-stretch gap-2.5 sm:gap-3.5 xl:max-w-[min(41.5rem,max(21.5rem,calc(100dvh-12rem)))]">
                 <div className="min-w-0 flex-1">
                   <ChessBoard
                     key={activeBoardProps.key}
@@ -1868,7 +1877,7 @@ export default function OpeningTrainer({
               !isAiBoardActive && (
                 <div className="shrink-0 pt-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-border bg-surface-elevated px-3 py-2">
-                    <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                    <div className="flex min-w-0 flex-1 items-center gap-2.5 max-lg:basis-full">
                       <p
                         role="status"
                         className={`wrap-break-word text-xs font-medium sm:text-sm ${
@@ -1892,7 +1901,7 @@ export default function OpeningTrainer({
                       </span>
                     </div>
 
-                    <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                    <div className="flex min-w-0 flex-wrap items-center gap-1.5 xl:shrink-0">
                       <div
                         role="group"
                         aria-label="Step through opening moves"
@@ -2239,7 +2248,7 @@ export default function OpeningTrainer({
                   </div>
 
                   {/* Grouped Scrollable Lines List */}
-                  <div className="max-h-96 min-h-0 flex-1 divide-y divide-border overflow-y-auto xl:max-h-none xl:min-h-44">
+                  <div className="min-h-0 flex-1 divide-y divide-border xl:overflow-y-auto xl:min-h-44">
                     {groupedLines.length === 0 ? (
                       <div className="p-8 text-center text-xs text-muted">
                         No lines match your filter.
@@ -2389,7 +2398,10 @@ export default function OpeningTrainer({
 
                     <button
                       type="button"
-                      onClick={() => handleModeChange("random-test")}
+                      onClick={() => {
+                        handleModeChange("random-test");
+                        showStudyBoard();
+                      }}
                       className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
                     >
                       <Shuffle size={14} />
@@ -2408,7 +2420,10 @@ export default function OpeningTrainer({
                 <OpeningBestAgainstPanel
                   openingName={opening.name}
                   recommendations={recommendations}
-                  onPracticeLine={handlePracticeRecommendation}
+                  onPracticeLine={(line) => {
+                    handlePracticeRecommendation(line);
+                    showStudyBoard();
+                  }}
                 />
               </div>
             )}
@@ -2457,7 +2472,10 @@ export default function OpeningTrainer({
                   isWaitingOpponent={trapWaitingOpp}
                   hintLevel={trapHintLevel}
                   solvedTrapIds={solvedTrapIds}
-                  onStartTrap={startTrapExercise}
+                  onStartTrap={(trap) => {
+                    startTrapExercise(trap);
+                    showStudyBoard();
+                  }}
                   onRetryTrap={handleRetryTrap}
                   onHintTrap={handleHintTrap}
                   onRevealTrapMove={handleRevealTrapMove}

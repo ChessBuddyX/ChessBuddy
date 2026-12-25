@@ -60,6 +60,9 @@
 @media (max-width:1279px) {
   .workspace > div:first-child {width:100%;max-width:46rem;margin:auto}
   .trainer header > div:first-child {flex-basis:100%}
+  .workspace > div:first-child button:not([aria-label^="Promote to"]) {min-height:44px;min-width:44px}
+  .workspace > div:first-child [role="status"] {overflow-wrap:anywhere}
+  .workspace > aside > div {overflow:visible}
 }
 @media (max-width:639px) {
   .catalog button, .trainer header :is(button,a), .workspace aside button {min-height:42px}
