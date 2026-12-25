@@ -19,6 +19,7 @@
 .loading {width:min(80%,45dvh,25rem);margin:2rem auto}
 .loading span {background:conic-gradient(var(--surface) 25%,var(--surface-elevated) 0 50%,var(--surface) 0 75%,var(--surface-elevated) 0) 0 0 / 25% 25%}
 @media (min-width:1024px) {
+  .header {display:none}
   .page[data-village="true"] {height:max(36rem,100dvh)}
 }
 @media (min-width:1024px) and (min-height:620px) {
@@ -36,4 +37,33 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .page * {transition:none!important;animation:none!important}
+}
+
+.milestone {
+  margin: auto;
+  padding: 2rem;
+  border: 1px solid #e9be6366;
+  border-radius: 1.5rem;
+  color: white;
+  background: radial-gradient(ellipse at top, #49316a, #181425 80%);
+  text-align: center;
+  box-shadow: 0 0 70px #ab79ff40;
+}
+
+.milestone::backdrop { background: #080615cc; }
+.milestone strong { margin-top: 1rem; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .milestone { animation: rise 400ms ease-out; }
+  .milestone strong { animation: reward 700ms 150ms both; }
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(2rem); }
+}
+
+@keyframes reward {
+  0% { opacity: 0; transform: scale(.5); }
+  60% { transform: scale(1.18); text-shadow: 0 0 25px #ffcc66; }
+  100% { transform: scale(1); }
 }

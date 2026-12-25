@@ -12,6 +12,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Precompiled third-party Stockfish workers shipped as static assets.
+    "public/stockfish-19-lite-single.js",
+    "public/stockfish.wasm.js",
+    "src/app/stockfish/stockfish.wasm.js",
   ]),
 ]);
 

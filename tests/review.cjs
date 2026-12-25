@@ -27,6 +27,43 @@ const input = {
 };
 const label = (changes) =>
   classifyMoveDetailed({ ...input, ...changes })?.classification;
+
+test("review controls offer both depths, then only the replacement or retry", () => {
+  const { createElement } = require("react");
+  const { renderToStaticMarkup } = require("react-dom/server");
+  const Options = require("../src/app/components/review/ReviewOptions.tsx").default;
+  const render = (savedDepth, failedDepth) =>
+    renderToStaticMarkup(createElement(Options, { savedDepth, failedDepth }));
+  const initial = render();
+  assert.match(initial, /Start Basic Review.*Depth 20/);
+  assert.match(initial, /Start Advanced Review.*Depth 24.*Takes longer/);
+  assert.match(render(20), /Switch to Advanced Review/);
+  assert.doesNotMatch(render(20), /Basic Review/);
+  assert.match(render(24), /Switch to Basic Review/);
+  assert.doesNotMatch(render(24), /Advanced Review/);
+  assert.match(render(20, 24), /Retry Advanced Review/);
+});
+
+test("one job per game and mainline can switch depths after completion", async () => {
+  const { reviewManager } = require("../src/backend/lib/game-review/reviewManager.ts");
+  const seen = [];
+  const run = (depth) => reviewManager.enqueue({
+    gameId: "switch", mainlineSignature: "same", totalMoves: 3, depth,
+    execute: async (context) => { seen.push(context.depth); },
+  });
+  const basic = run(20);
+  assert.equal(run(24).depth, 20);
+  await new Promise(setImmediate);
+  const advanced = run(24);
+  assert.equal(advanced.id, basic.id);
+  await new Promise(setImmediate);
+  run(20);
+  await new Promise(setImmediate);
+  assert.deepEqual(seen, [20, 24, 20]);
+  assert.equal(reviewManager.getSnapshot().length, 1);
+  reviewManager.removeFinished(basic.id);
+});
+
 test("Brilliant is synchronous and requires both evaluations", () => {
   assert.equal(label({}), "brilliant");
   assert.equal(label({ isBookMove: true }), "book");
@@ -91,8 +128,8 @@ test("ordered, bounded concurrency and cancellation", async () => {
     { name: "AbortError" },
   );
 });
-test("shallow or missing lines cannot be saved as depth 20", async () => {
-  for (const depth of [19, 20]) {
+test("shallow or missing lines cannot be saved for either review depth", async () => {
+  for (const [depth, target] of [[19, 20], [20, 20], [20, 24], [24, 24]]) {
     await assert.rejects(
       analyzePosition(
         {
@@ -101,7 +138,7 @@ test("shallow or missing lines cannot be saved as depth 20", async () => {
           ],
         },
         new Chess().fen(),
-        20,
+        target,
         2,
       ),
     );
@@ -113,8 +150,8 @@ test("cache hits bypass searches, malformed entries are ignored and cancellation
     getItem: (k) => data.get(k),
     setItem: (k, v) => data.set(k, v),
   };
-  let calls = 0,
-    stops = 0;
+  const searches = [];
+  let stops = 0;
   global.Worker = class {
     addEventListener(name, cb) {
       this[name] = cb;
@@ -123,10 +160,11 @@ test("cache hits bypass searches, malformed entries are ignored and cancellation
       const send = (data) => queueMicrotask(() => this.message({ data }));
       if (msg === "isready") send("readyok");
       if (msg.startsWith("go ")) {
-        assert.equal(msg, "go depth 20");
-        if (++calls === 3) return;
-        send("info depth 20 multipv 1 score cp 23 pv e2e4");
-        send("info depth 20 multipv 2 score cp 17 pv d2d4");
+        searches.push(msg);
+        if (searches.length === 4) return;
+        const depth = Number(msg.split(" ")[2]);
+        send(`info depth ${depth} multipv 1 score cp ${depth} pv e2e4`);
+        send(`info depth ${depth} multipv 2 score cp 17 pv d2d4`);
         send("bestmove e2e4");
       }
     }
@@ -135,19 +173,22 @@ test("cache hits bypass searches, malformed entries are ignored and cancellation
     }
   };
   const ctrl = new AbortController();
-  const run = () =>
-    reviewPositions([{ fen: new Chess().fen() }], ctrl.signal, () => {}, 1);
+  const run = (depth = 20) =>
+    reviewPositions([{ fen: new Chess().fen() }], depth, ctrl.signal, () => {}, 1);
   const first = await run();
   assert.deepEqual(await run(), first);
-  assert.equal(calls, 1);
+  assert.equal((await run(24))[0].best.score, 24);
+  assert.equal((await run(24))[0].best.score, 24);
+  assert.deepEqual(await run(20), first);
+  assert.deepEqual(searches, ["go depth 20", "go depth 24"]);
   data.set([...data.keys()][0], "{");
   await run();
-  assert.equal(calls, 2);
+  assert.equal(searches.length, 3);
   data.clear();
   const pending = run();
   setTimeout(() => ctrl.abort(), 10);
   await assert.rejects(pending, { name: "AbortError" });
-  assert.equal(stops, 3);
+  assert.equal(stops, 4);
   assert.equal(data.size, 0);
 });
 

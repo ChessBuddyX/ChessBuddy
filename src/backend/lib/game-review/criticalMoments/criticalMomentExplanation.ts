@@ -15,9 +15,7 @@ import type {
     CandidateMove,
 } from "@/app/hooks/chess/useMoveClassification";
 
-import {
-    REVIEW_DEPTH,
-} from "@/backend/lib/game-review/config";
+import type { ReviewDepth } from "@/backend/lib/game-review/config";
 
 // --------------------------------------------------
 // TYPES
@@ -29,6 +27,7 @@ interface EnginePosition {
 }
 
 interface BuildCriticalMomentExplanationInput {
+    depth: ReviewDepth;
     move: MainlineData["moves"][number];
     classification: MoveClassification;
     afterPosition: EnginePosition;
@@ -40,6 +39,7 @@ interface BuildCriticalMomentExplanationInput {
 // --------------------------------------------------
 
 export function buildCriticalMomentExplanationRequest({
+    depth,
     move,
     classification,
     afterPosition,
@@ -60,7 +60,7 @@ export function buildCriticalMomentExplanationRequest({
         engineAfter: {
             positionEvaluation: afterPosition.best.score,
             possibleMate: afterPosition.best.mate,
-            depth: REVIEW_DEPTH,
+            depth,
             bestLine: afterPosition.best.pv.join(" "),
 
             topMoves: afterPosition.candidates

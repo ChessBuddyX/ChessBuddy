@@ -3,17 +3,20 @@
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   BookOpen,
+  CalendarDays,
+  Check,
   ChevronRight,
   Clock3,
   Crown,
   GraduationCap,
   Library,
   LoaderCircle,
+  MapPinned,
   Menu,
   Puzzle,
   ScanSearch,
@@ -24,6 +27,7 @@ import {
 } from "lucide-react";
 
 import { useReviewManager } from "@/app/providers/ReviewManagerProvider";
+import { reviewName } from "@/backend/lib/game-review/config";
 
 interface NavItem {
   label: string;
@@ -57,7 +61,6 @@ const navigationGroups: { title: string; items: NavItem[] }[] = [
         label: "Puzzles",
         href: "/puzzles",
         icon: Puzzle,
-        badge: "Daily",
         badgeTone: "gold",
       },
     ],
@@ -237,11 +240,11 @@ function ReviewQueueIndicator({ onNavigate }: { onNavigate: () => void }) {
         onClick={openModal}
         aria-label="Open game reviews"
         aria-expanded={isOpen}
-        className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl border border-gold/25 bg-gold/8 px-2.5 py-2 text-left transition-colors hover:border-gold/45 hover:bg-gold/15"
+        className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl border border-gold/25  px-2.5 py-2 text-left transition-colors hover:border-gold/45 hover:bg-gold/15"
       >
         <div
           ref={triggerRef}
-          className="relative flex size-7 shrink-0 items-center justify-center rounded-lg border border-gold/30 bg-gold/15 text-gold"
+          className="relative flex size-7 shrink-0 items-center justify-center rounded-lg border border-gold/30 text-gold"
         >
           {activeJobs.length > 0 ? (
             <LoaderCircle size={14} className="animate-spin" />
@@ -250,7 +253,7 @@ function ReviewQueueIndicator({ onNavigate }: { onNavigate: () => void }) {
           )}
 
           {activeJobs.length > 0 && (
-            <span className="absolute -top-1.5 -right-1.5 flex size-4 items-center justify-center rounded-full bg-gold text-[9px] font-bold text-primary-foreground">
+            <span className="absolute -top-1.5 -right-1.5 flex size-4 items-center justify-center rounded-fulltext-[9px] font-bold text-primary-foreground">
               {activeJobs.length}
             </span>
           )}
@@ -433,7 +436,7 @@ function ReviewQueueIndicator({ onNavigate }: { onNavigate: () => void }) {
 
                               <div className="min-w-0">
                                 <p className="truncate text-sm font-semibold text-foreground">
-                                  Game {job.gameId.slice(-6)}
+                                  {reviewName(job.depth)} · Depth {job.depth} · Game {job.gameId.slice(-6)}
                                 </p>
                                 <p className="mt-1 text-xs text-muted">
                                   {job.status === "running"
@@ -461,9 +464,10 @@ function ReviewQueueIndicator({ onNavigate }: { onNavigate: () => void }) {
                               <button
                                 type="button"
                                 onClick={() => cancelReview(job.id)}
+                                disabled={job.progress.phase === "saving"}
                                 aria-label="Cancel review"
                                 title="Cancel review"
-                                className="cursor-pointer rounded-md p-1.5 text-muted transition-colors hover:bg-red-400/10 hover:text-red-400"
+                                className="cursor-pointer rounded-md p-1.5 text-muted transition-colors hover:bg-red-400/10 hover:text-red-400 disabled:invisible"
                               >
                                 <XCircle size={17} />
                               </button>
@@ -560,14 +564,153 @@ function BrandMark({ compact = false }: { compact?: boolean }) {
   );
 }
 
-function SidebarContent({ onNavigate }: { onNavigate: () => void }) {
+function useNavigationGroups() {
   const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const practice = pathname === "/puzzles" && searchParams.get("tab") === "practice";
 
+  return navigationGroups.map((group) => ({
+    ...group,
+    items: group.items.map((item) => {
+      const isPuzzles = item.href === "/puzzles";
+      return {
+        ...item,
+        active: isRouteActive(pathname, item.href),
+        badge: isPuzzles ? (practice ? "Practice" : "Daily") : item.badge,
+        href: isPuzzles && practice ? "/puzzles?tab=practice" : item.href,
+      };
+    }),
+  }));
+}
+
+function NavigationTarget({
+  href, active, className, title, children, onNavigate, showModes,
+}: {
+  href: string;
+  active: boolean;
+  className: string;
+  title?: string;
+  children: ReactNode;
+  onNavigate?: () => void;
+  showModes: boolean;
+}) {
+  const menuId = useId();
+  const menu = useRef<HTMLElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!showModes) return;
+    const dismiss = () => menu.current?.hidePopover();
+    const scroller = trigger.current?.closest("[data-sidebar-scroll]");
+    scroller?.addEventListener("scroll", dismiss);
+    window.addEventListener("resize", dismiss);
+    return () => {
+      scroller?.removeEventListener("scroll", dismiss);
+      window.removeEventListener("resize", dismiss);
+    };
+  }, [showModes]);
+
+  const props = {
+    className,
+    title,
+    "aria-label": title,
+    "aria-current": active ? "page" as const : undefined,
+  };
+  if (!showModes) {
+    return <Link href={href} onClick={onNavigate} {...props}>{children}</Link>;
+  }
+
+  return (
+    <>
+      <button
+        {...props}
+        ref={trigger}
+        type="button"
+        popoverTarget={menuId}
+        className={`${className} min-h-10 w-full cursor-pointer text-left`}
+        onClick={(event) => {
+          const panel = menu.current;
+          if (!panel) return;
+          const rect = event.currentTarget.getBoundingClientRect();
+          panel.style.left = `${rect.right + 16}px`;
+          panel.style.top = `${Math.max(8, Math.min(rect.top - 6, window.innerHeight - 108))}px`;
+        }}
+      >
+        {children}
+      </button>
+      <nav
+        ref={menu}
+        id={menuId}
+        popover="auto"
+        aria-label="Puzzle modes"
+        className="fixed inset-auto m-0 w-44 rounded-xl border border-border bg-surface p-1.5 text-foreground shadow-xl shadow-black/40"
+      >
+        {[
+          { tab: "daily", label: "Daily", icon: CalendarDays },
+          { tab: "practice", label: "Practice", icon: MapPinned },
+        ].map(({ tab, label, icon: Icon }) => {
+          const current = active && (href === "/puzzles?tab=practice" ? "practice" : "daily") === tab;
+          return (
+            <Link
+              key={tab}
+              href={`/puzzles?tab=${tab}`}
+              aria-current={current ? "page" : undefined}
+              onClick={() => menu.current?.hidePopover()}
+              className="flex items-center gap-2.5 rounded-lg px-3 text-sm font-medium hover:bg-surface-elevated aria-[current=page]:bg-gold/10 aria-[current=page]:text-gold"
+            >
+              <Icon size={16} aria-hidden />
+              {label}
+              {current && <Check className="ml-auto" size={14} aria-hidden />}
+            </Link>
+          );
+        })}
+      </nav>
+    </>
+  );
+}
+
+function IconNavigation() {
+  const groups = useNavigationGroups();
+  return (
+    <nav
+      data-sidebar-scroll
+      aria-label="Quick navigation"
+      className="flex min-h-0 flex-1 flex-col divide-y divide-border overflow-y-auto px-2"
+    >
+      {groups.map((group) => (
+        <ul key={group.title} className="flex flex-col gap-1 py-3">
+          {group.items.map(({ label, badge, href, active, icon: Icon }) => {
+            const title = label === "Puzzles" ? `${label} · ${badge}` : label;
+            return (
+              <li key={label}>
+                <NavigationTarget
+                  href={href}
+                  title={title}
+                  active={active}
+                  showModes={label === "Puzzles"}
+                  className="grid h-11 place-items-center rounded-xl border border-transparent text-muted transition-colors hover:bg-background hover:text-foreground focus-visible:outline-gold aria-[current=page]:border-gold/30 aria-[current=page]:bg-gold/10 aria-[current=page]:text-gold"
+                >
+                  <Icon size={20} strokeWidth={1.9} aria-hidden />
+                </NavigationTarget>
+              </li>
+            );
+          })}
+        </ul>
+      ))}
+    </nav>
+  );
+}
+
+function SidebarContent({ onNavigate, desktop = false }: {
+  onNavigate: () => void;
+  desktop?: boolean;
+}) {
+  const groups = useNavigationGroups();
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {/* Navigation */}
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-3">
-        {navigationGroups.map((group) => (
+      <div data-sidebar-scroll className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-3">
+        {groups.map((group) => (
           <section key={group.title}>
             <div className="mb-1.5 flex items-center gap-2 px-2">
               <h2 className="text-[10px] font-bold uppercase tracking-[0.18em] text-muted/85">
@@ -579,15 +722,15 @@ function SidebarContent({ onNavigate }: { onNavigate: () => void }) {
             <nav aria-label={group.title}>
               <ul className="space-y-1">
                 {group.items.map((item) => {
-                  const Icon = item.icon;
-                  const active = isRouteActive(pathname, item.href);
+                  const { icon: Icon, active, badge, href } = item;
 
                   return (
                     <li key={item.label}>
-                      <Link
-                        href={item.href}
-                        onClick={onNavigate}
-                        aria-current={active ? "page" : undefined}
+                      <NavigationTarget
+                        href={href}
+                        onNavigate={onNavigate}
+                        active={active}
+                        showModes={desktop && item.label === "Puzzles"}
                         className={`group relative flex items-center justify-between gap-2 rounded-xl border px-2 py-1.5 text-[13px] font-medium transition-all duration-200 ${
                           active
                             ? "border-gold/30 bg-surface-elevated text-foreground shadow-[0_6px_16px_rgba(0,0,0,0.24)]"
@@ -626,7 +769,7 @@ function SidebarContent({ onNavigate }: { onNavigate: () => void }) {
                         </div>
 
                         <div className="flex shrink-0 items-center gap-1.5">
-                          {item.badge && (
+                          {badge && (
                             <span
                               className={`rounded-full border px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none tabular-nums ${
                                 item.badgeTone === "gold"
@@ -634,19 +777,19 @@ function SidebarContent({ onNavigate }: { onNavigate: () => void }) {
                                   : "border-purple/30 bg-purple/10 text-purple"
                               }`}
                             >
-                              {item.badge}
+                              {badge}
                             </span>
                           )}
 
-                          {active && (
+                          {(active || (desktop && item.label === "Puzzles")) && (
                             <ChevronRight
                               size={13}
-                              className="text-gold"
+                              className={active ? "text-gold" : "text-muted"}
                               aria-hidden="true"
                             />
                           )}
                         </div>
-                      </Link>
+                      </NavigationTarget>
                     </li>
                   );
                 })}
@@ -657,7 +800,7 @@ function SidebarContent({ onNavigate }: { onNavigate: () => void }) {
       </div>
 
       {/* Bottom utilities dock */}
-      <div className="relative shrink-0 space-y-2.5 border-t border-border/80 bg-background/20 px-3 py-2.5">
+      <div className="relative mt-auto shrink-0 space-y-2.5 border-t border-border/80 bg-background/20 px-3 py-2.5 max-lg:pb-[calc(0.625rem+env(safe-area-inset-bottom))]">
         <ReviewQueueIndicator onNavigate={onNavigate} />
 
         {/* Daily training card */}
@@ -727,13 +870,13 @@ export default function AppSidebar() {
       <aside
         className={
           compact
-            ? "cb-nav sticky top-0 hidden h-dvh w-12 shrink-0 border-r border-border bg-surface lg:block"
+            ? "cb-nav sticky top-0 hidden h-dvh w-16 shrink-0 flex-col border-r border-border bg-surface pt-14 lg:flex"
             : "cb-nav sticky top-0 hidden h-dvh w-58 shrink-0 flex-col overflow-hidden border-r border-border bg-surface lg:flex"
         }
       >
         <button
           type="button"
-          className="absolute right-1 top-2 z-10 grid size-10 place-items-center rounded-lg text-muted hover:bg-background hover:text-gold"
+          className={`absolute ${compact ? "right-3" : "right-1"} top-2 z-10 grid size-10 place-items-center rounded-lg text-muted hover:bg-background hover:text-gold`}
           aria-expanded={!compact}
           aria-label={compact ? "Expand sidebar" : "Collapse sidebar"}
           onClick={() => setCompact(!compact)}
@@ -757,15 +900,14 @@ export default function AppSidebar() {
                 <BrandMark />
               </Link>
             </div>
-
-            <SidebarContent onNavigate={closeMenu} />
           </>
         )}
+        {compact ? <IconNavigation /> : <SidebarContent desktop onNavigate={closeMenu} />}
       </aside>
 
       {/* Mobile header */}
       <header className="cb-nav fixed inset-x-0 top-0 z-60 flex h-16 items-center justify-between border-b border-border bg-surface/95 px-4 shadow-sm backdrop-blur-md lg:hidden">
-        <Link href="/" aria-label="ChessBuddy home">
+        <Link href="/" aria-label="ChessBuddy home" className="shrink-0">
           <BrandMark compact />
         </Link>
 

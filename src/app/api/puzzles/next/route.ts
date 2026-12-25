@@ -1,14 +1,13 @@
 
 import { NextResponse } from "next/server";
 import type { Types } from "mongoose";
+import type { PracticeQueueProgress } from "@/types/puzzle";
 
 import { connectDB } from "@/backend/lib/mongodb";
 import { withAuth } from "@/backend/lib/auth/withAuth";
 
-import {
-  parseLichessPuzzle,
-  type LichessPuzzleResponse,
-} from "@/backend/lib/puzzles/parseLichessPuzzle";
+import { Chess } from "chess.js";
+import catalog from "@/backend/lib/puzzles/village.json";
 
 import { getPuzzleSideToMove } from "@/backend/lib/puzzles/puzzleApi";
 
@@ -16,7 +15,10 @@ import Puzzle from "@/backend/models/Puzzle";
 import UserPuzzleProgressModel from "@/backend/models/UserPuzzleProgress";
 
 const PRACTICE_BATCH_SIZE = 10;
-const LICHESS_REQUEST_TIMEOUT_MS = 30_000;
+const levelCount = catalog.length / PRACTICE_BATCH_SIZE;
+// CC0 snapshot from https://database.lichess.org/#puzzles.
+// One puzzle per ten-point interval. Village 300 corresponds to Lichess 400.
+const byId = new Map(catalog.map((entry) => [entry.id, entry]));
 
 interface PracticePuzzleResponse {
   id: string;
@@ -24,6 +26,7 @@ interface PracticePuzzleResponse {
   initialFen: string;
   fen: string;
   rating: number;
+  lichessRating: number;
   themes: string[];
   plays: number;
   solution: string[];
@@ -35,143 +38,26 @@ interface PracticePuzzleResponse {
   completed: boolean;
 }
 
-function isLichessPuzzleResponse(
-  value: unknown,
-): value is LichessPuzzleResponse {
-  if (typeof value !== "object" || value === null) {
-    return false;
-  }
-
-  if (!("game" in value) || !("puzzle" in value)) {
-    return false;
-  }
-
-  const game = value.game;
-  const puzzle = value.puzzle;
-
-  if (
-    typeof game !== "object" ||
-    game === null ||
-    !("pgn" in game) ||
-    typeof game.pgn !== "string"
-  ) {
-    return false;
-  }
-
-  if (typeof puzzle !== "object" || puzzle === null) {
-    return false;
-  }
-
-  return (
-    "id" in puzzle &&
-    typeof puzzle.id === "string" &&
-    "rating" in puzzle &&
-    typeof puzzle.rating === "number" &&
-    "themes" in puzzle &&
-    Array.isArray(puzzle.themes) &&
-    puzzle.themes.every(
-      (theme: unknown) => typeof theme === "string",
-    ) &&
-    "plays" in puzzle &&
-    typeof puzzle.plays === "number" &&
-    "solution" in puzzle &&
-    Array.isArray(puzzle.solution) &&
-    puzzle.solution.length > 0 &&
-    puzzle.solution.every(
-      (move: unknown) => typeof move === "string",
-    ) &&
-    "initialPly" in puzzle &&
-    typeof puzzle.initialPly === "number"
-  );
-}
-
-async function fetchLichessBatch(): Promise<LichessPuzzleResponse[]> {
-  const token = process.env.LICHESS_API_TOKEN?.trim();
-
-  if (!token) {
-    throw new Error("LICHESS_API_TOKEN is not configured.");
-  }
-
-  const response = await fetch(
-    `https://lichess.org/api/puzzle/batch/mix?nb=${PRACTICE_BATCH_SIZE}`,
-    {
-      method: "GET",
-      headers: {
-        Accept: "application/json",
-        Authorization: `Bearer ${token}`,
-        "User-Agent": "Chessmind/1.0 (https://yuggupta.space)",
-      },
-      cache: "no-store",
-      signal: AbortSignal.timeout(LICHESS_REQUEST_TIMEOUT_MS),
-    },
-  );
-
-  if (!response.ok) {
-    const responseBody = await response.text();
-
-    console.error("Lichess batch request failed:", {
-      status: response.status,
-      statusText: response.statusText,
-      body: responseBody.slice(0, 2000),
-    });
-
-    throw new Error(
-      `Lichess batch request failed with status ${response.status}.`,
-    );
-  }
-
-  const payload: unknown = await response.json();
-
-  if (
-    typeof payload !== "object" ||
-    payload === null ||
-    !("puzzles" in payload) ||
-    !Array.isArray(payload.puzzles)
-  ) {
-    throw new Error("Invalid Lichess batch response.");
-  }
-
-  const validPuzzles = payload.puzzles.filter(
-    isLichessPuzzleResponse,
-  );
-
-  const uniquePuzzles = Array.from(
-    new Map(
-      validPuzzles.map((puzzle) => [
-        puzzle.puzzle.id,
-        puzzle,
-      ]),
-    ).values(),
-  );
-
-  if (uniquePuzzles.length !== PRACTICE_BATCH_SIZE) {
-    throw new Error(
-      `Expected ${PRACTICE_BATCH_SIZE} unique valid puzzles, received ${uniquePuzzles.length}.`,
-    );
-  }
-
-  return uniquePuzzles;
-}
-
-async function createOrReusePuzzle(
-  rawPuzzle: LichessPuzzleResponse,
-) {
-  const parsed = parseLichessPuzzle(rawPuzzle);
-
+async function createOrReusePuzzle(parsed: (typeof catalog)[number]) {
+  const game = new Chess(parsed.initialFen);
+  const [setup, ...solution] = parsed.moves.split(" ");
+  const { from, to } = game.move(setup);
+  const fen = game.fen();
   const savedPuzzle = await Puzzle.findOneAndUpdate(
     {
       externalId: parsed.id,
     },
     {
+      $max: { plays: parsed.plays },
       $setOnInsert: {
         initialFen: parsed.initialFen,
-        fen: parsed.fen,
-        lastMove: parsed.lastMove,
-        sideToMove: getPuzzleSideToMove(parsed.fen),
-        solutionMoves: parsed.solution,
+        fen,
+        lastMove: { from, to },
+        sideToMove: getPuzzleSideToMove(fen),
+        solutionMoves: solution,
         rating: parsed.rating,
         difficulty: "medium",
-        themes: parsed.themes,
+        themes: parsed.themes.split(" "),
         source: "library",
         externalId: parsed.id,
         isActive: true,
@@ -194,16 +80,17 @@ async function createOrReusePuzzle(
 async function getSavedPracticeBatch(
   puzzleIds: Types.ObjectId[],
   completedIds: Types.ObjectId[],
+  replayIds?: string[],
 ): Promise<PracticePuzzleResponse[]> {
   const puzzles = await Puzzle.find({
-    _id: { $in: puzzleIds },
+    ...(replayIds ? { externalId: { $in: replayIds } } : { _id: { $in: puzzleIds } }),
     isActive: true,
     source: "library",
   }).lean();
 
   const puzzleMap = new Map(
     puzzles.map((puzzle) => [
-      puzzle._id.toString(),
+      replayIds ? puzzle.externalId : puzzle._id.toString(),
       puzzle,
     ]),
   );
@@ -214,24 +101,27 @@ async function getSavedPracticeBatch(
 
   const orderedPuzzles: PracticePuzzleResponse[] = [];
 
-  for (const puzzleId of puzzleIds) {
-    const id = puzzleId.toString();
-    const puzzle = puzzleMap.get(id);
+  for (const key of replayIds ?? puzzleIds.map(String)) {
+    const puzzle = puzzleMap.get(key);
 
     if (!puzzle || !puzzle.externalId) {
       throw new Error(
-        `Practice queue integrity error: puzzle ${id} is missing or inactive.`,
+        `Practice queue integrity error: puzzle ${key} is missing or inactive.`,
       );
     }
 
+    const id = puzzle._id.toString();
+    const entry = byId.get(puzzle.externalId);
+    if (!entry) throw new Error("Missing rated puzzle");
     orderedPuzzles.push({
       id: puzzle.externalId,
       databaseId: id,
       initialFen: puzzle.initialFen ?? puzzle.fen,
       fen: puzzle.fen,
-      rating: puzzle.rating,
+      rating: entry.rating - 100,
+      lichessRating: entry.rating,
       themes: puzzle.themes,
-      plays: 0,
+      plays: puzzle.plays ?? entry.plays,
       solution: puzzle.solutionMoves,
       initialPly: 0,
       lastMove: puzzle.lastMove
@@ -240,7 +130,7 @@ async function getSavedPracticeBatch(
             to: puzzle.lastMove.to,
           }
         : null,
-      completed: completedSet.has(id),
+      completed: !!replayIds || completedSet.has(id),
     });
   }
 
@@ -261,35 +151,42 @@ function hasUnfinishedPuzzles(
 }
 
 async function createBatchResponse(
-  puzzleIds: Types.ObjectId[],
-  completedIds: Types.ObjectId[],
-  batchNumber: number,
-  assignedAt: Date | null,
+  queue: PracticeQueueProgress,
+  requestedLevel: number,
+  puzzleRating = 300,
 ): Promise<NextResponse> {
-  const puzzles = await getSavedPracticeBatch(
-    puzzleIds,
-    completedIds,
+  const currentLevel = queue.batchNumber;
+  const level = requestedLevel || currentLevel;
+  const start = (level - 1) * PRACTICE_BATCH_SIZE;
+  const entries = catalog.slice(start, start + PRACTICE_BATCH_SIZE);
+  // Browsing never replaces the active queue. Future levels only expose ratings.
+  const locked = level > currentLevel;
+  const puzzles = locked ? [] : await getSavedPracticeBatch(
+    queue.puzzleIds,
+    queue.completedPuzzleIds,
+    level < currentLevel ? entries.map((entry) => entry.id) : undefined,
   );
-
-  const completedCount = completedIds.filter((id) =>
-    puzzleIds.some(
-      (puzzleId) =>
-        puzzleId.toString() === id.toString(),
-    ),
-  ).length;
 
   return NextResponse.json({
     success: true,
-    batchNumber,
-    assignedAt,
+    batchNumber: level,
+    currentLevel,
+    levelCount,
+    puzzleRating,
+    lockedRatings: locked ? entries.map((entry) => entry.rating - 100) : [],
+    assignedAt: level === currentLevel ? queue.assignedAt : null,
     puzzles,
-    completedCount,
-    totalCount: puzzleIds.length,
+    completedCount: puzzles.filter((puzzle) => puzzle.completed).length,
+    totalCount: PRACTICE_BATCH_SIZE,
   });
 }
 
-export const GET = withAuth(async (_request, user) => {
+export const GET = withAuth(async (request, user) => {
   try {
+    const requestedLevel = Number(request.nextUrl.searchParams.get("level"));
+    if (!Number.isInteger(requestedLevel) || requestedLevel < 0 || requestedLevel > levelCount) {
+      return NextResponse.json({ success: false, message: "Invalid level" }, { status: 400 });
+    }
     await connectDB();
 
     // Create the user's progress document if it does not exist.
@@ -330,17 +227,14 @@ export const GET = withAuth(async (_request, user) => {
     const completedIds = queue.completedPuzzleIds ?? [];
 
     // If the current batch is unfinished, return it.
-    if (hasUnfinishedPuzzles(puzzleIds, completedIds)) {
-      return createBatchResponse(
-        puzzleIds,
-        completedIds,
-        queue.batchNumber,
-        queue.assignedAt,
-      );
+    if (queue.rated && (hasUnfinishedPuzzles(puzzleIds, completedIds) ||
+        queue.batchNumber * PRACTICE_BATCH_SIZE >= catalog.length)) {
+      return await createBatchResponse(queue, requestedLevel, progress.puzzleRating);
     }
 
-    // All puzzles are completed. Fetch a new random batch.
-    const rawPuzzles = await fetchLichessBatch();
+    // Legacy random batches have no earned milestone.
+    const offset = queue.rated ? queue.batchNumber * PRACTICE_BATCH_SIZE : 0;
+    const rawPuzzles = catalog.slice(offset, offset + PRACTICE_BATCH_SIZE);
 
     // Save or reuse all 10 puzzles.
     const savedPuzzles = await Promise.all(
@@ -382,9 +276,8 @@ export const GET = withAuth(async (_request, user) => {
             "practiceQueue.puzzleIds": newPuzzleIds,
             "practiceQueue.completedPuzzleIds": [],
             "practiceQueue.assignedAt": assignedAt,
-          },
-          $inc: {
-            "practiceQueue.batchNumber": 1,
+            "practiceQueue.rated": true,
+            "practiceQueue.batchNumber": queue.rated ? queue.batchNumber + 1 : 1,
           },
         },
         {
@@ -398,7 +291,7 @@ export const GET = withAuth(async (_request, user) => {
         await UserPuzzleProgressModel.findOne({
           userId: user.userId,
         })
-          .select("practiceQueue")
+          .select("practiceQueue puzzleRating")
           .lean();
 
       if (!latestProgress) {
@@ -427,12 +320,7 @@ export const GET = withAuth(async (_request, user) => {
           },
         );
 
-        return createBatchResponse(
-          latestPuzzleIds,
-          latestCompletedIds,
-          latestQueue.batchNumber,
-          latestQueue.assignedAt,
-        );
+        return await createBatchResponse(latestQueue, requestedLevel, latestProgress.puzzleRating);
       }
 
       // The queue changed, but no unfinished batch is available.
@@ -455,11 +343,8 @@ export const GET = withAuth(async (_request, user) => {
       puzzleCount: newPuzzleIds.length,
     });
 
-    return createBatchResponse(
-      newPuzzleIds,
-      [],
-      assignedProgress.practiceQueue.batchNumber,
-      assignedAt,
+    return await createBatchResponse(
+      assignedProgress.practiceQueue, requestedLevel, assignedProgress.puzzleRating,
     );
   } catch (error) {
     console.error("Practice batch API error:", error);

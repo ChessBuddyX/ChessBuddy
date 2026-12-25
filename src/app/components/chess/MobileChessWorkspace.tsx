@@ -92,7 +92,9 @@ export default function MobileChessWorkspace({
   game, title, focus, onFlip, headerActions, saveStatus, saveError, board, meter,
   avatar, avatarToggle, history, activeTab, selectTab, children,
 }: MobileWorkspaceProps) {
-  const [open, setOpen] = useState<SidebarTab | "moves" | null>(null);
+  const [open, setOpen] = useState<SidebarTab | "moves" | null>(
+    activeTab === "review" ? "review" : null,
+  );
   const panel = useRef<HTMLDivElement>(null);
   const turn = game.turn === "w" ? "White" : "Black";
   const status = game.isCheckmate ? "Checkmate" : game.isDraw ? "Draw" :

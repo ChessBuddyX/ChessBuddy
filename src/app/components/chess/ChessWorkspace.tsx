@@ -21,7 +21,8 @@ import useChessEngine from "@/app/hooks/chess/useChessEngine";
 import { useGameAutosave } from "@/app/hooks/chess/useGameAutosave";
 import { useGameReview } from "@/app/hooks/review/useGameReview";
 import { useGameReviewAnalysis } from "@/app/hooks/review/useGameReviewAnalysis";
-import { REVIEW_DEPTH } from "@/backend/lib/game-review/config";
+import { reviewName } from "@/backend/lib/game-review/config";
+import ReviewOptions from "@/app/components/review/ReviewOptions";
 
 import {
   useMoveClassification,
@@ -176,7 +177,10 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
     "white",
   );
 
-  const [activeTab, setActiveTab] = useState<SidebarTab>("analysis");
+  const searchParams = useSearchParams();
+  const [activeTab, setActiveTab] = useState<SidebarTab>(
+    searchParams.get("tab") === "review" ? "review" : "analysis",
+  );
   const [showAnalysis, setShowAnalysis] = useState(false);
   const mobile = useMediaQuery("(width < 64rem)");
   const [savedPrefs, setPrefs] = useState<typeof defaults | null>(null);
@@ -246,7 +250,6 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
     canGoForward,
   } = chess;
 
-  const searchParams = useSearchParams();
   const requestedNodeId = searchParams.get("nodeId");
 
   const handledNodeRequestRef = useRef<string | null>(null);
@@ -284,7 +287,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
   const reviewAnalysis = useGameReviewAnalysis({
     gameId: game._id,
     nodes,
-    enabled: gameReview.needsAnalysis,
+    enabled: gameReview.needsAnalysis || gameReview.isReady,
   });
 
   const { refreshReview } = gameReview;
@@ -1020,9 +1023,17 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
             </div>
           )}
 
-          {(reviewAnalysis.isAnalyzing || reviewAnalysis.isQueued) && (
+          {(gameReview.error || reviewAnalysis.error) && (
+            <div role="alert" className="rounded-xl border border-red-400/20 bg-red-400/5 p-3">
+              <p className="text-xs text-red-400">
+                {reviewAnalysis.error || gameReview.error}
+              </p>
+            </div>
+          )}
+
+          {reviewAnalysis.job && (reviewAnalysis.isAnalyzing || reviewAnalysis.isQueued) && (
             <div className="rounded-xl border border-border/80 bg-background/75 p-3.5">
-              <div className="mb-2.5 flex items-center justify-between gap-3">
+              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2">
                   <LoaderCircle
                     size={16}
@@ -1040,13 +1051,14 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
 
                 <div className="flex shrink-0 items-center gap-1.5">
                   <span className="rounded-md border border-gold/25 bg-gold/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-gold tabular-nums">
-                    Depth {REVIEW_DEPTH}
+                    {reviewName(reviewAnalysis.job.depth)} · Depth {reviewAnalysis.job.depth}
                   </span>
 
                   <button
                     type="button"
                     onClick={reviewAnalysis.cancelAnalysis}
-                    className="cursor-pointer rounded-md p-1 text-muted transition-colors hover:bg-red-400/10 hover:text-red-400"
+                    disabled={reviewAnalysis.progress.phase === "saving"}
+                    className="cursor-pointer rounded-md p-1 text-muted transition-colors hover:bg-red-400/10 hover:text-red-400 disabled:invisible"
                     aria-label="Cancel game review"
                     title="Cancel review"
                   >
@@ -1085,20 +1097,29 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
             </div>
           )}
 
+          {(gameReview.needsAnalysis || gameReview.isReady) &&
+            !reviewAnalysis.isAnalyzing && !reviewAnalysis.isQueued && (
+              <ReviewOptions
+                savedDepth={gameReview.review?.depth}
+                failedDepth={reviewAnalysis.job?.status === "failed" ? reviewAnalysis.job.depth : undefined}
+                onStart={reviewAnalysis.startAnalysis}
+              />
+            )}
+
           {gameReview.isReady && gameReview.review && (
             <div className="space-y-3">
               {/* Review metadata & depth */}
-              <div className="flex items-center justify-between gap-2 rounded-xl border border-border/80 bg-background/75 px-3.5 py-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/80 bg-background/75 px-3.5 py-2">
                 <div className="flex items-center gap-2">
                   <ChartNoAxesCombined size={14} className="text-gold" />
                   <span className="text-xs font-semibold text-foreground">
-                    Game Review
+                    {reviewName(gameReview.review.depth)} Review
                   </span>
                 </div>
 
                 <div className="flex items-center gap-1.5">
                   <span className="rounded-md border border-gold/25 bg-gold/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-gold tabular-nums">
-                    Depth {gameReview.review.depth ?? REVIEW_DEPTH}
+                    Depth {gameReview.review.depth}
                   </span>
                   <span className="rounded-md border border-border bg-surface px-2 py-0.5 font-mono text-[10px] font-medium text-muted tabular-nums">
                     {gameReview.review.moves.length} moves
@@ -1301,55 +1322,6 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
             </div>
           )}
 
-          {gameReview.needsAnalysis &&
-            !reviewAnalysis.isAnalyzing &&
-            !reviewAnalysis.isQueued && (
-              <div className="rounded-xl border border-border/80 bg-background/75 p-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-semibold text-foreground">
-                    {gameReview.review
-                      ? "This game has changed."
-                      : "Your game has not been reviewed yet."}
-                  </p>
-
-                  <span className="shrink-0 rounded-md border border-gold/25 bg-gold/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-gold tabular-nums">
-                    Depth {REVIEW_DEPTH}
-                  </span>
-                </div>
-
-                <p className="mt-1 text-[11px] leading-relaxed text-muted">
-                  Start Stockfish analysis to review your moves and
-                  calculate accuracy for both players.
-                </p>
-
-                <button
-                  type="button"
-                  onClick={() => void reviewAnalysis.startAnalysis()}
-                  className="mt-3 flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
-                >
-                  <ChartNoAxesCombined size={15} />
-                  Start Review
-                </button>
-              </div>
-            )}
-
-          {(gameReview.error || reviewAnalysis.error) && (
-            <div className="rounded-xl border border-red-400/20 bg-red-400/5 p-3">
-              <p className="text-xs text-red-400">
-                {reviewAnalysis.error || gameReview.error}
-              </p>
-            </div>
-          )}
-
-          {reviewAnalysis.job?.status === "failed" && (
-            <button
-              type="button"
-              onClick={() => void reviewAnalysis.startAnalysis()}
-              className="cursor-pointer rounded-lg border border-border bg-background px-4 py-2 text-xs font-semibold text-foreground transition-colors hover:border-gold/50"
-            >
-              Retry analysis
-            </button>
-          )}
         </div>
       )}
     </>

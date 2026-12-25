@@ -287,6 +287,7 @@ export function useGameReview({
                 : null,
         [gameId, mainlinePayload]
     );
+    const [activeKey, setActiveKey] = useState<string | null>(null);
 
     // ----------------------------------------------
     // FETCH OVERVIEW
@@ -302,7 +303,9 @@ export function useGameReview({
         const requestId = ++summaryRequestIdRef.current;
 
         try {
+            setActiveKey(requestKey);
             setStatus("loading");
+            setMainlineSignature(null);
             setError(null);
 
             setReview(null);
@@ -366,7 +369,7 @@ export function useGameReview({
 
             return null;
         }
-    }, [gameId, mainlinePayload]);
+    }, [gameId, mainlinePayload, requestKey]);
 
     // ----------------------------------------------
     // FETCH DETAILED REPORT
@@ -380,7 +383,7 @@ export function useGameReview({
         }
 
         // Reuse cached detailed report.
-        if (detailedReview) {
+        if (activeKey === requestKey && detailedReview) {
             return detailedReview;
         }
 
@@ -460,46 +463,34 @@ export function useGameReview({
         };
 
         return promise;
-    }, [gameId, requestKey, detailedReview]);
+    }, [gameId, requestKey, activeKey, detailedReview]);
 
     // ----------------------------------------------
     // LOAD OVERVIEW WHEN GAME OR MAINLINE CHANGES
     // ----------------------------------------------
 
     useEffect(() => {
+        if (!requestKey) return;
+
         const summaryRequestId = summaryRequestIdRef;
+        const detailsRequestId = detailsRequestIdRef;
+        const saveRequestId = saveRequestIdRef;
+        let active = true;
 
-        if (!gameId || !mainlinePayload) {
-            summaryRequestId.current++;
-            detailsRequestIdRef.current++;
-            saveRequestIdRef.current++;
-
-            setReview(null);
-            setDetailedReview(null);
-
-            setStatus("idle");
-            setDetailsStatus("idle");
-
-            setReason(null);
-            setError(null);
-            setDetailsError(null);
-            setMainlineSignature(null);
-
-            detailsRequestRef.current = null;
-
-            return;
-        }
-
-        void refreshReview();
+        // Skip requests for a mainline that was superseded before the fetch started.
+        queueMicrotask(() => {
+            if (active) void refreshReview();
+        });
 
         return () => {
+            active = false;
             summaryRequestId.current++;
-            detailsRequestIdRef.current++;
-            saveRequestIdRef.current++;
+            detailsRequestId.current++;
+            saveRequestId.current++;
 
             detailsRequestRef.current = null;
         };
-    }, [gameId, mainlinePayload, refreshReview]);
+    }, [requestKey, refreshReview]);
 
     // ----------------------------------------------
     // SAVE COMPLETED ANALYSIS
@@ -591,12 +582,13 @@ export function useGameReview({
     // RETURN
     // ----------------------------------------------
 
-    const isAvailable = Boolean(gameId && mainlinePayload);
+    const isAvailable = requestKey !== null && requestKey === activeKey;
+    const isPending = requestKey !== null && requestKey !== activeKey;
 
     return {
         // Overview
         review: isAvailable ? review : null,
-        status: isAvailable ? status : "idle",
+        status: isPending ? "loading" : isAvailable ? status : "idle",
         reason: isAvailable ? reason : null,
         error: isAvailable ? error : null,
 
@@ -611,7 +603,7 @@ export function useGameReview({
 
         // Flags
         isLoading:
-            isAvailable && status === "loading",
+            isPending || (isAvailable && status === "loading"),
 
         isReady:
             isAvailable && status === "ready",

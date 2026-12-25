@@ -62,6 +62,7 @@ export const GET = withAuth<[RouteContext]>(
         sideToMove: puzzle.sideToMove,
         solution: puzzle.solutionMoves,
         rating: puzzle.rating,
+        plays: puzzle.plays,
         difficulty: puzzle.difficulty,
         themes: puzzle.themes,
         source: puzzle.source,

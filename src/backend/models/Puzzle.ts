@@ -50,6 +50,7 @@ const puzzleSchema = new Schema<Puzzle>(
       },
     },
 
+    plays: { type: Number, min: 0 },
     rating: {
       type: Number,
       default: 1200,

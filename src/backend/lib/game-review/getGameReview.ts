@@ -9,7 +9,7 @@ import Game from "@/backend/models/Game";
 import GameReview from "@/backend/models/GameReview";
 import {
   ANALYSIS_VERSION,
-  REVIEW_DEPTH,
+  BASIC_REVIEW_DEPTH,
 } from "@/backend/lib/game-review/config";
 import type { ReviewPosition } from "@/types/game-review";
 
@@ -210,7 +210,7 @@ export async function getGameReview(
 
     return NextResponse.json({
       review: {
-        depth: review.depth ?? REVIEW_DEPTH,
+        depth: review.depth ?? BASIC_REVIEW_DEPTH,
         white: {
           ...review.white,
           analysis: review.white.analysis,

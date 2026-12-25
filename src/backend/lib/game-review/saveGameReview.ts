@@ -6,6 +6,7 @@ import { z } from "zod";
 
 import { getMainline } from "@/backend/lib/games/getMainline";
 import { connectDB } from "@/backend/lib/mongodb";
+import { REVIEW_DEPTHS } from "./config";
 
 import Game from "@/backend/models/Game";
 import GameReview from "@/backend/models/GameReview";
@@ -425,7 +426,7 @@ const saveReviewSchema = z.object({
 
   analysisVersion: z.number().int().positive(),
 
-  depth: z.number().int().positive(),
+  depth: z.literal(REVIEW_DEPTHS),
 
   multiPV: z.number().int().positive(),
 
@@ -745,6 +746,8 @@ export async function saveGameReview(
       updateQuery.$unset.aiReport = 1;
     }
 
+    // Depth belongs to the result, never the lookup. Replace both players
+    // and their coaching together only after the new analysis is complete.
     const review = await GameReview.findOneAndUpdate(
       {
         gameId: game._id,

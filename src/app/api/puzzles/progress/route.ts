@@ -36,6 +36,7 @@ export const GET = withAuth(
     return NextResponse.json({
       success: true,
       progress: {
+        puzzleRating: progress.puzzleRating ?? 300,
         totalSolved: progress.totalSolved,
         totalAttempted: progress.totalAttempted,
         dailyCompletions: progress.dailyCompletions,

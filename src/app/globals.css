@@ -2895,13 +2895,8 @@ body:has(.cb-work[data-focus="true"]) main {
   body:has(#mobile-sidebar[aria-hidden="false"]) {
     overflow: hidden;
   }
-  #mobile-sidebar > div:last-child {
-    overflow-y: auto;
+  #mobile-sidebar [data-sidebar-scroll] {
     overscroll-behavior: contain;
-  }
-  #mobile-sidebar > div:last-child > div:first-child {
-    flex: none;
-    overflow: visible;
   }
 }
 @media (min-width: 1280px) and (max-height: 620px) {

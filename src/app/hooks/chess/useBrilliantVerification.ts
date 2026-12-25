@@ -366,8 +366,6 @@ export function useBrilliantVerification({
     useEffect(() => {
         let cancelled = false;
 
-        setResult(null);
-
         if (
             !enabled ||
             !fen ||
@@ -383,14 +381,8 @@ export function useBrilliantVerification({
             candidateScoreMoverCp,
             color,
         }).then((verification) => {
-            if (
-                !cancelled &&
-                verification
-            ) {
-                setResult({
-                    ...verification,
-                    requestKey,
-                });
+            if (!cancelled) {
+                setResult(verification ? { ...verification, requestKey } : null);
             }
         });
 

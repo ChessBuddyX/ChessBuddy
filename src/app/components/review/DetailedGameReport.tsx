@@ -4,6 +4,8 @@ import axios from "axios";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
+import { useReviewManager } from "@/app/providers/ReviewManagerProvider";
+import { reviewName } from "@/backend/lib/game-review/config";
 import SpaceControlExplorer from "@/app/components/review/SpaceControlExplorer";
 import DevelopmentExplorer from "@/app/components/review/DevelopmentExplorer";
 import EvaluationGraph from "@/app/components/review/EvaluationGraph";
@@ -1604,7 +1606,7 @@ function AIReportSection({
   const [reports, setReports] = useState<Record<PlayerColor, GameAIReport> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const { gameId, mainlineSignature } = review;
+  const { gameId, mainlineSignature, depth } = review;
   const cached = Boolean(review.white.aiReport && review.black.aiReport);
   const report = reports?.[color] ?? review[color].aiReport;
 
@@ -1617,7 +1619,7 @@ function AIReportSection({
       try {
         const response = await axios.post<Record<PlayerColor, GameAIReport>>(
           `/api/games/${gameId}/review/coaching`,
-          { mainlineSignature },
+          { mainlineSignature, depth },
           { signal: controller.signal },
         );
         if (!controller.signal.aborted) setReports(response.data);
@@ -1640,7 +1642,7 @@ function AIReportSection({
       controller.abort();
       observer.disconnect();
     };
-  }, [attempt, cached, gameId, mainlineSignature, reports]);
+  }, [attempt, cached, depth, gameId, mainlineSignature, reports]);
 
   if (!report) {
     return (
@@ -1785,6 +1787,10 @@ function isReportSectionId(value: string): value is ReportSectionId {
 export default function DetailedGameReport({
   gameId,
 }: DetailedGameReportProps) {
+  const { jobs } = useReviewManager();
+  const latestCompletion = jobs.findLast(
+    (job) => job.gameId === gameId && job.status === "completed",
+  )?.createdAt;
   const [state, setState] = useState<ReportState>({
     status: "loading",
   });
@@ -1861,7 +1867,7 @@ export default function DetailedGameReport({
     return () => {
       active = false;
     };
-  }, [gameId]);
+  }, [gameId, latestCompletion]);
 
   useEffect(() => {
     if (state.status !== "ready") return;
@@ -1976,11 +1982,11 @@ export default function DetailedGameReport({
           </p>
 
           <Link
-            href={`/games/${gameId}`}
+            href={`/games/${gameId}?tab=review`}
             className="mt-6 flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground"
           >
             <ArrowLeft size={15} />
-            Return to game
+            Open review options
           </Link>
         </Panel>
       </div>
@@ -2043,14 +2049,20 @@ export default function DetailedGameReport({
               Back to workspace
             </Link>
 
-            <div className="flex items-center gap-2 rounded-lg border border-border bg-background/70 px-3 py-1.5">
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-background/70 px-3 py-1.5">
               <Sparkles size={13} className="text-gold" />
               <span className="font-mono text-xs font-semibold text-gold">
-                Depth {review.depth}
+                {reviewName(review.depth)} · Depth {review.depth}
               </span>
               <span className="text-xs text-muted">
                 · {review.engineVersion}
               </span>
+              <Link
+                href={`/games/${gameId}?tab=review`}
+                className="text-xs font-semibold text-purple hover:underline"
+              >
+                Change review
+              </Link>
             </div>
           </div>
 
@@ -2433,7 +2445,7 @@ export default function DetailedGameReport({
         />
 
         <AIReportSection
-          key={review._id + review.mainlineSignature}
+          key={`${review._id}:${review.mainlineSignature}:${review.depth}`}
           review={review}
           color={selectedColor}
         />

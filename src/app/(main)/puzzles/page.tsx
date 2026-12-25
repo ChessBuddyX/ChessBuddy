@@ -58,8 +58,10 @@ function PuzzlesPageContent() {
   const requestedTab: MainTab =
     searchParams.get("tab") === "practice" ? "practice" : "daily";
 
-  const isPracticeBoard =
-    requestedTab === "practice" && searchParams.get("view") === "board";
+  const requestedLevel = searchParams.get("level");
+  const villageHref = requestedLevel
+    ? `/puzzles?tab=practice&level=${encodeURIComponent(requestedLevel)}`
+    : "/puzzles?tab=practice";
 
   const activeTab: MainTab = requestedTab;
 
@@ -75,7 +77,21 @@ function PuzzlesPageContent() {
     [],
   );
 
-  const [batchNumber, setBatchNumber] = useState(1);
+  const [milestone, setMilestone] = useState<number | null>(null);
+  const [levelInfo, setLevelInfo] = useState<Omit<PracticeBatchResponse, "puzzles">>({
+    batchNumber: 1,
+    currentLevel: 1,
+    levelCount: 1,
+    puzzleRating: 300,
+    lockedRatings: [],
+  });
+  const { batchNumber: level, currentLevel, levelCount, puzzleRating, lockedRatings } = levelInfo;
+  const houseOffset = (level - 1) * 10;
+  const isPracticeBoard =
+    requestedTab === "practice" && searchParams.get("view") === "board" &&
+    activePuzzleKind === "practice" && !!puzzle && practicePuzzles.some(
+      (entry) => entry.databaseId === puzzle._id,
+    );
   const [villageLoading, setVillageLoading] = useState(false);
   const [villageError, setVillageError] = useState<string | null>(null);
 
@@ -126,7 +142,7 @@ function PuzzlesPageContent() {
   const hintsRef = useRef(0);
 
   const activePuzzleKindRef = useRef<PuzzleKind>("daily");
-  const practiceFetchPromiseRef = useRef<Promise<void> | null>(null);
+
 
   const puzzleLoadVersionRef = useRef(0);
 
@@ -283,78 +299,55 @@ function PuzzlesPageContent() {
   // LOAD PRACTICE VILLAGE
   // --------------------------------------------------
 
-  const fetchPracticeVillage = useCallback((): Promise<void> => {
-    if (practiceFetchPromiseRef.current) {
-      return practiceFetchPromiseRef.current;
-    }
+  const fetchPracticeVillage = useCallback(async () => {
+    const requestVersion = ++puzzleLoadVersionRef.current;
+    clearTimers();
+    setVillageLoading(true);
+    setVillageError(null);
 
-    const request = (async () => {
-      try {
-        clearTimers();
+    try {
+      const { data } = await axios.get<PracticeBatchResponse>("/api/puzzles/next", {
+        params: { level: requestedLevel },
+      });
+      if (requestVersion !== puzzleLoadVersionRef.current) return;
 
-        setVillageLoading(true);
-        setVillageError(null);
+      const { puzzles, batchNumber, currentLevel, levelCount, puzzleRating, lockedRatings } = data;
+      const locked = batchNumber > currentLevel;
+      const ids = puzzles.map((entry) => entry.databaseId);
+      if (locked
+        ? lockedRatings.length !== 10 || puzzles.length !== 0
+        : ids.length !== 10 || ids.some((id) => !id) || new Set(ids).size !== 10
+      ) {
+        throw new Error("Invalid practice level.");
+      }
 
-        const { data } =
-          await axios.get<PracticeBatchResponse>("/api/puzzles/next");
-
-        if (!Array.isArray(data.puzzles)) {
-          throw new Error("Invalid practice batch response.");
-        }
-
-        if (data.puzzles.length !== 10) {
-          throw new Error(
-            "The practice batch must contain exactly 10 puzzles.",
-          );
-        }
-
-        const databaseIds = data.puzzles.map((entry) => entry.databaseId);
-
-        if (
-          databaseIds.some((id) => typeof id !== "string" || id.length === 0) ||
-          new Set(databaseIds).size !== 10
-        ) {
-          throw new Error(
-            "Practice batch contains missing or duplicate puzzle IDs.",
-          );
-        }
-
-        setBatchNumber(data.batchNumber);
-        setPracticePuzzles(data.puzzles);
-      } catch (loadError) {
-        console.error("Unable to load practice village:", loadError);
-
-        setVillageError(
-          "Couldn't load your practice village. Please try again.",
-        );
-      } finally {
+      setLevelInfo({ batchNumber, currentLevel, levelCount, puzzleRating, lockedRatings });
+      setPracticePuzzles(puzzles);
+    } catch (loadError) {
+      if (requestVersion !== puzzleLoadVersionRef.current) return;
+      console.error("Unable to load practice village:", loadError);
+      setVillageError("Couldn't load this level. Please try again.");
+    } finally {
+      if (requestVersion === puzzleLoadVersionRef.current) {
         setVillageLoading(false);
       }
-    })();
-
-    practiceFetchPromiseRef.current = request;
-
-    void request.then(
-      () => {
-        if (practiceFetchPromiseRef.current === request) {
-          practiceFetchPromiseRef.current = null;
-        }
-      },
-      () => {
-        if (practiceFetchPromiseRef.current === request) {
-          practiceFetchPromiseRef.current = null;
-        }
-      },
-    );
-
-    return request;
-  }, [clearTimers]);
+    }
+  }, [clearTimers, requestedLevel]);
 
   // --------------------------------------------------
   // DERIVE VILLAGE HOUSES
   // --------------------------------------------------
 
   const villageEntries: VillagePuzzle[] = (() => {
+    if (level > currentLevel) {
+      return lockedRatings.map((rating, index) => ({
+        puzzleId: `locked-${houseOffset + index}`,
+        position: houseOffset + index,
+        rating,
+        status: "locked",
+        themes: [],
+      }));
+    }
     const firstUncompletedIndex = practicePuzzles.findIndex(
       (entry) => !entry.completed,
     );
@@ -372,7 +365,7 @@ function PuzzlesPageContent() {
 
       return {
         puzzleId: entry.databaseId,
-        position: index,
+        position: houseOffset + index,
         status: houseStatus,
         rating: entry.rating,
         themes: entry.themes,
@@ -414,6 +407,7 @@ function PuzzlesPageContent() {
 
       clearTimers();
       changePuzzleKind("practice");
+      setLoading(false);
 
       setLoadingNext(true);
       setError(null);
@@ -423,7 +417,7 @@ function PuzzlesPageContent() {
 
         applyLoadedPuzzle(loadedPuzzle);
 
-        router.push("/puzzles?tab=practice&view=board");
+        router.push(villageHref + "&view=board");
       } catch (loadError) {
         console.error("Unable to open practice puzzle:", loadError);
 
@@ -432,7 +426,7 @@ function PuzzlesPageContent() {
         setLoadingNext(false);
       }
     },
-    [applyLoadedPuzzle, changePuzzleKind, clearTimers, practicePuzzles, router],
+    [applyLoadedPuzzle, changePuzzleKind, clearTimers, practicePuzzles, router, villageHref],
   );
 
   // --------------------------------------------------
@@ -540,6 +534,7 @@ function PuzzlesPageContent() {
 
       setPuzzleCompleted(true);
 
+      if (data.milestone) setMilestone(data.milestone);
       setPracticePuzzles((current) =>
         current.map((entry) =>
           entry.databaseId === completedPuzzleId
@@ -593,16 +588,17 @@ function PuzzlesPageContent() {
 
       if (requestedTab === "daily") {
         void fetchDailyPuzzle();
-      } else {
+      } else if (!isPracticeBoard) {
         void fetchPracticeVillage();
       }
     });
 
     return () => {
       isActive = false;
-      clearTimers();
     };
-  }, [requestedTab, fetchDailyPuzzle, fetchPracticeVillage, clearTimers]);
+  }, [requestedTab, isPracticeBoard, fetchDailyPuzzle, fetchPracticeVillage]);
+
+  useEffect(() => clearTimers, [clearTimers]);
   // --------------------------------------------------
   // RETRY
   // --------------------------------------------------
@@ -1050,13 +1046,35 @@ function PuzzlesPageContent() {
   return (
     <div className={styles.page} data-village={village}>
       <div className="mx-auto flex h-full w-full max-w-7xl flex-col gap-3">
+      {milestone && (
+        <dialog
+          ref={(element) => { if (element && !element.open) element.showModal(); }}
+          onCancel={() => setMilestone(null)}
+          aria-labelledby="milestone-title"
+          className={styles.milestone}
+        >
+          <p className="text-xs font-bold uppercase tracking-widest text-gold">All 10 houses complete</p>
+          <h2 id="milestone-title" className="mt-4 text-xl font-bold">
+            You reached a puzzle rating of
+            <strong className="block text-6xl text-gold">{milestone}</strong>
+          </h2>
+          <button type="button" className="mt-6 rounded-lg bg-purple px-5 py-3 font-semibold text-white"
+            onClick={() => {
+              setMilestone(null);
+              router.push("/puzzles?tab=practice");
+              if (village) void fetchPracticeVillage();
+            }}>
+            Back to Puzzle Village
+          </button>
+        </dialog>
+      )}
         <header className={styles.header}>
           <h1 className="font-serif text-2xl font-semibold tracking-tight sm:text-3xl">
             {village
               ? "Puzzle Village"
               : isPracticeBoard
                 ? currentPracticeIndex >= 0
-                  ? "House " + (currentPracticeIndex + 1)
+                  ? "House " + (houseOffset + currentPracticeIndex + 1)
                   : "Practice puzzle"
                 : "Daily puzzle"}
           </h1>
@@ -1067,20 +1085,20 @@ function PuzzlesPageContent() {
             {(
               [
                 { id: "daily", label: "Daily", Icon: CalendarDays },
-                { id: "practice", label: "Village", Icon: MapPinned },
+                { id: "practice", label: "Practice", Icon: MapPinned },
               ] as const
             ).map(({ id, label, Icon }) => (
               <button
                 key={id}
                 type="button"
                 aria-current={
-                  activeTab === id && !isPracticeBoard ? "page" : undefined
+                  activeTab === id ? "page" : undefined
                 }
                 onClick={() => {
                   if (activeTab === id && !isPracticeBoard) return;
                   clearTimers();
                   setError(null);
-                  router.push("/puzzles?tab=" + id);
+                  router.push(id === "practice" ? villageHref : "/puzzles?tab=daily");
                 }}
               >
                 <Icon aria-hidden size={16} />
@@ -1096,7 +1114,14 @@ function PuzzlesPageContent() {
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             <PracticeVillage
               puzzles={villageEntries}
-              batchNumber={batchNumber}
+              level={level}
+              currentLevel={currentLevel}
+              levelCount={levelCount}
+              puzzleRating={puzzleRating}
+              onLevelChange={(next) => router.push(
+                next === currentLevel ? "/puzzles?tab=practice" : `/puzzles?tab=practice&level=${next}`,
+                { scroll: false },
+              )}
               loading={villageLoading}
               error={villageError}
               onSelect={handlePracticePuzzle}
@@ -1129,22 +1154,14 @@ function PuzzlesPageContent() {
                     type="button"
                     onClick={() => {
                       if (isPracticePuzzle) {
-                        const selected = practicePuzzles.find(
-                          (entry) => entry.databaseId === puzzle?._id,
+                        const selected = villageEntries.find(
+                          (entry) => entry.puzzleId === puzzle?._id,
                         );
 
                         if (selected) {
-                          handlePracticePuzzle({
-                            puzzleId: selected.databaseId,
-                            position: practicePuzzles.findIndex(
-                              (item) => item.databaseId === selected.databaseId,
-                            ),
-                            status: "unlocked",
-                            rating: selected.rating,
-                            themes: selected.themes,
-                          });
+                          handlePracticePuzzle(selected);
                         } else {
-                          router.push("/puzzles?tab=practice");
+                          router.push(villageHref);
                         }
 
                         return;
@@ -1228,6 +1245,11 @@ function PuzzlesPageContent() {
                     className={styles.controls}
                   >
                     <div className="shrink-0 border-b border-border p-4">
+                      {isPracticeBoard && currentPracticeIndex >= 0 && (
+                        <p className="mb-3 hidden text-sm font-semibold text-gold lg:block">
+                          Level {level} · House {houseOffset + currentPracticeIndex + 1}
+                        </p>
+                      )}
                       <div className="rounded-xl bg-background px-4 py-3">
                         <p
                           role="status"
@@ -1315,12 +1337,15 @@ function PuzzlesPageContent() {
                       <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-background/55 p-3.5">
                         <div>
                           <p className="text-xs font-medium text-muted">
-                            Puzzle Rating
+                            {isPracticePuzzle ? "Village rating" : "Puzzle rating"}
                           </p>
 
                           <p className="mt-1 font-mono text-2xl font-bold text-gold tabular-nums">
                             {puzzle.rating}
                           </p>
+                          {puzzle.lichessRating && (
+                            <p className="text-xs text-muted">Lichess {puzzle.lichessRating}</p>
+                          )}
                         </div>
 
                         <div>
@@ -1389,7 +1414,7 @@ function PuzzlesPageContent() {
                             onClick={() => {
                               clearTimers();
                               setError(null);
-                              router.push("/puzzles?tab=practice");
+                              router.push(villageHref);
                             }}
                             className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-purple/30 bg-purple/10 px-3 py-2.5 text-xs font-semibold text-purple-200 transition hover:bg-purple/20"
                           >

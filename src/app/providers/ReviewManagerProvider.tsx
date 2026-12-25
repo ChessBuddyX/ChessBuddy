@@ -21,6 +21,7 @@ import {
 
 interface EnqueueReviewInput {
     gameId: string;
+    depth: ReviewJob["depth"];
     mainlineSignature: string;
     totalMoves: number;
     execute: ReviewJobExecutor;
@@ -100,6 +101,7 @@ export function ReviewManagerProvider({
         (input: EnqueueReviewInput) => {
             return reviewManager.enqueue({
                 gameId: input.gameId,
+                depth: input.depth,
                 mainlineSignature: input.mainlineSignature,
                 totalMoves: input.totalMoves,
                 execute: input.execute,

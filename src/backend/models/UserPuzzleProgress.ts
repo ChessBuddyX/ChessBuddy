@@ -57,6 +57,7 @@ const journeyProgressSchema = new Schema(
 
 const practiceQueueSchema = new Schema(
   {
+    rated: { type: Boolean, default: false },
     batchNumber: {
       type: Number,
       default: 0,
@@ -89,6 +90,7 @@ const userPuzzleProgressSchema = new Schema<UserPuzzleProgress>(
       ref: "User",
       required: true,
     },
+    puzzleRating: { type: Number, default: 300 },
     dailyCompletions: {
       type: [dailyCompletionSchema],
       default: [],

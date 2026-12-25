@@ -83,7 +83,7 @@ import type {
 import {
   ENGINE_VERSION,
   ANALYSIS_VERSION,
-  REVIEW_DEPTH,
+  type ReviewDepth,
   REVIEW_MULTIPV,
   MAX_CRITICAL_MOMENTS,
   PAWN_SNAPSHOT_INTERVAL,
@@ -113,7 +113,7 @@ interface UseGameReviewAnalysisResult {
   isQueued: boolean;
   error: string | null;
   job: ReviewJob | undefined;
-  startAnalysis: () => Promise<void>;
+  startAnalysis: (depth: ReviewDepth) => Promise<void>;
   cancelAnalysis: () => void;
 }
 
@@ -157,7 +157,7 @@ export async function executeGameReview(
   mainlineSignature: string,
   context: ReviewJobExecutionContext,
 ): Promise<void> {
-  const { signal, onProgress } = context;
+  const { depth, signal, onProgress } = context;
 
   const throwIfCancelled = () => {
     if (signal.aborted) {
@@ -186,6 +186,7 @@ export async function executeGameReview(
       { fen: mainline.startingFen },
       ...mainline.moves.map((move) => ({ fen: move.afterFen, uci: move.uci })),
     ],
+    depth,
     signal,
     (completed) => {
       const currentMove = completed - 1;
@@ -494,6 +495,7 @@ export async function executeGameReview(
 
     if (criticalMoment) {
       const explanationRequest = buildCriticalMomentExplanationRequest({
+        depth,
         move,
         classification: result.classification,
         afterPosition,
@@ -666,7 +668,7 @@ export async function executeGameReview(
   const reviewPayload: ReviewSavePayload = {
     engineVersion: ENGINE_VERSION,
     analysisVersion: ANALYSIS_VERSION,
-    depth: REVIEW_DEPTH,
+    depth,
     multiPV: REVIEW_MULTIPV,
 
     whiteAccuracy: calculateGameAccuracy(
@@ -838,7 +840,7 @@ export function useGameReviewAnalysis({
   // START ANALYSIS
   // ----------------------------------------------
 
-  const startAnalysis = useCallback(async () => {
+  const startAnalysis = useCallback(async (depth: ReviewDepth) => {
     if (!gameId || !enabled) return;
 
     if (!mainline) {
@@ -866,6 +868,7 @@ export function useGameReviewAnalysis({
 
     enqueueReview({
       gameId,
+      depth,
       mainlineSignature: signature,
       totalMoves: mainline.moves.length,
       execute: (context) =>
