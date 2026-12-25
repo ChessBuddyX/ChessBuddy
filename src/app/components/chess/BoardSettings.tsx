@@ -21,13 +21,17 @@ export const defaults = {
 };
 
 export type Preferences = typeof defaults;
+export const mobileDefaults: Preferences = { ...defaults, palette: "Violet" };
+export const mobilePalettes = { ...palettes, Violet: ["#f3e6d2", "#9576a4"] };
 
 export function BoardSettings({
   value,
   update,
+  mobile = false,
 }: {
   value: Preferences;
   update: (prefs: Preferences) => void;
+  mobile?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [last, setLast] = useState<Preferences>(defaults);
@@ -65,7 +69,7 @@ export function BoardSettings({
         </div>
         <fieldset className="mb-4 grid grid-cols-2 gap-2">
           <legend className="mb-2 text-sm text-muted">Board colours</legend>
-          {Object.entries(palettes).map(([name, [light, dark]]) => (
+          {Object.entries(mobile ? mobilePalettes : palettes).map(([name, [light, dark]]) => (
             <button
               type="button"
               key={name}
@@ -96,6 +100,7 @@ export function BoardSettings({
         ).map(([key, label]) => (
           <label
             key={key}
+            hidden={mobile && (key === "dock" || key === "left")}
             className="flex min-h-11 items-center justify-between text-sm"
           >
             {label}
@@ -123,7 +128,7 @@ export function BoardSettings({
           {value.width}px
         </label>
         <div className="mt-4 flex justify-between gap-2 text-sm">
-          <button type="button" onClick={() => update(defaults)}>
+          <button type="button" onClick={() => update(mobile ? mobileDefaults : defaults)}>
             Reset
           </button>
           <button

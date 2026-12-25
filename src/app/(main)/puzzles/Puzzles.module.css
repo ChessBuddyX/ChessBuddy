@@ -8,10 +8,10 @@
 .page :is(button,summary,[tabindex]):focus-visible {outline:2px solid var(--gold);outline-offset:2px}
 .boardGrid {display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;flex:1;min-height:0}
 .board {display:flex;flex-direction:column;min-width:0;min-height:0;padding:.75rem;border-radius:1rem;background:linear-gradient(135deg,#261c36,var(--surface) 55%);border:1px solid var(--border)}
-.boardSpace {flex:1;display:grid;place-items:center;min-height:0}
+.boardSpace {--capture-height:32px;flex:1;display:grid;place-items:center;min-height:0}
 .boardSpace > div {width:min(100%,40rem)}
 @media (max-width:1023px) and (orientation:landscape) {
-  .boardSpace > div {width:min(100%,40rem,max(14rem,calc(100dvh - 5rem)))}
+  .boardSpace > div {width:min(100%,40rem,max(14rem,calc(100dvh - 5rem - 2 * var(--capture-height))))}
 }
 .controls {min-height:0;min-width:0;background:var(--surface);border:1px solid var(--border);border-radius:1rem;overflow-wrap:anywhere}
 .controls button {min-height:44px;font-size:.8125rem}
@@ -26,7 +26,7 @@
   .boardGrid {grid-template-columns:minmax(0,1fr) clamp(21rem,33vw,28rem);grid-template-rows:minmax(0,1fr)}
   .controls {overflow-y:auto;scrollbar-gutter:stable}
   .boardSpace {container-type:size}
-  .boardSpace > div {width:min(100cqh,100cqw,40rem)}
+  .boardSpace > div {width:min(100cqh - 2 * var(--capture-height),100cqw,40rem)}
 }
 @media (max-width:560px) {
   .header h1 {font-size:1.375rem}

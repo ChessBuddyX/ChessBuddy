@@ -567,7 +567,7 @@ export default function HomeDiscoveryLab() {
                       </span>
                     </div>
 
-                    <div className="mx-auto flex w-full items-stretch gap-3">
+                    <div className="mx-auto flex w-full items-stretch gap-3 [&>[role=meter]]:my-9">
                       <div className="min-w-0 flex-1">
                         <ChessBoard
                           position={challengeFen}

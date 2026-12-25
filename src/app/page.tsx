@@ -7,6 +7,8 @@ import Image from "next/image";
 import Link from "next/link";
 import type { CSSProperties, PointerEvent } from "react";
 import { useEffect, useRef, useState } from "react";
+import MobileHero from "@/app/components/home/MobileHero";
+import { useMediaQuery } from "@/app/hooks/useMediaQuery";
 import HomeDiscoveryLab from "@/app/components/home/HomeDiscoveryLab";
 
 /* ---------------------------------
@@ -294,7 +296,7 @@ export default function Home() {
   const lenisRef = useRef<Lenis | null>(null);
 
   const [scrollProgress, setScrollProgress] = useState(0);
-  const [viewportWidth, setViewportWidth] = useState(0);
+  const isMobile = useMediaQuery("(width < 64rem)");
   const [hoveredFeature, setHoveredFeature] = useState<number | null>(null);
   const [activeFeature, setActiveFeature] = useState<number | null>(null);
 
@@ -303,6 +305,7 @@ export default function Home() {
   --------------------------------- */
 
   useEffect(() => {
+    if (isMobile) return;
     const previousScrollRestoration = window.history.scrollRestoration;
 
     window.history.scrollRestoration = "manual";
@@ -347,13 +350,14 @@ export default function Home() {
 
       window.history.scrollRestoration = previousScrollRestoration;
     };
-  }, []);
+  }, [isMobile]);
 
   /* ---------------------------------
      CINEMATIC SCROLL TRACKING
   --------------------------------- */
 
   useEffect(() => {
+    if (isMobile) return;
     let frame = 0;
 
     const update = () => {
@@ -364,7 +368,7 @@ export default function Home() {
 
         if (!section) return;
 
-        const stickyTop = window.innerWidth < 768 ? 68 : 80;
+        const stickyTop = 80;
         const stickyHeight = window.innerHeight - stickyTop;
         const distance = Math.max(1, section.offsetHeight - stickyHeight);
         const sectionTop = section.getBoundingClientRect().top - stickyTop;
@@ -376,28 +380,21 @@ export default function Home() {
       });
     };
 
-    const handleResize = () => {
-      setViewportWidth(window.innerWidth);
-      update();
-    };
-
     window.addEventListener("scroll", update, {
       passive: true,
     });
 
-    window.addEventListener("resize", handleResize);
+    window.addEventListener("resize", update);
 
-    // Initial viewport width is read during the first resize event.
-    // No synchronous state update inside the effect.
-    handleResize();
+    update();
 
     return () => {
       cancelAnimationFrame(frame);
 
       window.removeEventListener("scroll", update);
-      window.removeEventListener("resize", handleResize);
+      window.removeEventListener("resize", update);
     };
-  }, []);
+  }, [isMobile]);
 
   /* ---------------------------------
      SECTION REVEAL ANIMATION
@@ -443,7 +440,7 @@ export default function Home() {
     const section = experienceRef.current;
     if (!section) return;
 
-    const stickyTop = window.innerWidth < 768 ? 68 : 80;
+    const stickyTop = 80;
     const stickyHeight = window.innerHeight - stickyTop;
     const distance = Math.max(1, section.offsetHeight - stickyHeight);
     const sectionDocTop = section.getBoundingClientRect().top + window.scrollY;
@@ -463,15 +460,16 @@ export default function Home() {
     if (lenisRef.current) {
       lenisRef.current.scrollTo(element, { offset: -72, duration: 1.0 });
     } else {
-      element.scrollIntoView({ behavior: "smooth" });
+      window.scrollTo({
+        top: element.getBoundingClientRect().top + window.scrollY - (isMobile ? 56 : 80),
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+      });
     }
   };
 
   /* ---------------------------------
      SCROLL ANIMATION PHASES
   --------------------------------- */
-
-  const isMobile = viewportWidth > 0 && viewportWidth < 768;
 
   const heroProgress = clamp(scrollProgress / 0.13);
 
@@ -506,12 +504,10 @@ export default function Home() {
      BOARD TRANSFORMATIONS
   --------------------------------- */
 
-  const boardScale = isMobile ? 0.92 : 0.88;
+  const boardScale = 0.88;
   const boardOpacity = (0.62 + boardProgress * 0.38) * (1 - exitProgress);
   const boardRotation = (1 - emergeProgress) * 48;
-  const boardDepth = isMobile
-    ? -180 + emergeProgress * 180
-    : -420 + emergeProgress * 420;
+  const boardDepth = -420 + emergeProgress * 420;
 
   const isBrilliantMove = currentPly >= 75 && currentPly <= 77;
 
@@ -613,7 +609,7 @@ export default function Home() {
   return (
     <main className="chessmind-page">
       {/* EXPANDING LOGO INTRO */}
-      <div className="hero-intro" aria-hidden="true">
+      {!isMobile && <div className="hero-intro" aria-hidden="true">
         <div className="hero-intro-reveal">
           <Image
             src="/favicon.svg"
@@ -663,7 +659,7 @@ export default function Home() {
             />
           </svg>
         </div>
-      </div>
+      </div>}
 
       {/* NAVIGATION */}
       <header className="chess-nav">
@@ -676,7 +672,7 @@ export default function Home() {
             className="h-8 w-8 object-contain"
           />
           Chess
-          <span className="ml-1 bg-primary p-1 text-black!">Buddy</span>
+          <span className="lg:ml-1 lg:bg-primary lg:p-1 lg:text-black!">Buddy</span>
         </Link>
 
         <nav
@@ -693,7 +689,7 @@ export default function Home() {
           </span>
 
           <Link href="/games" className="nav-button">
-            Dashboard <span>↗</span>
+            {isMobile ? "My games" : "Dashboard"} <span>↗</span>
           </Link>
           <button
             type="button"
@@ -716,7 +712,7 @@ export default function Home() {
         </div>
       </header>
 
-      {/* CINEMATIC SCROLL EXPERIENCE */}
+      {isMobile ? <MobileHero /> : (
       <section
         ref={experienceRef}
         className="cinematic-experience"
@@ -979,6 +975,7 @@ export default function Home() {
           </div>
         </div>
       </section>
+      )}
 
       {/* FEATURES */}
       <section

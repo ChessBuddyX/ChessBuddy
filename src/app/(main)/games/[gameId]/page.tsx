@@ -12,7 +12,7 @@ async function GameContent({ params }: GamePageProps) {
   const { gameId } = await params;
 
   return (
-    <div className="min-h-dvh px-3 py-3 sm:px-5 sm:py-4 xl:flex xl:h-dvh xl:flex-col xl:overflow-hidden xl:p-4">
+    <div className="lg:min-h-dvh lg:px-5 lg:py-4 xl:flex xl:h-dvh xl:flex-col xl:overflow-hidden xl:p-4">
       <div className="mx-auto flex w-full max-w-7xl flex-col xl:min-h-0 xl:flex-1">
         <ChessWorkspace gameId={gameId} />
       </div>

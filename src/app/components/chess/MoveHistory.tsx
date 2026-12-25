@@ -313,8 +313,7 @@ export default function MoveHistory({
         isCollapsed ? "h-auto" : "h-full"
       }`}
     >
-      {/* Header - always visible */}
-      <header className="flex shrink-0 items-center justify-between border-b border-border bg-background/60 px-3 py-2.5">
+      <header className="hidden lg:flex shrink-0 items-center justify-between border-b border-border bg-background/60 px-3 py-2.5">
         <h3 className="text-sm font-semibold text-cream">Game History</h3>
 
         <button
@@ -350,7 +349,7 @@ export default function MoveHistory({
       {!isCollapsed && (
         <div
           ref={scrollContainerRef}
-          className="min-h-0 flex-1 overflow-y-auto py-1.5 max-[960px]:max-h-44 max-[960px]:flex-auto"
+          className="min-h-0 flex-1 overflow-y-auto py-1.5"
         >
           {orderedRows.length === 0 ? (
             <div className="flex min-h-24 flex-col items-center justify-center gap-2.5 px-4 text-center">
@@ -392,8 +391,7 @@ export default function MoveHistory({
         </div>
       )}
 
-      {/* Navigation - always visible */}
-      <footer className="hidden shrink-0 border-t border-border bg-background/60 p-3 min-[960px]:block">
+      <footer className="hidden shrink-0 border-t border-border bg-background/60 p-3 lg:block">
         <MoveNavigation {...navigation} />
       </footer>
     </section>

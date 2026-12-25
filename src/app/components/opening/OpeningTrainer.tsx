@@ -1,5 +1,6 @@
 "use client";
 
+import { useMediaQuery } from "@/app/hooks/useMediaQuery";
 import styles from "./Study.module.css";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -74,6 +75,7 @@ type HintLevel = "none" | "piece" | "move";
 type PlyFilter = "all" | "short" | "deep";
 
 interface LineStep {
+  captured?: string;
   ply: number;
   color: "w" | "b";
   from: string;
@@ -93,6 +95,7 @@ function parseLineSteps(pgn: string): LineStep[] {
 
     return history.map((move, index) => ({
       ply: index,
+      captured: move.captured,
       color: move.color,
       from: move.from,
       to: move.to,
@@ -266,9 +269,13 @@ export default function OpeningTrainer({
   const [expandedTags, setExpandedTags] = useState<Record<string, boolean>>(
     () => (initialLine ? { [initialLine.variationTag]: true } : {}),
   );
+  const mobile = useMediaQuery("(width < 64rem)");
+  const [panelOpen, setPanelOpen] = useState(Boolean(initialTab));
   const boardRef = useRef<HTMLDivElement>(null);
   const showStudyBoard = useCallback(() => {
-    if (window.matchMedia("(max-width: 1279px)").matches) {
+    if (window.matchMedia("(width < 64rem)").matches) {
+      setPanelOpen(false);
+    } else if (window.matchMedia("(max-width: 1279px)").matches) {
       boardRef.current?.scrollIntoView({ block: "start" });
     }
   }, []);
@@ -1097,8 +1104,9 @@ export default function OpeningTrainer({
         prev.some((t) => t.id === trap.id) ? prev : [...prev, trap],
       );
       startTrapExercise(trap);
+      showStudyBoard();
     },
-    [opening.slug, startTrapExercise, studyPgn],
+    [opening.slug, startTrapExercise, studyPgn, showStudyBoard],
   );
 
   const handleRetryTrap = useCallback(() => {
@@ -1429,6 +1437,11 @@ export default function OpeningTrainer({
 
   const activeBoardTurn: "w" | "b" =
     activeBoardFen.split(" ")[1] === "b" ? "b" : "w";
+  const captureHistory = useMemo(() => {
+    if (activeBoardFen === INITIAL_FEN) return [];
+    const index = steps.findIndex(step => step.fenAfter === activeBoardFen);
+    return index >= 0 ? steps.slice(0, index + 1) : undefined;
+  }, [activeBoardFen, steps]);
   const engineState = useChessEngine({
     fen: activeBoardFen,
     turn: activeBoardTurn,
@@ -1559,14 +1572,14 @@ export default function OpeningTrainer({
   ];
 
   return (
-    <div className={styles.trainer}>
+    <div className={styles.trainer} data-open={panelOpen}>
       <div className="mx-auto flex w-full max-w-7xl flex-col gap-3 xl:min-h-0 xl:flex-1">
         {/* Compact Single-Row Header Bar + Expandable Overview & Traits Popover */}
         <div ref={overviewContainerRef} className="relative shrink-0">
           <header className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-border bg-surface px-3.5 py-2.5 sm:px-4">
             <div className="flex min-w-0 flex-1 items-center gap-2.5">
               <Link
-                href="/openings"
+                href="/openings" aria-label="Openings"
                 className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 py-1 text-xs font-semibold text-muted transition-colors hover:border-gold/40 hover:text-gold"
               >
                 <ArrowLeft size={13} />
@@ -1580,6 +1593,7 @@ export default function OpeningTrainer({
 
               <h1 className="min-w-0 wrap-break-word font-serif text-lg font-semibold leading-tight sm:text-xl">
                 {opening.name}
+                {mobile && <small>{isTrapBoardActive ? activeTrap?.title : selectedLine.variationName}</small>}
               </h1>
 
               <span className="hidden shrink-0 rounded-md border border-border bg-background px-2 py-0.5 font-mono text-[11px] font-semibold text-muted sm:inline-flex">
@@ -1598,6 +1612,7 @@ export default function OpeningTrainer({
             <button
               type="button"
               onClick={() => setShowOverview((prev) => !prev)}
+              aria-label="Overview and traits"
               aria-expanded={showOverview}
               className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors ${
                 showOverview
@@ -1687,7 +1702,7 @@ export default function OpeningTrainer({
           {/* Left: Interactive Chessboard */}
           <div className="flex min-w-0 flex-col rounded-2xl border border-border bg-surface p-3.5 sm:p-4 xl:h-full xl:min-h-0 xl:justify-between xl:overflow-y-auto">
             {/* Compact Board Context Toolbar + Mode & Side Controls */}
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 pb-2.5">
+            <div className={`${styles.toolbar} flex shrink-0 flex-wrap items-center justify-between gap-2 pb-2.5`}>
               <div className="min-w-0 flex-1">
                 {isTrapBoardActive && activeTrap ? (
                   <div className="flex flex-wrap items-center gap-2">
@@ -1839,11 +1854,12 @@ export default function OpeningTrainer({
             </div>
 
             {/* Board + EvalBar */}
-            <div className="flex min-h-0 flex-1 items-center justify-center py-1">
-              <div ref={boardRef} className="cb-board-frame mx-auto flex w-full max-w-164 items-stretch gap-2.5 sm:gap-3.5 xl:max-w-[min(41.5rem,max(21.5rem,calc(100dvh-12rem)))]">
+            <div className={`${styles.stage} flex min-h-0 flex-1 items-center justify-center py-1`}>
+              <div ref={boardRef} className="mx-auto flex w-full items-stretch">
                 <div className="min-w-0 flex-1">
                   <ChessBoard
                     key={activeBoardProps.key}
+                    captureHistory={captureHistory}
                     position={activeBoardProps.position}
                     bestMove={activeBoardProps.bestMove}
                     moveAccuracy={activeBoardProps.moveAccuracy}
@@ -1870,12 +1886,29 @@ export default function OpeningTrainer({
               </div>
             </div>
 
+            {mobile && isTrapBoardActive && (
+              <div className={styles.trapActions}>
+                <p role="status">{trapStatus}</p>
+                <button onClick={handleRetryTrap} disabled={trapWaitingOpp}>
+                  {trapHasWrong ? "Retry" : "Restart"}
+                </button>
+                {trapOutcome === "playing" && (
+                  <button
+                    disabled={trapWaitingOpp || trapHintLevel === "move"}
+                    onClick={trapHintLevel === "piece" ? handleRevealTrapMove : handleHintTrap}
+                  >
+                    {trapHintLevel === "piece" ? "Reveal" : "Hint"}
+                  </button>
+                )}
+              </div>
+            )}
+
             {/* Slim Status & Action Controls Row (Lines / Best Against mode) */}
             {!isTrapBoardActive &&
               !isTrapPreviewActive &&
               !isStatsBoardActive &&
               !isAiBoardActive && (
-                <div className="shrink-0 pt-2.5">
+                <div className={`${styles.actions} shrink-0 pt-2.5`}>
                   <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-border bg-surface-elevated px-3 py-2">
                     <div className="flex min-w-0 flex-1 items-center gap-2.5 max-lg:basis-full">
                       <p
@@ -2019,7 +2052,7 @@ export default function OpeningTrainer({
                   traps: "Traps",
                   ai: "AI coach",
                 }[tab.id];
-                const active = activeTab === tab.id;
+                const active = activeTab === tab.id && (!mobile || panelOpen);
 
                 return (
                   <button
@@ -2031,7 +2064,12 @@ export default function OpeningTrainer({
                         ? tab.label
                         : compactLabel + " · " + tab.label
                     }
-                    onClick={() => setActiveTab(tab.id)}
+                    aria-expanded={mobile ? active : undefined}
+                    aria-controls={mobile ? "study-panel" : undefined}
+                    onClick={() => {
+                      setPanelOpen(!active);
+                      setActiveTab(tab.id);
+                    }}
                     aria-pressed={active}
                     className={`flex cursor-pointer flex-col items-center justify-center gap-1 border-b-2 px-1.5 py-2.5 text-[11px] font-semibold transition-colors ${
                       active
@@ -2039,13 +2077,14 @@ export default function OpeningTrainer({
                         : "border-transparent text-muted hover:bg-background/35 hover:text-foreground"
                     }`}
                   >
-                    <Icon size={15} />
+                    {mobile && active ? <ChevronDown size={18} /> : <Icon size={mobile ? 18 : 15} />}
                     <span>{compactLabel}</span>
                   </button>
                 );
               })}
             </nav>
 
+            <div id="study-panel" key={activeTab} className={styles.content}>
             {/* TAB 1: LINE SEQUENCE, NAMED LINES & RANDOMIZED TEST */}
             {activeTab === "lines" && (
               <div className="flex min-h-0 flex-1 flex-col gap-3 p-3 xl:overflow-y-auto">
@@ -2501,6 +2540,7 @@ export default function OpeningTrainer({
                 />
               </div>
             )}
+            </div>
           </aside>
         </div>
       </div>
