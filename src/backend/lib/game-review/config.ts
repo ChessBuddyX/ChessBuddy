@@ -1,6 +1,6 @@
 export const ENGINE_VERSION = "stockfish-19-lite";
 
-export const ANALYSIS_VERSION = 3;
+export const ANALYSIS_VERSION = 4;
 
 export const REVIEW_DEPTH = 20;
 

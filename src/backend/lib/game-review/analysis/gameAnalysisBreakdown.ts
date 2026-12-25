@@ -1,43 +1,43 @@
 
 import type {
-    GameAnalysisBreakdown,
-    PieceActivityAnalysis,
-    TacticalPlayAnalysis,
+  GameAnalysisBreakdown,
+  PieceActivityAnalysis,
+  TacticalPlayAnalysis,
+  SpaceControlAnalysis,
+  DevelopmentAnalysis,
 } from "@/types/game-review";
 
-// --------------------------------------------------
-// CREATE GAME ANALYSIS BREAKDOWN
-// --------------------------------------------------
-
 export function createGameAnalysisBreakdown(
-    pieceActivity: PieceActivityAnalysis,
-    tacticalPlay: TacticalPlayAnalysis,
+  pieceActivity: PieceActivityAnalysis,
+  tacticalPlay: TacticalPlayAnalysis,
+  spaceControl: SpaceControlAnalysis,
+  development: DevelopmentAnalysis,
 ): GameAnalysisBreakdown {
-    return {
-        pieceActivity,
+  return {
+    pieceActivity,
+    tacticalPlay,
 
-        tacticalPlay,
+    exchangeQuality: {
+      totalExchanges: 0,
+      favorable: 0,
+      equal: 0,
+      unfavorable: 0,
+    },
 
-        exchangeQuality: {
-            totalExchanges: 0,
-            favorable: 0,
-            equal: 0,
-            unfavorable: 0,
-        },
+    pawnStructure: {
+      sampledPositions: 0,
+      doubledPawns: 0,
+      isolatedPawns: 0,
+      backwardPawns: 0,
+      passedPawns: 0,
+      connectedPawns: 0,
+      pawnIslands: 0,
+    },
 
-        pawnStructure: {
-            sampledPositions: 0,
-            doubledPawns: 0,
-            isolatedPawns: 0,
-            backwardPawns: 0,
-            passedPawns: 0,
-            connectedPawns: 0,
-            pawnIslands: 0,
-        },
+    kingSafety: {},
+    positionalPlay: {},
 
-        kingSafety: {},
-        positionalPlay: {},
-        spaceControl: {},
-        development: {},
-    };
+    spaceControl,
+    development,
+  };
 }

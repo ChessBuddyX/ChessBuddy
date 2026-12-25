@@ -80,6 +80,10 @@ body {
   color: #100b1a;
 }
 
+.cb-report :where(button:enabled, [role="button"], a, select:enabled, label[for], summary) {
+  cursor: pointer;
+}
+
 /* =========================================
    3. MAIN PAGE
 ========================================= */

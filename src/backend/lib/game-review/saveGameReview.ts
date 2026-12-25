@@ -102,18 +102,54 @@ const pieceActivityAnalysisSchema = z.object({
 // TACTICAL PLAY ANALYSIS
 // --------------------------------------------------
 
+const tacticalPlayEventSchema = z.object({
+  nodeId: z.string().min(1),
+  fen: z.string().min(1),
+
+  ply: z.number().int().positive(),
+  color: z.enum(["w", "b"]),
+
+  type: z.enum([
+    "offensive",
+    "defensive",
+    "accuracy",
+    "punishment",
+  ]),
+
+  score: z.number().min(0).max(100),
+
+  bestMoveUci: z.string().min(4).max(5),
+  playedMoveUci: z.string().min(4).max(5),
+
+  bestLineUci: z.array(z.string()),
+  playedLineUci: z.array(z.string()),
+
+  bestExpectedPoints: z.number().min(0).max(1),
+  playedExpectedPoints: z.number().min(0).max(1),
+  evaluationLoss: z.number().min(0).max(1),
+
+  missedOpportunity: z.boolean(),
+  playedBestMove: z.boolean(),
+  description: z.string().min(1).max(500),
+});
+
 const tacticalPlayAnalysisSchema = z.object({
-  score: z.number().min(0).max(100).optional(),
+  score: z.number().min(0).max(100).nullable(),
 
   opportunities: z.number().int().min(0),
-
   successful: z.number().int().min(0),
-
   missed: z.number().int().min(0),
-
   defensiveResources: z.number().int().min(0),
-
   tacticalErrors: z.number().int().min(0),
+
+  offensive: z.number().min(0).max(100).nullable(),
+  defensive: z.number().min(0).max(100).nullable(),
+  accuracy: z.number().min(0).max(100).nullable(),
+  punishment: z.number().min(0).max(100).nullable(),
+
+  sampledPositions: z.number().int().min(0),
+
+  events: z.array(tacticalPlayEventSchema),
 });
 
 // --------------------------------------------------
@@ -163,6 +199,134 @@ const gameMetricAnalysisSchema = z.object({
 });
 
 // --------------------------------------------------
+// SPACE CONTROL ANALYSIS
+// --------------------------------------------------
+
+
+
+const spaceControlPiecePairSchema = z.object({
+  firstSquare: z.string().min(2).max(2),
+  secondSquare: z.string().min(2).max(2),
+});
+
+const spaceControlEvidenceSchema = z.object({
+  controlledSquares: z.array(z.string().min(2).max(2)),
+  stableSquares: z.array(z.string().min(2).max(2)),
+  contestedSquares: z.array(z.string().min(2).max(2)),
+
+  unstableFriendlyPieces: z.array(z.string().min(2).max(2)),
+  defendedFriendlyPieces: z.array(z.string().min(2).max(2)),
+  attackedFriendlyPieces: z.array(z.string().min(2).max(2)),
+
+  connectedPiecePairs: z.array(spaceControlPiecePairSchema),
+  isolatedPieces: z.array(z.string().min(2).max(2)),
+
+  advancedPawns: z.array(z.string().min(2).max(2)),
+  supportedAdvancedPawns: z.array(z.string().min(2).max(2)),
+  unsupportedAdvancedPawns: z.array(z.string().min(2).max(2)),
+  passedPawns: z.array(z.string().min(2).max(2)),
+
+  pressuredOpponentPieces: z.array(z.string().min(2).max(2)),
+});
+
+const spaceControlSnapshotSchema = z.object({
+  nodeId: z.string().min(1),
+  ply: z.number().int().min(0),
+  fen: z.string().min(1),
+
+  score: z.number().min(0).max(100),
+  centralControl: z.number().min(0).max(100),
+  territoryControl: z.number().min(0).max(100),
+  pawnSpace: z.number().min(0).max(100),
+  opponentRestriction: z.number().min(0).max(100),
+
+  evidence: spaceControlEvidenceSchema,
+});
+
+const spaceControlAnalysisSchema = z.object({
+  score: z.number().min(0).max(100),
+  centralControl: z.number().min(0).max(100),
+  territoryControl: z.number().min(0).max(100),
+  pawnSpace: z.number().min(0).max(100),
+  opponentRestriction: z.number().min(0).max(100),
+
+  sampledPositions: z.number().int().min(0),
+  timeline: z.array(spaceControlSnapshotSchema),
+});
+
+
+// --------------------------------------------------
+// DEVELOPMENT ANALYSIS
+// --------------------------------------------------
+
+const developmentSnapshotSchema = z.object({
+  nodeId: z.string().min(1),
+  ply: z.number().int().min(0),
+  fen: z.string().min(1),
+
+  score: z.number().min(0).max(100),
+
+  minorDevelopment: z.number().min(0).max(100),
+  kingSafety: z.number().min(0).max(100),
+  rookActivity: z.number().min(0).max(100),
+  queenActivity: z.number().min(0).max(100),
+  moveEfficiency: z.number().min(0).max(100),
+
+  minorPiecesDeveloped: z.number().int().min(0),
+  minorPiecesAvailable: z.number().int().min(0),
+
+  castled: z.boolean(),
+  rooksConnected: z.boolean(),
+  queenDeveloped: z.boolean(),
+  repeatedPieceMoves: z.number().int().min(0),
+
+  highlightedSquares: z.array(
+    z.string().regex(/^[a-h][1-8]$/),
+  ),
+  highlightedSquaresByMetric: z.object({
+  minorDevelopment: z.array(
+    z.string().regex(/^[a-h][1-8]$/),
+  ),
+  kingSafety: z.array(
+    z.string().regex(/^[a-h][1-8]$/),
+  ),
+  rookActivity: z.array(
+    z.string().regex(/^[a-h][1-8]$/),
+  ),
+  queenActivity: z.array(
+    z.string().regex(/^[a-h][1-8]$/),
+  ),
+  moveEfficiency: z.array(
+    z.string().regex(/^[a-h][1-8]$/),
+  ),
+}),
+
+  explanation: z.string().min(1).max(1000),
+});
+
+const developmentAnalysisSchema = z.object({
+  score: z.number().min(0).max(100),
+  sampledPositions: z.number().int().min(0),
+  completed: z.boolean(),
+  completionPly: z.number().int().min(0).nullable(),
+
+  minorDevelopment: z.number().min(0).max(100),
+  kingSafety: z.number().min(0).max(100),
+  rookActivity: z.number().min(0).max(100),
+  queenActivity: z.number().min(0).max(100),
+  moveEfficiency: z.number().min(0).max(100),
+
+  minorPiecesDeveloped: z.number().int().min(0),
+  minorPiecesAvailable: z.number().int().min(0),
+
+  castled: z.boolean(),
+  rooksConnected: z.boolean(),
+  queenDeveloped: z.boolean(),
+  repeatedPieceMoves: z.number().int().min(0),
+
+  timeline: z.array(developmentSnapshotSchema),
+});
+// --------------------------------------------------
 // COMPLETE GAME ANALYSIS BREAKDOWN
 // --------------------------------------------------
 
@@ -179,9 +343,9 @@ const gameAnalysisBreakdownSchema = z.object({
 
   positionalPlay: gameMetricAnalysisSchema,
 
-  spaceControl: gameMetricAnalysisSchema,
+  spaceControl: spaceControlAnalysisSchema,
 
-  development: gameMetricAnalysisSchema,
+  development: developmentAnalysisSchema,
 });
 
 // --------------------------------------------------
@@ -273,7 +437,6 @@ const saveReviewSchema = z.object({
 
   blackPhases: phaseAccuracySchema,
 
-  // New game-wide analysis.
   whiteAnalysis: gameAnalysisBreakdownSchema,
 
   blackAnalysis: gameAnalysisBreakdownSchema,
@@ -539,8 +702,6 @@ export async function saveGameReview(
         accuracy: data.whiteAccuracy,
         counts: whiteCounts,
         phases: whitePhases,
-
-        // New game-wide analysis.
         analysis: data.whiteAnalysis,
       },
 
@@ -548,8 +709,6 @@ export async function saveGameReview(
         accuracy: data.blackAccuracy,
         counts: blackCounts,
         phases: blackPhases,
-
-        // New game-wide analysis.
         analysis: data.blackAnalysis,
       },
 

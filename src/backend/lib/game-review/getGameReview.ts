@@ -11,6 +11,7 @@ import {
   ANALYSIS_VERSION,
   REVIEW_DEPTH,
 } from "@/backend/lib/game-review/config";
+import type { ReviewPosition } from "@/types/game-review";
 
 // --------------------------------------------------
 // TYPES
@@ -181,8 +182,23 @@ export async function getGameReview(
     // ----------------------------------------------
 
     if (view === "details") {
+      const positions: ReviewPosition[] = [
+        { nodeId: "root", fen: mainline.startingFen, move: null },
+        ...mainline.moves.map(({ nodeId, afterFen, move }) => ({
+          nodeId,
+          fen: afterFen,
+          move: {
+            from: move.from,
+            to: move.to,
+            color: move.color,
+            piece: move.piece,
+            san: move.san,
+            promotion: move.promotion,
+          },
+        })),
+      ];
       return NextResponse.json({
-        review,
+        review: { ...review, positions },
         needsAnalysis: false,
         reason: null,
       });
