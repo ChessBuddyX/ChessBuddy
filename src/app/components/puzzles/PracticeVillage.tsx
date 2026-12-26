@@ -50,7 +50,7 @@ function LevelPicker({
         type="button"
         popoverTarget={id}
         disabled={loading}
-        aria-label={`Choose level, Level ${level}`}
+        aria-label={`Choose level, Level ${level}${level > currentLevel ? ", locked" : ""}`}
         className="relative h-10 w-28 rounded-lg border border-border bg-surface-elevated text-center text-xs font-semibold text-foreground lg:h-8"
         onClick={(event) => {
           if (!panel.current) return;
@@ -60,6 +60,7 @@ function LevelPicker({
           panel.current.style.maxHeight = `min(22rem, ${window.innerHeight - rect.bottom - 16}px)`;
         }}
       >
+        {level > currentLevel && <Lock size={12} aria-hidden className="absolute left-2 top-1/2 -translate-y-1/2" />}
         Level {level}
         <ChevronDown size={14} aria-hidden className="absolute right-2 top-1/2 -translate-y-1/2" />
       </button>
@@ -91,29 +92,27 @@ function LevelPicker({
           }
         }}
       >
-        {[
-          { label: "Unlocked", first: 1, last: currentLevel },
-          { label: "Locked", first: currentLevel + 1, last: levelCount },
-        ].map(({ label, first, last }) => first <= last && (
-          <div key={label} role="group" aria-label={label}>
-            <div className="py-2 text-center font-bold text-muted">{label}</div>
-            {Array.from({ length: last - first + 1 }, (_, i) => first + i).map((number) => (
-              <button
-                key={number}
-                type="button"
-                aria-current={level === number ? "true" : undefined}
-                className="block min-h-10 w-full rounded-md text-center tabular-nums hover:bg-surface-elevated focus-visible:-outline-offset-2 aria-[current=true]:bg-gold/15 aria-[current=true]:font-semibold aria-[current=true]:text-gold lg:min-h-8"
-                onClick={() => {
-                  panel.current?.hidePopover();
-                  trigger.current?.focus();
-                  if (number !== level) onLevelChange(number);
-                }}
-              >
-                Level {number}
-              </button>
-            ))}
-          </div>
-        ))}
+        {Array.from({ length: levelCount }, (_, i) => {
+          const number = i + 1;
+          const locked = number > currentLevel;
+          return (
+            <button
+              key={number}
+              type="button"
+              aria-current={level === number ? "true" : undefined}
+              aria-label={locked ? `Level ${number}, locked` : undefined}
+              className="relative block min-h-10 w-full rounded-md text-center tabular-nums hover:bg-surface-elevated focus-visible:-outline-offset-2 aria-[current=true]:bg-gold/15 aria-[current=true]:font-semibold aria-[current=true]:text-gold lg:min-h-8"
+              onClick={() => {
+                panel.current?.hidePopover();
+                trigger.current?.focus();
+                if (number !== level) onLevelChange(number);
+              }}
+            >
+              {locked && <Lock size={12} aria-hidden className="absolute left-0.5 top-1/2 -translate-y-1/2" />}
+              Level {number}
+            </button>
+          );
+        })}
       </div>
     </>
   );
@@ -192,6 +191,7 @@ export default function PracticeVillage({
 
   const target = 300 + level * 100;
   const ready = !loading && !error && puzzles.length > 0;
+  const personalHouses = puzzles.filter((item) => item.personal).map((item) => item.position + 1);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-surface">
@@ -258,6 +258,12 @@ export default function PracticeVillage({
             </div>
           </div>
         </div>
+      )}
+
+      {ready && personalHouses.length > 0 && (
+        <p className="border-b border-purple/20 bg-purple/10 px-4 py-2 text-center text-xs font-semibold text-purple">
+          From your games · {personalHouses.length === 1 ? "House" : "Houses"} {personalHouses.join(", ")}
+        </p>
       )}
 
       {/* Village map */}
@@ -354,7 +360,7 @@ export default function PracticeVillage({
                     </span>
                     {entry.rating > 0 && (
                       <span className="text-xs tabular-nums text-muted">
-                        {entry.rating}
+                        {entry.personal && "Your game · ~"}{entry.rating}
                       </span>
                     )}
                     <span className={current ? "text-gold" : "text-muted"}>

@@ -59,6 +59,8 @@ export const GET = withAuth<[RouteContext]>(
         databaseId: String(puzzle._id),
         title: puzzle.title ?? null,
         fen: puzzle.fen,
+        initialFen: puzzle.initialFen,
+        lastMove: puzzle.lastMove,
         sideToMove: puzzle.sideToMove,
         solution: puzzle.solutionMoves,
         rating: puzzle.rating,
@@ -66,6 +68,7 @@ export const GET = withAuth<[RouteContext]>(
         difficulty: puzzle.difficulty,
         themes: puzzle.themes,
         source: puzzle.source,
+        personal: puzzle.personal,
         classification: puzzle.classification ?? null,
         sourceGameId: puzzle.sourceGameId
           ? String(puzzle.sourceGameId)

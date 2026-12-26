@@ -4,9 +4,11 @@ import { createHash } from "node:crypto";
 
 import { connectDB } from "@/backend/lib/mongodb";
 import { getMainline } from "@/backend/lib/games/getMainline";
+import { savedMotifs } from "./analysis/tactical-play/motifs";
 
 import Game from "@/backend/models/Game";
 import GameReview from "@/backend/models/GameReview";
+import Puzzle from "@/backend/models/Puzzle";
 import {
   ANALYSIS_VERSION,
   BASIC_REVIEW_DEPTH,
@@ -106,6 +108,7 @@ export async function getGameReview(
         mainlineSignature: 1,
         analysisVersion: 1,
         depth: 1,
+        playerColor: 1,
         status: 1,
 
         // Overall player performance.
@@ -181,7 +184,20 @@ export async function getGameReview(
     // RETURN COMPLETE REVIEW
     // ----------------------------------------------
 
+    const puzzleCount = review.playerColor && review.playerColor !== "study"
+      ? await Puzzle.countDocuments({
+          sourceGameId: game._id, source: "mistake", userId: user.userId,
+          isActive: true, verified: true, availableHouse: { $exists: true },
+        })
+      : 0;
+
     if (view === "details") {
+      for (const side of ["white", "black"] as const) {
+        for (const event of review[side].analysis.tacticalPlay.events) {
+          const prev = mainline.moves[event.ply - 2]?.move;
+          event.motifs ??= savedMotifs(event, prev?.captured ? prev.to : undefined);
+        }
+      }
       const positions: ReviewPosition[] = [
         { nodeId: "root", fen: mainline.startingFen, move: null },
         ...mainline.moves.map(({ nodeId, afterFen, move }) => ({
@@ -198,7 +214,7 @@ export async function getGameReview(
         })),
       ];
       return NextResponse.json({
-        review: { ...review, positions },
+        review: { ...review, positions, puzzleCount },
         needsAnalysis: false,
         reason: null,
       });
@@ -211,6 +227,8 @@ export async function getGameReview(
     return NextResponse.json({
       review: {
         depth: review.depth ?? BASIC_REVIEW_DEPTH,
+        playerColor: review.playerColor,
+        puzzleCount,
         white: {
           ...review.white,
           analysis: review.white.analysis,

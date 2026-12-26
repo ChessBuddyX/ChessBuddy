@@ -14,6 +14,7 @@ import {
   Clock3,
   Crown,
   GraduationCap,
+  LayoutDashboard,
   Library,
   LoaderCircle,
   MapPinned,
@@ -42,6 +43,7 @@ const navigationGroups: { title: string; items: NavItem[] }[] = [
   {
     title: "WORKSPACE",
     items: [
+      { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
       { label: "Play Chess", href: "/play", icon: Swords },
       { label: "Analysis", href: "/#analysis", icon: ScanSearch },
       { label: "Learn", href: "/#learn", icon: GraduationCap },

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { mapLimited, reviewPositions } from "./reviewPool";
+import { verifyPuzzles } from "./verifyPuzzles";
 
 import axios from "axios";
 import { Chess } from "chess.js";
@@ -53,6 +54,7 @@ import type {
   CriticalMoment,
   MoveClassification,
   SaveGameReviewInput,
+  ReviewSide,
 } from "@/types/game-review";
 
 import type { ExplainMoveRequest } from "@/backend/ai/validation/moveExplanation-validation";
@@ -113,7 +115,7 @@ interface UseGameReviewAnalysisResult {
   isQueued: boolean;
   error: string | null;
   job: ReviewJob | undefined;
-  startAnalysis: (depth: ReviewDepth) => Promise<void>;
+  startAnalysis: (depth: ReviewDepth, side: ReviewSide) => Promise<void>;
   cancelAnalysis: () => void;
 }
 
@@ -156,6 +158,7 @@ export async function executeGameReview(
   mainline: MainlineData,
   mainlineSignature: string,
   context: ReviewJobExecutionContext,
+  playerColor: ReviewSide,
 ): Promise<void> {
   const { depth, signal, onProgress } = context;
 
@@ -430,7 +433,9 @@ export async function executeGameReview(
     // TACTICAL PLAY ANALYSIS
     // --------------------------------------
 
+    const previousMove = mainline.moves[index - 1]?.move;
     addTacticalPlaySample(tacticalPlayAccumulator, {
+      previousCapture: previousMove?.captured ? previousMove.to : undefined,
       nodeId: move.nodeId,
       fen: move.beforeFen,
       ply: move.ply,
@@ -469,7 +474,12 @@ export async function executeGameReview(
     // SAVE REVIEWED MOVE
     // --------------------------------------
 
+    // Only compare the original MultiPV lines, not the added played move.
+    const alternative = beforePosition.candidates.find((line) => line.uci !== beforeBest.uci);
     reviewedMoves.push({
+      alternativeLoss: alternative
+        ? Math.max(0, bestWinPercent - winPercent(alternative.score, alternative.mate)) / 100
+        : undefined,
       nodeId: move.nodeId,
       ply: move.ply,
       classification: result.classification,
@@ -632,6 +642,19 @@ export async function executeGameReview(
 
   const blackTacticalPlay = finalizeTacticalPlay(tacticalPlayAccumulator, "b");
 
+  if (playerColor === "white" || playerColor === "black") {
+    const tactical = playerColor === "white" ? whiteTacticalPlay : blackTacticalPlay;
+    onProgress({ currentMove: totalMoves, totalMoves, percent: 95,
+      currentNodeId: mainline.moves.at(-1)?.nodeId ?? null, phase: "analyzing" });
+    try {
+      await verifyPuzzles(reviewedMoves, mainline.positions, tactical.events, playerColor, depth, signal, positions);
+    } catch (error) {
+      throwIfCancelled();
+      console.error("Unable to verify all practice combinations", error);
+    }
+    throwIfCancelled();
+  }
+
   // ------------------------------------------
   // BUILD PLAYER ANALYSIS
   // ------------------------------------------
@@ -666,6 +689,7 @@ export async function executeGameReview(
   });
 
   const reviewPayload: ReviewSavePayload = {
+    playerColor,
     engineVersion: ENGINE_VERSION,
     analysisVersion: ANALYSIS_VERSION,
     depth,
@@ -840,7 +864,7 @@ export function useGameReviewAnalysis({
   // START ANALYSIS
   // ----------------------------------------------
 
-  const startAnalysis = useCallback(async (depth: ReviewDepth) => {
+  const startAnalysis = useCallback(async (depth: ReviewDepth, side: ReviewSide) => {
     if (!gameId || !enabled) return;
 
     if (!mainline) {
@@ -872,7 +896,7 @@ export function useGameReviewAnalysis({
       mainlineSignature: signature,
       totalMoves: mainline.moves.length,
       execute: (context) =>
-        executeGameReview(gameId, mainline, signature, context),
+        executeGameReview(gameId, mainline, signature, context, side),
     });
   }, [
     gameId,

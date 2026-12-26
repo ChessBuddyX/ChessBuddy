@@ -5,10 +5,13 @@ import { connectDB } from "@/backend/lib/mongodb";
 import { withAuth } from "@/backend/lib/auth/withAuth";
 
 import Puzzle from "@/backend/models/Puzzle";
+import { LEVEL_SIZE } from "@/backend/lib/training/personal";
 import UserPuzzleProgressModel from "@/backend/models/UserPuzzleProgress";
 
 interface CompletePuzzleBody {
   moves: string[];
+  attempts?: number;
+  hints?: number;
   journeyId?: string;
 }
 
@@ -48,6 +51,11 @@ function isCompletePuzzleBody(
     return false;
   }
 
+  for (const key of ["attempts", "hints"] as const) {
+    const count = (value as Record<string, unknown>)[key];
+    if (count !== undefined && (typeof count !== "number" || !Number.isSafeInteger(count)
+      || count < (key === "attempts" ? 1 : 0))) return false;
+  }
   return true;
 }
 
@@ -101,6 +109,7 @@ export const POST = withAuth<[RouteContext]>(
           { source: "library" },
           {
             source: "mistake",
+            verified: true,
             userId: user.userId,
           },
         ],
@@ -149,14 +158,13 @@ export const POST = withAuth<[RouteContext]>(
       const puzzleObjectId = puzzle._id;
 
       const isPracticeQueuePuzzle =
-        Boolean(puzzle.externalId) &&
         userProgress.practiceQueue.puzzleIds.some(
           (id) => id.toString() === puzzleObjectId.toString(),
         );
 
-      // External puzzles must belong to the current Practice batch.
+      // Both library and personal houses must be assigned to this player.
       // Daily puzzles must use their dedicated completion endpoint.
-      if (puzzle.externalId && !isPracticeQueuePuzzle) {
+      if ((puzzle.externalId || puzzle.source === "mistake") && !isPracticeQueuePuzzle) {
         return NextResponse.json(
           {
             success: false,
@@ -204,7 +212,7 @@ export const POST = withAuth<[RouteContext]>(
             { status: 409 },
           );
         }
-        const milestone = solved && queue.rated && position === 9
+        const milestone = solved && queue.rated && position === LEVEL_SIZE - 1
           ? 300 + queue.batchNumber * 100
           : undefined;
 
@@ -220,10 +228,20 @@ export const POST = withAuth<[RouteContext]>(
               },
               {
                 ...(milestone && { $set: { puzzleRating: milestone } }),
+                ...(puzzle.source === "mistake" && {
+                  $push: { personalSolves: {
+                    puzzleId: puzzleObjectId,
+                    house: (queue.batchNumber - 1) * LEVEL_SIZE + position + 1,
+                    solvedAt: new Date(),
+                    attempts: body.attempts ?? 1,
+                    hints: body.hints ?? 0,
+                  } },
+                }),
                 $addToSet: {
                   "practiceQueue.completedPuzzleIds": puzzleObjectId,
                 },
                 $inc: {
+                  ...(puzzle.source !== "mistake" && { ["practiceDays." + new Date().toISOString().slice(0, 10)]: 1 }),
                   totalSolved: 1,
                   totalAttempted: 1,
                 },

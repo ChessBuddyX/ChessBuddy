@@ -78,6 +78,17 @@ const puzzleSchema = new Schema<Puzzle>(
     },
 
     // Personal mistake puzzle ownership.
+    availableHouse: { type: Number, min: 1 },
+    verified: Boolean,
+    dailyKey: String,
+    personal: {
+      type: new Schema({
+        white: String, black: String, gameId: String, nodeId: String,
+        moveNumber: Number, played: String, best: String, focus: String,
+        explanation: String, depth: Number,
+      }, { _id: false }),
+      default: undefined,
+    },
     userId: {
       type: Schema.Types.ObjectId,
       ref: "User",
@@ -163,6 +174,7 @@ puzzleSchema.index(
 );
 
 puzzleSchema.index({ userId: 1, createdAt: -1 });
+puzzleSchema.index({ userId: 1, source: 1, isActive: 1, availableHouse: 1 });
 
 // Prevent duplicate external puzzles.
 puzzleSchema.index(
@@ -174,6 +186,12 @@ puzzleSchema.index(
     },
   }
 );
+
+// Evict only an obsolete in-memory model left by a development reload.
+const cachedPuzzle = models.Puzzle?.schema;
+if (cachedPuzzle && !cachedPuzzle.path("verified")) {
+  mongoose.deleteModel("Puzzle");
+}
 
 const Puzzle =
   (models.Puzzle as mongoose.Model<Puzzle>) ||

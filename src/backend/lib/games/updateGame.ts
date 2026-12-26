@@ -3,6 +3,9 @@ import { NextRequest, NextResponse } from "next/server";
 import mongoose from "mongoose";
 
 import Game from "@/backend/models/Game";
+import GameReview from "@/backend/models/GameReview";
+import Puzzle from "@/backend/models/Puzzle";
+import { getMainline } from "./getMainline";
 import { connectDB } from "@/backend/lib/mongodb";
 
 import {
@@ -116,7 +119,12 @@ export async function updateGame(
         );
     }
 
+    const previous = getMainline(game.toObject({ flattenMaps: true }).nodes);
+    const next = getMainline(nodes);
+    const changed = previous.signaturePayload !== next.signaturePayload ||
+        previous.moves.some((move, index) => move.nodeId !== next.moves[index]?.nodeId);
     game.set({
+        ...(changed && game.metadata?.clocks && { metadata: { ...game.metadata, clocks: undefined } }),
         ...(title !== undefined && { title }),
         nodes,
         currentNodeId,
@@ -138,6 +146,15 @@ export async function updateGame(
         }
 
         throw error;
+    }
+
+    // Editing a side variation or the title leaves the training history intact.
+    if (changed) {
+        await Promise.all([
+            GameReview.updateOne({ gameId, userId: user.userId }, { $set: { status: "pending" } }),
+            Puzzle.updateMany({ source: "mistake", sourceGameId: gameId, userId: user.userId },
+                { $set: { isActive: false } }),
+        ]);
     }
 
     return NextResponse.json(

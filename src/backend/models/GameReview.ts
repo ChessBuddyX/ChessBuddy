@@ -29,6 +29,7 @@ SpaceControlPiecePair,
 import {
   CLASSIFICATIONS,
   PHASES,
+  MOTIF_LABELS,
   PAWN_STRUCTURE_FEATURES,
 } from "@/types/game-review";
 
@@ -184,6 +185,15 @@ const pieceActivityAnalysisSchema = new Schema<PieceActivityAnalysis>(
 
 const tacticalPlayEventSchema = new Schema<TacticalPlayEvent>(
   {
+    motifs: {
+      type: [new Schema({
+        kind: { type: String, required: true, enum: Object.keys(MOTIF_LABELS) },
+        line: { type: String, required: true, enum: ["best", "played", "reply"] },
+        squares: [{ type: String, match: /^[a-h][1-8]$/ }],
+        explanation: { type: String, required: true, maxlength: 500 },
+      }, { _id: false })],
+      default: undefined,
+    },
     nodeId: {
       type: String,
       required: true,
@@ -888,6 +898,11 @@ const moveReviewSchema = new Schema<GameReviewMove>(
       required: true,
     },
 
+    alternativeLoss: { type: Number, min: 0, max: 1 },
+    puzzleChecks: {
+      type: [new Schema({ move: String, score: Number, alternative: String, second: Number }, { _id: false })],
+      default: undefined,
+    },
     mistakeExplanation: {
       type: String,
       maxlength: 1000,
@@ -1052,6 +1067,9 @@ const criticalMomentSchema = new Schema<CriticalMoment>(
 
 const gameReviewSchema = new Schema<GameReview>(
   {
+    playerColor: { type: String, enum: ["white", "black", "study"] },
+    reviewedAt: Date,
+    openingName: String,
     gameId: {
       type: Schema.Types.ObjectId,
       ref: "Game",
@@ -1170,10 +1188,19 @@ gameReviewSchema.index({
   userId: 1,
   updatedAt: -1,
 });
+gameReviewSchema.index({ userId: 1, reviewedAt: -1 });
 
 // --------------------------------------------------
 // MODEL
 // --------------------------------------------------
+
+// Dev reloads can leave an earlier compiled schema in Mongoose. Strict
+// updates through that model silently discard the new training fields.
+const cachedReview = models.GameReview?.schema;
+if (cachedReview && ["playerColor", "reviewedAt", "openingName", "moves.puzzleChecks", "white.analysis.tacticalPlay.events.motifs"]
+  .some((path) => !cachedReview.path(path))) {
+  mongoose.deleteModel("GameReview");
+}
 
 const GameReview =
   (models.GameReview as mongoose.Model<GameReview>) ||

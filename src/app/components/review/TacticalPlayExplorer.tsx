@@ -3,6 +3,8 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { Chess } from "chess.js";
+import { MOTIF_LABELS, type TacticalMotif } from "@/types/game-review";
 
 import ChessBoard from "@/app/components/chess/ChessBoard";
 import ExplorerSection from "./ExplorerSection";
@@ -15,6 +17,50 @@ import type {
 } from "@/types/game-review";
 
 type PlayerColor = "white" | "black";
+const lineLabels = { best: "Best move", played: "Played move", reply: "Opponent reply" };
+
+function EvidenceBoard({ event, color, squares, motif }: {
+  event: TacticalPlayEvent; color: PlayerColor; squares: string[]; motif: TacticalMotif | "";
+}) {
+  const patterns = event.motifs ?? [];
+  const [choice, setChoice] = useState(() => patterns.findIndex((item) => item.kind === motif));
+  const item = patterns[choice];
+  const position = useMemo(() => {
+    if (!item) return event.fen;
+    const line = item.line === "best" ? event.bestLineUci : event.playedLineUci;
+    try {
+      const board = new Chess(event.fen);
+      board.move(line[0]);
+      if (item.line === "reply") board.move(line[1]);
+      return board.fen();
+    } catch {
+      return event.fen;
+    }
+  }, [event, item]);
+  return (
+    <>
+      {patterns.length > 0 && <div className="space-y-2">
+        <div className="flex flex-wrap gap-1.5">
+          <button type="button" aria-pressed={!item} onClick={() => setChoice(-1)}
+            className="rounded-lg border border-border px-2.5 py-1.5 text-xs aria-pressed:border-gold aria-pressed:text-gold">Before move</button>
+          {patterns.map((pattern, i) => (
+            <button type="button" key={pattern.line + pattern.kind} onClick={() => setChoice(i)}
+              aria-pressed={choice === i} className="rounded-lg border border-purple/30 bg-purple/10 px-2.5 py-1.5 text-xs text-purple aria-pressed:border-purple aria-pressed:bg-purple/25">
+              {lineLabels[pattern.line]} · {MOTIF_LABELS[pattern.kind]}
+            </button>
+          ))}
+        </div>
+        <p className="text-xs leading-relaxed text-muted" aria-live="polite">
+          {item ? item.explanation : "Choose a motif to see the position after the move and its key squares."}
+        </p>
+      </div>}
+      <ChessBoard captureHistory={false} position={position}
+        boardOrientation={color} isDraggable={false}
+        highlightedSquares={item?.squares ?? squares} highlightColor={item ? "#b99bff" : "#facc15"}
+        className="mx-auto w-full max-w-130" />
+    </>
+  );
+}
 
 interface TacticalPlayExplorerProps {
   moves: { nodeId: string; ply: number }[];
@@ -135,19 +181,17 @@ export default function TacticalPlayExplorer({
   });
 
   const [missesOnly, setMissesOnly] = useState(false);
+  const [motif, setMotif] = useState<TacticalMotif | "">("");
 
-  const selectedEvent = events[selectedIndex] ?? events[0] ?? null;
+  const visible = new Set(events.filter((event) =>
+    (!missesOnly || event.missedOpportunity) && (!motif || event.motifs?.some((item) => item.kind === motif))));
+  const selectedEvent = visible.has(events[selectedIndex]) ? events[selectedIndex] : visible.values().next().value;
+  const motifs = [...new Set(events.flatMap((event) => event.motifs?.map((item) => item.kind) ?? []))];
 
-  const highlightedSquares = useMemo(() => {
-    if (!selectedEvent) return [];
-
-    return Array.from(
-      new Set([
-        ...getUciSquares(selectedEvent.bestMoveUci),
-        ...getUciSquares(selectedEvent.playedMoveUci),
-      ]),
-    );
-  }, [selectedEvent]);
+  const highlightedSquares = selectedEvent ? [...new Set([
+    ...getUciSquares(selectedEvent.bestMoveUci),
+    ...getUciSquares(selectedEvent.playedMoveUci),
+  ])] : [];
 
   const metrics = [
     {
@@ -178,7 +222,7 @@ export default function TacticalPlayExplorer({
       title="Tactical Play Explorer"
       description="Compare the engine's tactical continuation with the move actually played."
       score={score}
-      scoreLabel="Expected points retained"
+      scoreLabel="Average tactical move accuracy"
     >
       {events.length === 0 ? (
         <div>
@@ -241,6 +285,19 @@ export default function TacticalPlayExplorer({
             ))}
           </div>
 
+          {motifs.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <label htmlFor={"motifs-" + color}>Filter by motif</label>
+              <select id={"motifs-" + color} value={motif}
+                onChange={(e) => { setMotif(e.target.value as TacticalMotif | ""); setSelectedIndex(-1); }}
+                className="rounded-lg border border-border bg-surface-elevated p-2">
+                <option value="">All motifs and other moves</option>
+                {motifs.map((kind) => <option value={kind} key={kind}>{MOTIF_LABELS[kind]}</option>)}
+              </select>
+              <span className="text-muted">{visible.size} of {events.length} decisions</span>
+            </div>
+          )}
+          {!selectedEvent && <p className="text-sm text-muted">No moves match these filters.</p>}
           {/* Selected position and evidence */}
           {selectedEvent && (
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -265,15 +322,8 @@ export default function TacticalPlayExplorer({
                   </span>
                 </div>
 
-                <ChessBoard
-                  captureHistory={false}
-                  position={selectedEvent.fen}
-                  boardOrientation={color}
-                  isDraggable={false}
-                  highlightedSquares={highlightedSquares}
-                  highlightColor="#facc15"
-                  className="mx-auto w-full max-w-130"
-                />
+                <EvidenceBoard key={selectedEvent.nodeId + "-" + motif} event={selectedEvent}
+                  color={color} squares={highlightedSquares} motif={motif} />
 
                 <div className="rounded-xl border border-border bg-foreground/2.5 p-3">
                   <p className="text-xs leading-relaxed text-foreground/65">
@@ -281,7 +331,7 @@ export default function TacticalPlayExplorer({
                   </p>
 
                   <div className="mt-3 flex flex-wrap gap-2">
-                    {highlightedSquares.map((square) => (
+                      {highlightedSquares.map((square) => (
                       <span
                         key={square}
                         className="rounded-md border border-gold/25 bg-gold/10 px-2 py-1 font-mono text-xs text-gold"
@@ -334,7 +384,7 @@ export default function TacticalPlayExplorer({
                   </p>
 
                   <p className="mt-1 text-2xl font-semibold tabular-nums text-foreground">
-                    {(selectedEvent.evaluationLoss * 100).toFixed(2)}%
+                    {(selectedEvent.evaluationLoss * 100).toFixed(2)} pts
                   </p>
                 </div>
 
@@ -403,7 +453,7 @@ export default function TacticalPlayExplorer({
 
             <div className="flex gap-2 overflow-x-auto pb-3">
               {events.map((event, index) => {
-                if (missesOnly && !event.missedOpportunity) return null;
+                if (!visible.has(event)) return null;
                 const selected = event === selectedEvent;
 
                 return (
@@ -425,6 +475,9 @@ export default function TacticalPlayExplorer({
                     <span className="mt-1 block text-xs font-semibold capitalize text-foreground">
                       {event.type}
                     </span>
+                    {event.motifs?.length ? <span className="mt-1 block text-[11px] text-purple">
+                      {[...new Set(event.motifs.map((item) => MOTIF_LABELS[item.kind]))].join(" · ")}
+                    </span> : null}
 
                     <span
                       className={`mt-2 block text-sm font-semibold tabular-nums ${

@@ -15,7 +15,7 @@ export async function getGames(user: AuthUser) {
         userId: user.userId,
     })
         .sort({ updatedAt: -1 })
-        .select("_id title currentNodeId createdAt updatedAt")
+        .select("_id title currentNodeId createdAt updatedAt source playerColor playedAt timeClass")
         .lean();
 
     return NextResponse.json({
@@ -23,6 +23,10 @@ export async function getGames(user: AuthUser) {
         games: games.map((game) => ({
             id: game._id.toString(),
             title: game.title,
+            source: game.source,
+            playerColor: game.playerColor,
+            playedAt: game.playedAt,
+            timeClass: game.timeClass,
             currentNodeId: game.currentNodeId,
             createdAt: game.createdAt,
             updatedAt: game.updatedAt,

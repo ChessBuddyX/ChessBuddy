@@ -35,30 +35,16 @@ export function isValidUciLine(
         return false;
       }
 
-      chess.move({
+      const move = chess.move({
         from: uci.slice(0, 2),
         to: uci.slice(2, 4),
         ...(uci[4] ? { promotion: uci[4] as "q" | "r" | "b" | "n" } : {}),
       });
+      if (move.lan !== uci) return false;
     }
 
     return true;
   } catch {
     return false;
   }
-}
-
-export function getMistakeDifficulty(
-  classification: "inaccuracy" | "mistake" | "blunder",
-): "easy" | "medium" | "hard" {
-  if (classification === "inaccuracy") return "easy";
-  if (classification === "mistake") return "medium";
-  return "hard";
-}
-
-export function getMistakeRating(expectedPointsLoss: number): number {
-  return Math.max(
-    100,
-    Math.min(4000, Math.round(1000 + expectedPointsLoss * 100)),
-  );
 }

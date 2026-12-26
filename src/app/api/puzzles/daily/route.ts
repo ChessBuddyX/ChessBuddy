@@ -50,7 +50,7 @@ export const GET = withAuth(async (_request, user) => {
         externalId: parsed.id,
       },
       {
-        $set: { plays: parsed.plays },
+        $set: { plays: parsed.plays, dailyKey: dateKey },
         $setOnInsert: {
           title: `Daily Puzzle - ${dateKey}`,
           fen: parsed.fen,

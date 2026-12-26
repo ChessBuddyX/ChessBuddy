@@ -6,7 +6,8 @@ import type {
   TacticalPlayAnalysis,
   TacticalPlayEvent,
 } from "@/types/game-review";
-import { Chess, type Square } from "chess.js";
+import { Chess, type Move } from "chess.js";
+import { compareMotifs, gain, replayLine } from "./motifs";
 
 export interface TacticalMoveInput {
   nodeId: string;
@@ -27,6 +28,7 @@ export interface TacticalMoveInput {
   playedMate: number | null;
 
   opponentMadeTacticalError?: boolean;
+  previousCapture?: string;
 }
 
 export interface TacticalAccumulator {
@@ -36,143 +38,22 @@ export interface TacticalAccumulator {
   seenSequences: Set<string>;
 }
 
-type PromotionPiece = "q" | "r" | "b" | "n";
-
-interface ParsedUci {
-  from: Square;
-  to: Square;
-  promotion?: PromotionPiece;
+function isForcing(move: Move) {
+  return Boolean(move.captured || move.promotion || /[+#]$/.test(move.san));
 }
 
-interface MoveFacts {
-  capture: boolean;
-  check: boolean;
-  promotion: boolean;
-  checkmate: boolean;
-}
-
-interface LineFacts {
-  material: number;
-  san: string[];
-  isLegal: boolean;
-  hasForcingMove: boolean;
-  containsCapture: boolean;
-  containsCheck: boolean;
-  containsPromotion: boolean;
-  containsMate: boolean;
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, value));
-}
-
-function parseUci(uci: string): ParsedUci | null {
-  const match = uci.match(/^([a-h][1-8])([a-h][1-8])([qrbn])?$/i);
-
-  if (!match) return null;
-
+function inspectLine(fen: string, pv: string[]) {
+  const moves = replayLine(fen, pv);
   return {
-    from: match[1] as Square,
-    to: match[2] as Square,
-    promotion: match[3]?.toLowerCase() as PromotionPiece | undefined,
+    moves,
+    material: moves.reduce((sum, move, i) => sum + (i % 2 === 0 ? gain(move) : -gain(move)), 0),
+    san: moves.map((move) => move.san),
+    hasForcingMove: moves.some(isForcing),
+    containsMate: moves.some((move) => move.san.endsWith("#")),
   };
 }
 
-function inspectMove(fen: string, uci: string): MoveFacts | null {
-  try {
-    const chess = new Chess(fen);
-    const parsed = parseUci(uci);
-
-    if (!parsed) return null;
-
-    const move = chess.move({
-      from: parsed.from,
-      to: parsed.to,
-      promotion: parsed.promotion,
-    });
-
-    if (!move) return null;
-
-    return {
-      capture: Boolean(move.captured),
-      check: chess.isCheck(),
-      promotion: move.isPromotion(),
-      checkmate: chess.isCheckmate(),
-    };
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Replays the actual UCI principal variation on a legal chess position.
- * A forcing signal is only recorded when the line contains a legal
- * capture, check, promotion, or checkmate.
- */
-function inspectLine(fen: string, pv: string[]): LineFacts {
-  const result: LineFacts = {
-    material: 0,
-    san: [],
-    isLegal: true,
-    hasForcingMove: false,
-    containsCapture: false,
-    containsCheck: false,
-    containsPromotion: false,
-    containsMate: false,
-  };
-
-  if (pv.length === 0) {
-    result.isLegal = false;
-    return result;
-  }
-
-  try {
-    const chess = new Chess(fen);
-
-    for (const uci of pv.slice(0, 5)) {
-      const parsed = parseUci(uci);
-
-      if (!parsed) {
-        result.isLegal = false;
-        break;
-      }
-
-      const move = chess.move({
-        from: parsed.from,
-        to: parsed.to,
-        promotion: parsed.promotion,
-      });
-
-      if (!move) {
-        result.isLegal = false;
-        break;
-      }
-
-      const values = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
-      const gain = (move.captured ? values[move.captured] : 0) +
-        (move.promotion ? values[move.promotion] - 1 : 0);
-      result.material += result.san.length % 2 === 0 ? gain : -gain;
-      result.san.push(move.san);
-      const capture = Boolean(move.captured);
-      const check = chess.isCheck();
-      const promotion = move.isPromotion();
-      const mate = chess.isCheckmate();
-
-      result.containsCapture ||= capture;
-      result.containsCheck ||= check;
-      result.containsPromotion ||= promotion;
-      result.containsMate ||= mate;
-
-      result.hasForcingMove ||= capture || check || promotion || mate;
-
-      if (chess.isGameOver()) break;
-    }
-  } catch {
-    result.isLegal = false;
-  }
-
-  return result;
-}
+type LineFacts = ReturnType<typeof inspectLine>;
 
 function getSequenceKey(
   nodeId: string,
@@ -230,47 +111,31 @@ export function addTacticalPlaySample(
   accumulator.sampledPositions++;
   accumulator.sampledPositionsByColor[input.color]++;
 
-  const bestMoveFacts = inspectMove(input.fen, input.bestMoveUci);
-  const playedMoveFacts = inspectMove(input.fen, input.playedMoveUci);
-
-  if (!bestMoveFacts || !playedMoveFacts) return;
-
+  if (input.bestLineUci[0] !== input.bestMoveUci || input.playedLineUci[0] !== input.playedMoveUci) return;
   const bestLineFacts = inspectLine(input.fen, input.bestLineUci);
   const playedLineFacts = inspectLine(input.fen, input.playedLineUci);
-
-  if (!bestLineFacts.isLegal || !playedLineFacts.isLegal) return;
-
-  const bestMoveIsForcing =
-    bestMoveFacts.capture ||
-    bestMoveFacts.check ||
-    bestMoveFacts.promotion ||
-    bestMoveFacts.checkmate;
-
-  const bestLineIsTactical =
-    bestMoveIsForcing || bestLineFacts.hasForcingMove;
-
-  const playedLineIsTactical =
-    playedMoveFacts.capture ||
-    playedMoveFacts.check ||
-    playedMoveFacts.promotion ||
-    playedMoveFacts.checkmate ||
-    playedLineFacts.hasForcingMove;
+  if (!bestLineFacts.moves.length || !playedLineFacts.moves.length) return;
+  const bestMoveIsForcing = isForcing(bestLineFacts.moves[0]);
+  const playedLineIsTactical = playedLineFacts.hasForcingMove;
 
   const chess = new Chess(input.fen);
+  if (chess.turn() !== input.color || chess.moves().length < 2) return;
   const playedBestMove = input.bestMoveUci === input.playedMoveUci;
   const bestExpectedPoints = winPercent(input.bestScore, input.bestMate) / 100;
   const playedExpectedPoints = winPercent(input.playedScore, input.playedMate) / 100;
-  const evaluationLoss = clamp(bestExpectedPoints - playedExpectedPoints, 0, 1);
+  const evaluationLoss = Math.max(0, Math.min(1, bestExpectedPoints - playedExpectedPoints));
   const missedMate = (input.bestMate ?? 0) > 0 && (input.playedMate ?? 0) <= 0;
   const allowsMate = (input.playedMate ?? 0) < 0 && (input.bestMate ?? 0) >= 0;
   // Five percentage points is a reporting threshold, not a confidence interval.
   const missedOpportunity = !playedBestMove && (evaluationLoss >= 0.05 || missedMate || allowsMate);
-  if (!bestLineIsTactical && !playedLineIsTactical && !missedOpportunity && !chess.isCheck()) return;
-  if (chess.moves().length === 1) return;
+  const motifs = compareMotifs(bestLineFacts.moves, playedLineFacts.moves, missedOpportunity, input.previousCapture);
+  const bestHasMotif = motifs.some((item) => item.line === "best");
+  const bestLineIsTactical = bestLineFacts.hasForcingMove || bestHasMotif;
+  if (!bestLineIsTactical && !playedLineIsTactical && !motifs.length && !missedOpportunity && !chess.isCheck()) return;
 
   const type: TacticalEventType = chess.isCheck() || allowsMate ? "defensive"
     : input.opponentMadeTacticalError && bestLineIsTactical ? "punishment"
-    : bestMoveIsForcing || missedMate ? "offensive" : "accuracy";
+    : bestMoveIsForcing || bestHasMotif || missedMate ? "offensive" : "accuracy";
   const score = calculateMoveAccuracy(input.bestScore, input.bestMate, input.playedScore, input.playedMate);
 
   const sequenceKey = getSequenceKey(
@@ -284,6 +149,7 @@ export function addTacticalPlaySample(
   accumulator.seenSequences.add(sequenceKey);
 
   accumulator.events.push({
+    motifs,
     nodeId: input.nodeId,
     fen: input.fen,
     ply: input.ply,

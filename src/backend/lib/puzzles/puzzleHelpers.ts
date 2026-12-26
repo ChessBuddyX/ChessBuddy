@@ -26,6 +26,8 @@ export function normalizeBatchPuzzle(
     themes: data.themes,
     plays: data.plays,
     lichessRating: data.lichessRating,
+    personal: data.personal,
+    reviewDay: data.reviewDay,
     solution: data.solution,
     initialPly: data.initialPly,
     lastMove: data.lastMove,

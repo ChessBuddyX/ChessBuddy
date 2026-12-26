@@ -29,6 +29,8 @@ export interface VariationTree {
 }
 
 export interface GameMetadata {
+    /** Seconds remaining after the move, keyed by imported node ID. */
+    clocks?: Record<string, number>;
     event?: string;
     site?: string;
     date?: string;
@@ -40,7 +42,7 @@ export interface GameMetadata {
     opening?: string;
 }
 
-export type GameSource = "manual" | "pgn";
+export type GameSource = "manual" | "pgn" | "chesscom";
 
 export interface ChessGame {
     _id?: string;
@@ -53,6 +55,11 @@ export interface ChessGame {
     forwardNodeIds: string[];
 
     source: GameSource;
+    externalGameId?: string;
+    playerColor?: "white" | "black";
+    playedAt?: Date;
+    timeClass?: string;
+    timeControl?: string;
     metadata?: GameMetadata;
 
     schemaVersion: number;

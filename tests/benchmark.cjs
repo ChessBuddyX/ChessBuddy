@@ -107,6 +107,8 @@ async function integration() {
   const { saveGameReview } = require("../src/backend/lib/game-review/saveGameReview.ts");
   const Game = require("../src/backend/models/Game.ts").default;
   const GameReview = require("../src/backend/models/GameReview.ts").default;
+  const Puzzle = require("../src/backend/models/Puzzle.ts").default;
+  Puzzle.updateMany = async () => {};
   require("../src/backend/lib/mongodb.ts").connectDB = async () => {};
   const axios = require("axios");
   const data = new Map();
@@ -172,7 +174,7 @@ async function integration() {
       depth,
       signal: new AbortController().signal,
       onProgress: (p) => progress.push(p.percent),
-    });
+    }, "study");
     assert.deepEqual(
       progress,
       [...progress].sort((a, b) => a - b),
@@ -193,6 +195,52 @@ async function integration() {
   assert.deepEqual(saved[0], saved[2]);
   assert.equal((await save({ ...saved[0], depth: 21 })).status, 400);
   assert.equal(record.depth, 20);
+  // Review a missed smothered mate and follow its real Stockfish result
+  // through the save handler, Mongoose validation and practice scheduling.
+  const Progress = require("../src/backend/models/UserPuzzleProgress.ts").default;
+  GameReview.find = () => ({ sort() { return this; }, limit() { return this; }, select() { return this; }, lean: async () => [record] });
+  const missed = new Chess("6rk/6pp/7N/8/8/8/8/K7 w - - 0 2").move("Ng4");
+  nodes.root.fen = missed.before;
+  nodes.n0 = { id: "n0", parentId: "root", fen: missed.after, move: missed };
+  const missedLine = getMainline(nodes);
+  const missedSignature = createHash("sha256").update(missedLine.signaturePayload).digest("hex");
+  let exercise;
+  Progress.findOne = () => ({ select: () => ({ lean: async () => null }) });
+  Puzzle.find = () => ({ select: () => ({ lean: async () => [] }) });
+  Puzzle.updateOne = async (filter, update) => {
+    const result = new Puzzle({ ...filter, ...update.$set });
+    await result.validate();
+    exercise = result;
+    return { upsertedCount: 1 };
+  };
+  await executeGameReview(gameId, missedLine, missedSignature, {
+    depth: 20, signal: new AbortController().signal, onProgress: () => {},
+  }, "white");
+  assert.equal(record.playerColor, "white");
+  assert.equal(typeof record.moves[0].alternativeLoss, "number");
+  assert.equal(exercise?.personal.best, "Nf7#");
+  assert.equal(exercise.availableHouse, 4);
+  console.log("Missed mate scheduled at house 4");
+  // With a rook on b1, Rd1+ is an equally strong intermediate move.
+  const fork = new Chess("4k3/p6q/8/3N4/8/8/PP6/4K3 w - - 0 1").move("Kd2");
+  nodes.root.fen = fork.before;
+  nodes.n0 = { id: "n0", parentId: "root", fen: fork.after, move: fork };
+  const forkLine = getMainline(nodes);
+  const forkSignature = createHash("sha256").update(forkLine.signaturePayload).digest("hex");
+  exercise = undefined;
+  await executeGameReview(gameId, forkLine, forkSignature, {
+    depth: 24, signal: new AbortController().signal, onProgress: () => {},
+  }, "white");
+  const event = record.white.analysis.tacticalPlay.events[0];
+  assert.equal(event.bestMoveUci, "d5f6");
+  assert.ok(event.missedOpportunity);
+  assert.ok(event.motifs.some((m) => m.line === "best" && m.kind === "fork"));
+  assert.equal(exercise?.personal.focus, "Fork", JSON.stringify(record.moves[0]));
+  assert.equal(exercise.solutionMoves.length, 3);
+  assert.equal(exercise.solutionMoves[2], "f6h7");
+  assert.equal(record.moves[0].puzzleChecks.length, 2);
+  assert.match(exercise.personal.explanation, /queen on h7/);
+  console.log("Advanced review found the missed fork and saved its puzzle evidence");
   console.log(
     "Basic → Advanced → Basic review replacement passed",
     saved[0].moves.map((m) => m.classification),

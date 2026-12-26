@@ -149,7 +149,7 @@ export const POST = withAuth(
             userId,
             dailyCompletions: [],
             journey: [],
-            practiceQueue: [],
+            practiceQueue: { batchNumber: 0, puzzleIds: [], completedPuzzleIds: [], assignedAt: null },
             totalSolved: 0,
             totalAttempted: 0,
           },

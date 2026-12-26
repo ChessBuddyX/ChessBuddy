@@ -5,7 +5,8 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { useReviewManager } from "@/app/providers/ReviewManagerProvider";
-import { reviewName } from "@/backend/lib/game-review/config";
+import { ADVANCED_REVIEW_DEPTH, reviewName } from "@/backend/lib/game-review/config";
+import ReviewPractice from "./ReviewPractice";
 import SpaceControlExplorer from "@/app/components/review/SpaceControlExplorer";
 import DevelopmentExplorer from "@/app/components/review/DevelopmentExplorer";
 import EvaluationGraph from "@/app/components/review/EvaluationGraph";
@@ -44,6 +45,7 @@ import type {
   PawnStructureFeature,
   PawnStructureSnapshot,
   ReviewPosition,
+  ReviewSide,
   PlayerReview,
 } from "@/types/game-review";
 
@@ -52,6 +54,8 @@ import type {
 // --------------------------------------------------
 
 interface DetailedReview {
+  playerColor?: ReviewSide;
+  puzzleCount?: number;
   _id: string;
   gameId: string;
   engineVersion: string;
@@ -2058,12 +2062,14 @@ export default function DetailedGameReport({
               <span className="text-xs text-muted">
                 · {review.engineVersion}
               </span>
-              <Link
-                href={`/games/${gameId}?tab=review`}
-                className="text-xs font-semibold text-purple hover:underline"
-              >
-                Change review
-              </Link>
+              {review.depth !== ADVANCED_REVIEW_DEPTH && (
+                <Link
+                  href={`/games/${gameId}?tab=review`}
+                  className="text-xs font-semibold text-purple hover:underline"
+                >
+                  Upgrade to Advanced
+                </Link>
+              )}
             </div>
           </div>
 
@@ -2085,6 +2091,13 @@ export default function DetailedGameReport({
                 actionable coaching takeaways.
               </p>
             </div>
+          </div>
+
+          <div className="mt-4">
+            <ReviewPractice gameId={gameId} side={review.playerColor} count={review.puzzleCount}
+              onSaved={(playerColor, puzzleCount) => setState({
+                status: "ready", review: { ...review, playerColor, puzzleCount },
+              })} />
           </div>
 
           {/* Quick Curiosity Pulse Strip */}

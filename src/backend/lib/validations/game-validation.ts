@@ -44,7 +44,7 @@ export const updateGameSchema = z.object({
     currentNodeId: z.string().min(1),
     forwardNodeIds: z.array(z.string()),
 
-    source: z.enum(["manual", "pgn"]).optional(),
+    source: z.enum(["manual", "pgn", "chesscom"]).optional(),
     metadata: gameMetadataSchema.optional(),
 
     __v: z.number().int().nonnegative(),

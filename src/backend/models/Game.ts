@@ -99,10 +99,15 @@ const gameSchema = new Schema<ChessGame>(
         },
         source: {
             type: String,
-            enum: ["manual", "pgn"],
+            enum: ["manual", "pgn", "chesscom"],
             default: "manual",
             required: true,
         },
+        externalGameId: String,
+        playerColor: { type: String, enum: ["white", "black"] },
+        playedAt: Date,
+        timeClass: String,
+        timeControl: String,
         metadata: {
             type: Schema.Types.Mixed,
             default: {},
@@ -124,8 +129,14 @@ const gameSchema = new Schema<ChessGame>(
 // -------------------- INDEXES --------------------
 
 gameSchema.index({ userId: 1, updatedAt: -1 });
+gameSchema.index({ userId: 1, source: 1, externalGameId: 1 }, {
+    unique: true,
+    partialFilterExpression: { source: "chesscom", externalGameId: { $type: "string" } },
+});
 
 // -------------------- MODEL --------------------
+
+if (models.Game && !models.Game.schema.path("externalGameId")) mongoose.deleteModel("Game");
 
 const Game =
     (models.Game as mongoose.Model<ChessGame>) ||
