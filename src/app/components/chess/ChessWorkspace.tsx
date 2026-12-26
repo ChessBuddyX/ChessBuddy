@@ -23,6 +23,7 @@ import { useGameReview } from "@/app/hooks/review/useGameReview";
 import { useGameReviewAnalysis } from "@/app/hooks/review/useGameReviewAnalysis";
 import { reviewName } from "@/backend/lib/game-review/config";
 import ReviewOptions from "@/app/components/review/ReviewOptions";
+import ReviewPractice from "@/app/components/review/ReviewPractice";
 
 import {
   useMoveClassification,
@@ -70,6 +71,7 @@ interface ChessWorkspaceProps {
 }
 
 interface LoadedGame extends SavedGameData {
+  playerColor?: "white" | "black";
   _id: string;
   title: string;
   __v: number;
@@ -174,7 +176,7 @@ function SidebarTabButton({
 
 function WorkspaceGame({ game }: WorkspaceGameProps) {
   const [boardOrientation, setBoardOrientation] = useState<"white" | "black">(
-    "white",
+    game.playerColor ?? "white",
   );
 
   const searchParams = useSearchParams();
@@ -1100,6 +1102,8 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
           {(gameReview.needsAnalysis || gameReview.isReady) &&
             !reviewAnalysis.isAnalyzing && !reviewAnalysis.isQueued && (
               <ReviewOptions
+                key={game._id + (gameReview.review?.playerColor ?? "")}
+                savedSide={gameReview.review?.playerColor ?? game.playerColor}
                 savedDepth={gameReview.review?.depth}
                 failedDepth={reviewAnalysis.job?.status === "failed" ? reviewAnalysis.job.depth : undefined}
                 onStart={reviewAnalysis.startAnalysis}
@@ -1128,6 +1132,13 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
               </div>
 
               {/* Player Accuracy */}
+              {!reviewAnalysis.isAnalyzing && !reviewAnalysis.isQueued && (
+                <ReviewPractice gameId={game._id}
+                  side={gameReview.review.playerColor}
+                  count={gameReview.review.puzzleCount}
+                  onSaved={() => void refreshReview()} />
+              )}
+
               <div className="grid grid-cols-2 gap-2.5">
                 <div className="rounded-xl border border-border/80 bg-background/75 px-3.5 py-2.5">
                   <div className="flex items-center gap-1.5">

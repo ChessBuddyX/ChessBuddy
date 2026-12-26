@@ -37,6 +37,8 @@ export const GET = withAuth(
       source: "mistake",
       userId: new mongoose.Types.ObjectId(user.userId),
       isActive: true,
+      personal: { $exists: true },
+      verified: true,
       ...(gameId
         ? { sourceGameId: new mongoose.Types.ObjectId(gameId) }
         : {}),
@@ -58,9 +60,12 @@ export const GET = withAuth(
         id: String(puzzle._id),
         title: puzzle.title ?? null,
         fen: puzzle.fen,
+        initialFen: puzzle.initialFen,
+        lastMove: puzzle.lastMove,
         sideToMove: puzzle.sideToMove,
         solution: puzzle.solutionMoves,
         rating: puzzle.rating,
+        personal: puzzle.personal,
         difficulty: puzzle.difficulty,
         themes: puzzle.themes,
         classification: puzzle.classification ?? null,

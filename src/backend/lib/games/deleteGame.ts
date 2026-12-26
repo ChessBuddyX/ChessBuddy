@@ -5,6 +5,7 @@ import mongoose from "mongoose";
 import { connectDB } from "@/backend/lib/mongodb";
 import Game from "@/backend/models/Game";
 import GameReview from "@/backend/models/GameReview";
+import Puzzle from "@/backend/models/Puzzle";
 
 type AuthUser = {
     userId: string;
@@ -49,11 +50,10 @@ export async function deleteGame(
         );
     }
 
-    // Delete the associated game review.
-    await GameReview.deleteMany({
-        gameId: deletedGame._id,
-        userId: user.userId,
-    });
+    await Promise.all([
+        GameReview.deleteMany({ gameId: deletedGame._id, userId: user.userId }),
+        Puzzle.deleteMany({ source: "mistake", sourceGameId: deletedGame._id, userId: user.userId }),
+    ]);
 
     return NextResponse.json(
         {

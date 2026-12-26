@@ -91,6 +91,21 @@ const userPuzzleProgressSchema = new Schema<UserPuzzleProgress>(
       required: true,
     },
     puzzleRating: { type: Number, default: 300 },
+    repetitions: {
+      type: Map,
+      of: new Schema({
+        missedAt: { type: Date, required: true },
+        dueAt: { type: Date, required: true },
+        step: { type: Number, required: true, min: 0, max: 3 },
+      }, { _id: false }),
+    },
+    personalSolves: {
+      type: [new Schema({
+        puzzleId: { type: Schema.Types.ObjectId, ref: "Puzzle", required: true },
+        house: Number, solvedAt: Date, attempts: Number, hints: Number,
+      }, { _id: false })],
+      default: [],
+    },
     dailyCompletions: {
       type: [dailyCompletionSchema],
       default: [],
@@ -125,6 +140,10 @@ userPuzzleProgressSchema.index(
   { userId: 1 },
   { unique: true },
 );
+
+if (models.UserPuzzleProgress && !models.UserPuzzleProgress.schema.path("repetitions")) {
+  mongoose.deleteModel("UserPuzzleProgress");
+}
 
 const UserPuzzleProgressModel =
   (models.UserPuzzleProgress as mongoose.Model<UserPuzzleProgress>) ||

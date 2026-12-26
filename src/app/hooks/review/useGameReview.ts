@@ -22,6 +22,7 @@ import type {
     MoveClassification,
     PawnStructureSnapshot,
     PlayerReview,
+    ReviewSide,
     SaveGameReviewInput,
 } from "@/types/game-review";
 
@@ -38,6 +39,8 @@ export interface ReviewGraphMove {
 }
 
 export interface GameReviewSummary {
+    puzzleCount?: number;
+    playerColor?: ReviewSide;
     depth: number;
     white: {
         accuracy: number;
@@ -53,6 +56,8 @@ export interface GameReviewSummary {
 }
 
 export interface GameReviewDetails {
+    puzzleCount?: number;
+    playerColor?: ReviewSide;
     _id: string;
     gameId: string;
     mainlineSignature: string;
@@ -189,6 +194,8 @@ function toSummary(
 ): GameReviewSummary {
     return {
         depth: details.depth,
+        playerColor: details.playerColor,
+        puzzleCount: details.puzzleCount,
         white: {
             accuracy: details.white.accuracy,
             counts: details.white.counts,

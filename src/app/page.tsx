@@ -688,7 +688,7 @@ export default function Home() {
             YOUR CHESS WORKSPACE
           </span>
 
-          <Link href="/games" className="nav-button">
+          <Link href="/dashboard" className="nav-button">
             {isMobile ? "My games" : "Dashboard"} <span>↗</span>
           </Link>
           <button

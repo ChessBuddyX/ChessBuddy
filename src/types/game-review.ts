@@ -143,6 +143,26 @@ export interface DevelopmentAnalysis extends DevelopmentMetricScores {
 
 export type TacticalColor = "w" | "b";
 
+export const MOTIF_LABELS = {
+  fork: "Fork",
+  pin: "Pin",
+  skewer: "Skewer",
+  discoveredAttack: "Discovered attack",
+  deflection: "Deflection",
+  overloadedDefender: "Overloaded defender",
+  zwischenzug: "Zwischenzug",
+  removingDefender: "Removing the defender",
+} as const;
+
+export type TacticalMotif = keyof typeof MOTIF_LABELS;
+
+export interface MotifEvidence {
+  kind: TacticalMotif;
+  line: "best" | "played" | "reply";
+  squares: string[];
+  explanation: string;
+}
+
 export type TacticalEventType =
   | "offensive"
   | "defensive"
@@ -150,6 +170,7 @@ export type TacticalEventType =
   | "punishment";
 
 export interface TacticalPlayEvent {
+  motifs?: MotifEvidence[];
   nodeId: string;
   fen: string;
   ply: number;
@@ -284,7 +305,17 @@ export interface PlayerPhaseReview {
 
 // ─── Individual move review ──────────────────────────────────
 
+export interface PuzzleComparison {
+  move: string;
+  score: number;
+  alternative?: string;
+  second?: number;
+}
+
 export interface GameReviewMove {
+  puzzleChecks?: PuzzleComparison[];
+  /** Expected points lost by choosing Stockfish's second move, on a 0–1 scale. */
+  alternativeLoss?: number;
   nodeId: string;
   ply: number;
   classification: MoveClassification;
@@ -383,7 +414,12 @@ export interface GameAIReport {
 
 // ─── Complete game review document ───────────────────────────
 
+export type ReviewSide = "white" | "black" | "study";
+
 export interface GameReview {
+  playerColor?: ReviewSide;
+  reviewedAt?: Date;
+  openingName?: string;
   gameId: Types.ObjectId;
   userId: Types.ObjectId;
 
@@ -423,6 +459,7 @@ export interface GameReview {
 // ─── Save review input ───────────────────────────────────────
 
 export interface SaveGameReviewInput {
+  playerColor: ReviewSide;
   engineVersion: string;
   analysisVersion: number;
   depth: number;

@@ -1,12 +1,22 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { ArrowRight } from "lucide-react";
 import axios from "axios";
 import PgnTextImport from "@/app/components/chess/PgnTextImport";
-import RecentReviews from "@/app/components/review/RecentReviews";
+import ChessComImport from "@/app/components/chess/ChessComImport";
+import type { GameSource } from "@/types/chess/game";
 
-interface GameSummary {
+interface ImportInfo {
+  source?: GameSource;
+  playerColor?: "white" | "black";
+  playedAt?: string;
+  timeClass?: string;
+}
+
+interface GameSummary extends ImportInfo {
   id: string;
   title: string;
   currentNodeId: string;
@@ -14,7 +24,7 @@ interface GameSummary {
   updatedAt: string;
 }
 
-interface ApiGame {
+interface ApiGame extends ImportInfo {
   _id?: string;
   id?: string;
   title?: string;
@@ -123,6 +133,10 @@ export default function GamesPage() {
           return {
             id,
             title: game.title || "Untitled game",
+            source: game.source,
+            playerColor: game.playerColor,
+            playedAt: game.playedAt,
+            timeClass: game.timeClass,
             currentNodeId: game.currentNodeId || "root",
             createdAt: game.createdAt || "",
             updatedAt: game.updatedAt || "",
@@ -283,17 +297,18 @@ export default function GamesPage() {
     }
   };
 
+  const latest = games[0];
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
       {/* Dashboard header */}
-      <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-foreground sm:text-3xl">
             My Games
           </h1>
 
           <p className="mt-2 text-sm text-muted">
-            Continue a game, start a new board or import a PGN.
+            Continue a game, start a new board or import games.
           </p>
         </div>
 
@@ -306,6 +321,9 @@ export default function GamesPage() {
           <span className="text-lg leading-none">+</span>
           {creating ? "Creating..." : "New Game"}
         </button>
+      </div>
+      <div className="mb-6 grid gap-3 sm:grid-cols-2">
+        <ChessComImport onImported={fetchGames} />
         <PgnTextImport />
       </div>
 
@@ -327,7 +345,24 @@ export default function GamesPage() {
         </div>
       )}
 
-      {!loading && games.length > 0 && <RecentReviews games={games} />}
+      {!loading && latest && (
+        <section className="mb-6 flex flex-col gap-2 rounded-2xl border border-border bg-surface p-5 sm:flex-row sm:items-center sm:justify-between sm:gap-5">
+          <div className="min-w-0">
+            <h2 className="text-xs font-semibold uppercase tracking-widest text-purple">
+              Last updated
+            </h2>
+            <p className="mt-1 truncate text-lg font-semibold" title={latest.title}>
+              {latest.title}
+            </p>
+          </div>
+          <Link
+            href={`/games/${latest.id}`}
+            className="inline-flex min-h-11 shrink-0 items-center gap-2 text-sm font-semibold text-gold hover:underline"
+          >
+            Resume game <ArrowRight size={16} />
+          </Link>
+        </section>
+      )}
       {loading ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {[1, 2, 3].map((item) => (
@@ -389,7 +424,7 @@ export default function GamesPage() {
                     </div>
 
                     <span className="rounded-md bg-background px-2.5 py-1 text-xs text-muted">
-                      {game.currentNodeId === "root"
+                      {game.source === "chesscom" ? "Imported" : game.currentNodeId === "root"
                         ? "Not started"
                         : "In progress"}
                     </span>
@@ -488,10 +523,16 @@ export default function GamesPage() {
                     </div>
                   )}
 
-                  <p className="mt-2 text-xs text-muted">Last updated</p>
+                  {game.source === "chesscom" && (
+                    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                      <span className="rounded-md bg-purple/10 px-2 py-1 font-semibold text-purple">Chess.com</span>
+                      <span className="capitalize text-muted">{game.timeClass} · {game.playerColor}</span>
+                    </div>
+                  )}
+                  <p className="mt-2 text-xs text-muted">{game.playedAt ? "Played" : "Last updated"}</p>
 
                   <p className="mt-1 text-sm text-muted">
-                    {formatDate(game.updatedAt)}
+                    {formatDate(game.playedAt ?? game.updatedAt)}
                   </p>
 
                   <div className="mt-6 flex items-center gap-2 border-t border-border pt-4">

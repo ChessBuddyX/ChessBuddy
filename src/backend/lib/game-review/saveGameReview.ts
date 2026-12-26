@@ -7,12 +7,16 @@ import { z } from "zod";
 import { getMainline } from "@/backend/lib/games/getMainline";
 import { connectDB } from "@/backend/lib/mongodb";
 import { REVIEW_DEPTHS } from "./config";
+import { identifyOpening } from "@/backend/lib/openings/identifyOpening";
+import { syncPersonalPuzzles } from "@/backend/lib/training/syncPersonalPuzzles";
+import { puzzleChecksSchema } from "@/backend/lib/training/checkSchema";
 
 import Game from "@/backend/models/Game";
 import GameReview from "@/backend/models/GameReview";
 
 import {
   CLASSIFICATIONS,
+  MOTIF_LABELS,
   PAWN_STRUCTURE_FEATURES,
   PHASES,
 } from "@/types/game-review";
@@ -38,6 +42,8 @@ interface RouteContext {
 // --------------------------------------------------
 
 const reviewMoveSchema = z.object({
+  puzzleChecks: puzzleChecksSchema.optional(),
+  alternativeLoss: z.number().min(0).max(1).optional(),
   nodeId: z.string().min(1),
   ply: z.number().int().positive(),
 
@@ -104,6 +110,12 @@ const pieceActivityAnalysisSchema = z.object({
 // --------------------------------------------------
 
 const tacticalPlayEventSchema = z.object({
+  motifs: z.array(z.object({
+    kind: z.enum(Object.keys(MOTIF_LABELS) as (keyof typeof MOTIF_LABELS)[]),
+    line: z.enum(["best", "played", "reply"]),
+    squares: z.array(z.string().regex(/^[a-h][1-8]$/)).min(1).max(16),
+    explanation: z.string().min(1).max(500),
+  })).max(24).optional(),
   nodeId: z.string().min(1),
   fen: z.string().min(1),
 
@@ -420,6 +432,7 @@ const aiReportSchema = z.object({
 // --------------------------------------------------
 
 const saveReviewSchema = z.object({
+  playerColor: z.enum(["white", "black", "study"]),
   mainlineSignature: z.string().length(64),
 
   engineVersion: z.string().min(1).max(100),
@@ -666,6 +679,8 @@ export async function saveGameReview(
     // ------------------------------------------
 
     const moves = data.moves.map((move) => ({
+      puzzleChecks: move.puzzleChecks,
+      alternativeLoss: move.alternativeLoss,
       nodeId: move.nodeId,
       ply: move.ply,
       classification: move.classification,
@@ -686,6 +701,10 @@ export async function saveGameReview(
     // ------------------------------------------
 
     const updateSet: Record<string, unknown> = {
+      playerColor: data.playerColor,
+      reviewedAt: new Date(),
+      openingName: identifyOpening(mainline.positions.map((fen) => ({ fen })))?.name
+        || game.metadata?.opening || null,
       mainlineSignature: currentSignature,
 
       engineVersion: data.engineVersion,
@@ -762,10 +781,19 @@ export async function saveGameReview(
       },
     );
 
-    return NextResponse.json({
-      success: true,
-      review,
-    });
+    if (!review || review.playerColor !== data.playerColor || !review.reviewedAt) {
+      throw new Error("The review did not persist its training fields.");
+    }
+    let training = null;
+    if (review.playerColor) {
+      try {
+        training = await syncPersonalPuzzles(review, mainline, game.metadata);
+      } catch (error) {
+        // The dashboard can retry generation without repeating the engine search.
+        console.error("Personal puzzle generation failed", error);
+      }
+    }
+    return NextResponse.json({ success: true, review, training });
   } catch (error) {
     console.error("SAVE GAME REVIEW ERROR:", error);
 

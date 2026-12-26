@@ -30,7 +30,7 @@ export default function PuzzleHouse({
       disabled={locked}
       onClick={onClick}
       aria-current={active ? "step" : undefined}
-      aria-label={`House ${entry.position + 1}, ${completed ? "completed, replay" : label}${entry.rating > 0 ? ", rating " + entry.rating : ""}`}
+      aria-label={`House ${entry.position + 1}, ${completed ? "completed, replay" : label}${entry.personal ? ", your game, estimated rating " + entry.rating : entry.rating > 0 ? ", rating " + entry.rating : ""}`}
       className={`group relative flex w-36 shrink-0 flex-col items-center rounded-2xl disabled:cursor-not-allowed ${color}`}
     >
       {active && (
@@ -98,10 +98,11 @@ export default function PuzzleHouse({
       >
         <span className="block text-sm font-semibold text-foreground">
           House {entry.position + 1}
+          {entry.personal && <span className="block text-xs text-purple">Your game</span>}
         </span>
         <span className={locked ? "text-muted" : "font-semibold"}>{label}</span>
         {entry.rating > 0 && (
-          <span className="text-muted"> · {entry.rating}</span>
+          <span className="text-muted"> · {entry.personal && "~"}{entry.rating}</span>
         )}
       </span>
     </button>

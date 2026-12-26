@@ -40,7 +40,7 @@ export interface GameMetadata {
     opening?: string;
 }
 
-export type GameSource = "manual" | "pgn";
+export type GameSource = "manual" | "pgn" | "chesscom";
 
 export interface ChessGame {
     _id?: string;
@@ -53,6 +53,11 @@ export interface ChessGame {
     forwardNodeIds: string[];
 
     source: GameSource;
+    externalGameId?: string;
+    playerColor?: "white" | "black";
+    playedAt?: Date;
+    timeClass?: string;
+    timeControl?: string;
     metadata?: GameMetadata;
 
     schemaVersion: number;

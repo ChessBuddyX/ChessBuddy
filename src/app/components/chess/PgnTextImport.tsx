@@ -1,11 +1,14 @@
 
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import axios from "axios";
+import { FileText } from "lucide-react";
+import GameImportDialog from "./GameImportDialog";
 
 export default function PgnTextImport() {
+    const dialog = useRef<HTMLDialogElement>(null);
     const router = useRouter();
 
     const [pgn, setPgn] = useState("");
@@ -41,6 +44,7 @@ export default function PgnTextImport() {
                 );
             }
 
+            dialog.current?.close();
             router.push(`/games/${gameId}`);
         } catch (err) {
             if (axios.isAxiosError(err)) {
@@ -61,35 +65,23 @@ export default function PgnTextImport() {
     }
 
     return (
-        <div className="shrink-0 border-b border-[#393834] px-3 py-2">
-            <div className="flex items-center gap-2">
-                
-
-                <textarea
-                    id="pgn-input"
-                    value={pgn}
-                    onChange={(event) => setPgn(event.target.value)}
-                    placeholder="Paste PGN here..."
-                    rows={1}
-                    disabled={loading}
-                    className="min-h-9 flex-1 resize-y rounded-md border border-[#45443f] bg-[#1e1e1c] px-2 py-2 text-xs leading-relaxed text-[#e5e5e5] outline-none placeholder:text-[#77766f] focus:border-primary disabled:opacity-60"
-                />
-
-                <button
-                    type="button"
-                    onClick={handleImport}
-                    disabled={loading || !pgn.trim()}
-                    className="shrink-0 cursor-pointer rounded-md bg-primary px-3 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                    {loading ? "Importing..." : "Import"}
-                </button>
+        <GameImportDialog dialog={dialog} title="Import PGN" icon={FileText} busy={loading}
+            onClose={() => { setPgn(""); setError(null); }}>
+            <div className="space-y-3 overflow-y-auto px-4 pb-5 sm:px-6">
+                <label htmlFor="pgn-input" className="text-xs font-semibold text-muted">Paste a single game in PGN format</label>
+                <textarea id="pgn-input" spellCheck={false}
+                    value={pgn} onChange={(event) => setPgn(event.target.value)}
+                    placeholder="Paste PGN here…" rows={8} disabled={loading}
+                    className="mt-2 w-full resize-y rounded-xl border border-border bg-background p-3 font-mono text-sm text-foreground outline-none placeholder:text-muted focus:border-purple disabled:opacity-60" />
+                {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
+                <div className="flex justify-end">
+                    <button type="button" onClick={() => void handleImport()}
+                        disabled={loading || !pgn.trim()}
+                        className="min-h-10 cursor-pointer rounded-xl bg-gold px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-gold-soft disabled:cursor-not-allowed disabled:opacity-50">
+                        {loading ? "Importing…" : "Import PGN"}
+                    </button>
+                </div>
             </div>
-
-            {error && (
-                <p className="mt-1 text-xs text-red-400">
-                    {error}
-                </p>
-            )}
-        </div>
+        </GameImportDialog>
     );
 }

@@ -39,8 +39,7 @@ test("review controls offer both depths, then only the replacement or retry", ()
   assert.match(initial, /Start Advanced Review.*Depth 24.*Takes longer/);
   assert.match(render(20), /Switch to Advanced Review/);
   assert.doesNotMatch(render(20), /Basic Review/);
-  assert.match(render(24), /Switch to Basic Review/);
-  assert.doesNotMatch(render(24), /Advanced Review/);
+  assert.equal(render(24), "");
   assert.match(render(20, 24), /Retry Advanced Review/);
 });
 

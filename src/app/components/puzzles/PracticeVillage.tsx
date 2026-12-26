@@ -192,6 +192,7 @@ export default function PracticeVillage({
 
   const target = 300 + level * 100;
   const ready = !loading && !error && puzzles.length > 0;
+  const personalHouses = puzzles.filter((item) => item.personal).map((item) => item.position + 1);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-surface">
@@ -258,6 +259,12 @@ export default function PracticeVillage({
             </div>
           </div>
         </div>
+      )}
+
+      {ready && personalHouses.length > 0 && (
+        <p className="border-b border-purple/20 bg-purple/10 px-4 py-2 text-center text-xs font-semibold text-purple">
+          From your games · {personalHouses.length === 1 ? "House" : "Houses"} {personalHouses.join(", ")}
+        </p>
       )}
 
       {/* Village map */}
@@ -354,7 +361,7 @@ export default function PracticeVillage({
                     </span>
                     {entry.rating > 0 && (
                       <span className="text-xs tabular-nums text-muted">
-                        {entry.rating}
+                        {entry.personal && "Your game · ~"}{entry.rating}
                       </span>
                     )}
                     <span className={current ? "text-gold" : "text-muted"}>

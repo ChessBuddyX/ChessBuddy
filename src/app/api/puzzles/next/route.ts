@@ -1,10 +1,14 @@
 
 import { NextResponse } from "next/server";
-import type { Types } from "mongoose";
-import type { PracticeQueueProgress } from "@/types/puzzle";
+import type { UserPuzzleProgress, PracticeBatchPuzzle } from "@/types/puzzle";
+import { LEVEL_SIZE as PRACTICE_BATCH_SIZE, levelFloor, planHouses } from "@/backend/lib/training/personal";
+import { DAYS, repetitionsOf } from "@/backend/lib/training/repetition";
 
 import { connectDB } from "@/backend/lib/mongodb";
 import { withAuth } from "@/backend/lib/auth/withAuth";
+import { ANALYSIS_VERSION } from "@/backend/lib/game-review/config";
+import Game from "@/backend/models/Game";
+import GameReview from "@/backend/models/GameReview";
 
 import { Chess } from "chess.js";
 import catalog from "@/backend/lib/puzzles/village.json";
@@ -14,29 +18,12 @@ import { getPuzzleSideToMove } from "@/backend/lib/puzzles/puzzleApi";
 import Puzzle from "@/backend/models/Puzzle";
 import UserPuzzleProgressModel from "@/backend/models/UserPuzzleProgress";
 
-const PRACTICE_BATCH_SIZE = 10;
 const levelCount = catalog.length / PRACTICE_BATCH_SIZE;
-// CC0 snapshot from https://database.lichess.org/#puzzles.
-// One puzzle per ten-point interval. Village 300 corresponds to Lichess 400.
-const byId = new Map(catalog.map((entry) => [entry.id, entry]));
+type Progress = Pick<UserPuzzleProgress, "practiceQueue" | "personalSolves" | "userId" | "puzzleRating" | "repetitions">;
 
-interface PracticePuzzleResponse {
-  id: string;
-  databaseId: string;
-  initialFen: string;
-  fen: string;
-  rating: number;
-  lichessRating: number;
-  themes: string[];
-  plays: number;
-  solution: string[];
-  initialPly: number;
-  lastMove: {
-    from: string;
-    to: string;
-  } | null;
-  completed: boolean;
-}
+// CC0 snapshot from https://database.lichess.org/#puzzles.
+// Each ten-point interval has one library puzzle. Personal positions take the
+// place of a library house without changing the level or its milestone.
 
 async function createOrReusePuzzle(parsed: (typeof catalog)[number]) {
   const game = new Chess(parsed.initialFen);
@@ -78,68 +65,78 @@ async function createOrReusePuzzle(parsed: (typeof catalog)[number]) {
 }
 
 async function getSavedPracticeBatch(
-  puzzleIds: Types.ObjectId[],
-  completedIds: Types.ObjectId[],
-  replayIds?: string[],
-): Promise<PracticePuzzleResponse[]> {
-  const puzzles = await Puzzle.find({
-    ...(replayIds ? { externalId: { $in: replayIds } } : { _id: { $in: puzzleIds } }),
-    isActive: true,
-    source: "library",
-  }).lean();
-
-  const puzzleMap = new Map(
-    puzzles.map((puzzle) => [
-      replayIds ? puzzle.externalId : puzzle._id.toString(),
-      puzzle,
-    ]),
+  progress: Progress, level: number, retry = true,
+): Promise<PracticeBatchPuzzle[]> {
+  const { practiceQueue: queue, userId, personalSolves = [] } = progress;
+  const offset = (level - 1) * PRACTICE_BATCH_SIZE;
+  const entries = catalog.slice(offset, offset + PRACTICE_BATCH_SIZE);
+  const replay = level < queue.batchNumber;
+  const completed = replay ? entries.length : queue.completedPuzzleIds.length;
+  const previous = personalSolves.filter((solve) =>
+    solve.house > offset && solve.house <= offset + entries.length,
+  );
+  const filter = { userId, source: "mistake", isActive: true } as const;
+  const [library, solved, pending] = await Promise.all([
+    Puzzle.find({
+      externalId: { $in: entries.map((entry) => entry.id) },
+      source: "library", isActive: true,
+    }).lean(),
+    Puzzle.find({ ...filter, _id: { $in: previous.map((solve) => solve.puzzleId) } }).lean(),
+    replay ? [] : Puzzle.find({
+      ...filter, verified: true, availableHouse: { $lte: offset + entries.length },
+      rating: { $gte: levelFloor(offset + 1), $lt: levelFloor(offset + 1) + 100 },
+      _id: { $nin: personalSolves.map((solve) => solve.puzzleId) },
+    }).sort({ availableHouse: 1, rating: 1, createdAt: 1, _id: 1 }).lean(),
+  ]);
+  const byId = new Map([...library, ...solved, ...pending].map((puzzle) => [String(puzzle._id), puzzle]));
+  const base = entries.map((entry, i) => {
+    const past = previous.find((solve) => solve.house === offset + i + 1);
+    if (past && byId.has(String(past.puzzleId))) return String(past.puzzleId);
+    const regular = library.find((puzzle) => puzzle.externalId === entry.id);
+    if (!regular) throw new Error("Missing practice house");
+    return String(regular._id);
+  });
+  const ids = planHouses(
+    base, offset, completed, Math.max(0, ...personalSolves.map((solve) => solve.house)),
+    pending.map((puzzle) => ({ id: String(puzzle._id), availableHouse: puzzle.availableHouse!, rating: puzzle.rating })),
   );
 
-  const completedSet = new Set(
-    completedIds.map((id) => id.toString()),
-  );
-
-  const orderedPuzzles: PracticePuzzleResponse[] = [];
-
-  for (const key of replayIds ?? puzzleIds.map(String)) {
-    const puzzle = puzzleMap.get(key);
-
-    if (!puzzle || !puzzle.externalId) {
-      throw new Error(
-        `Practice queue integrity error: puzzle ${key} is missing or inactive.`,
-      );
+  if (!replay && ids.some((id, i) => i >= completed && id !== String(queue.puzzleIds[i]))) {
+    // Keep already solved IDs even if a later review retired their positions.
+    const result = await UserPuzzleProgressModel.updateOne({
+      userId, "practiceQueue.batchNumber": level,
+      "practiceQueue.puzzleIds": queue.puzzleIds,
+      "practiceQueue.completedPuzzleIds": queue.completedPuzzleIds,
+    }, { $set: {
+      "practiceQueue.puzzleIds": ids.map((id, i) => i < completed ? queue.puzzleIds[i] : id),
+    } });
+    if (!result.matchedCount) {
+      if (!retry) throw new Error("Practice queue changed during assignment");
+      const latest = await UserPuzzleProgressModel.findOne({ userId }).lean();
+      if (!latest) throw new Error("Practice progress missing");
+      return getSavedPracticeBatch(latest, level, false);
     }
-
-    const id = puzzle._id.toString();
-    const entry = byId.get(puzzle.externalId);
-    if (!entry) throw new Error("Missing rated puzzle");
-    orderedPuzzles.push({
-      id: puzzle.externalId,
-      databaseId: id,
-      initialFen: puzzle.initialFen ?? puzzle.fen,
-      fen: puzzle.fen,
-      rating: entry.rating - 100,
-      lichessRating: entry.rating,
-      themes: puzzle.themes,
-      plays: puzzle.plays ?? entry.plays,
-      solution: puzzle.solutionMoves,
-      initialPly: 0,
-      lastMove: puzzle.lastMove
-        ? {
-            from: puzzle.lastMove.from,
-            to: puzzle.lastMove.to,
-          }
-        : null,
-      completed: !!replayIds || completedSet.has(id),
-    });
   }
 
-  return orderedPuzzles;
+  return ids.map((id, index) => {
+    const puzzle = byId.get(id)!;
+    const personal = puzzle.source === "mistake" ? puzzle.personal : undefined;
+    const entry = entries[index];
+    return {
+      id: puzzle.externalId ?? id, databaseId: id, personal,
+      initialFen: puzzle.initialFen ?? puzzle.fen, fen: puzzle.fen,
+      rating: personal ? puzzle.rating : entry.rating - 100,
+      lichessRating: personal ? undefined : entry.rating,
+      themes: puzzle.themes, plays: puzzle.plays ?? (personal ? 0 : entry.plays),
+      solution: puzzle.solutionMoves, initialPly: 0, lastMove: puzzle.lastMove,
+      completed: index < completed, completedAt: null,
+    };
+  });
 }
 
 function hasUnfinishedPuzzles(
-  puzzleIds: Types.ObjectId[],
-  completedIds: Types.ObjectId[],
+  puzzleIds: Progress["practiceQueue"]["puzzleIds"],
+  completedIds: Progress["practiceQueue"]["completedPuzzleIds"],
 ): boolean {
   const completedSet = new Set(
     completedIds.map((id) => id.toString()),
@@ -150,25 +147,61 @@ function hasUnfinishedPuzzles(
   );
 }
 
+async function findUnassignedReview(userId: Progress["userId"]) {
+  const review = await GameReview.findOne({
+    userId, playerColor: null, status: "completed", analysisVersion: ANALYSIS_VERSION,
+  }).select("gameId").sort({ updatedAt: -1 }).lean();
+  if (!review) return;
+  const game = await Game.findOne({ _id: String(review.gameId), userId: String(userId) })
+    .select("title metadata.white metadata.black").lean();
+  if (!game) return;
+  const { white, black } = game.metadata ?? {};
+  return { gameId: String(game._id), title: white && black ? white + " vs " + black : game.title };
+}
+
+async function dueReviews(progress: Progress): Promise<PracticeBatchPuzzle[]> {
+  const now = new Date();
+  const due = [...repetitionsOf(progress)].filter(([, item]) => item.dueAt <= now)
+    .sort((a, b) => a[1].dueAt.getTime() - b[1].dueAt.getTime());
+  if (!due.length) return [];
+  const puzzles = await Puzzle.find({
+    _id: { $in: due.map(([id]) => id) }, isActive: true,
+    $or: [{ source: "library" }, { source: "mistake", userId: progress.userId, verified: true }],
+  }).lean();
+  const byId = new Map(puzzles.map((p) => [String(p._id), p]));
+  return due.flatMap(([id, item]) => {
+    const p = byId.get(id);
+    if (!p) return [];
+    return [{
+      id: p.externalId ?? id, databaseId: id, personal: p.personal, reviewDay: DAYS[item.step],
+      initialFen: p.initialFen ?? p.fen, fen: p.fen, lastMove: p.lastMove,
+      rating: p.rating, themes: p.themes, plays: p.plays ?? 0, solution: p.solutionMoves,
+      initialPly: 0, completed: false, completedAt: null,
+    }];
+  });
+}
+
 async function createBatchResponse(
-  queue: PracticeQueueProgress,
+  progress: Progress,
   requestedLevel: number,
-  puzzleRating = 300,
 ): Promise<NextResponse> {
+  const { practiceQueue: queue, puzzleRating = 300 } = progress;
   const currentLevel = queue.batchNumber;
   const level = requestedLevel || currentLevel;
   const start = (level - 1) * PRACTICE_BATCH_SIZE;
   const entries = catalog.slice(start, start + PRACTICE_BATCH_SIZE);
   // Browsing never replaces the active queue. Future levels only expose ratings.
   const locked = level > currentLevel;
-  const puzzles = locked ? [] : await getSavedPracticeBatch(
-    queue.puzzleIds,
-    queue.completedPuzzleIds,
-    level < currentLevel ? entries.map((entry) => entry.id) : undefined,
-  );
+  const [puzzles, unassigned, due] = await Promise.all([
+    locked ? [] : getSavedPracticeBatch(progress, level),
+    level === currentLevel ? findUnassignedReview(progress.userId) : undefined,
+    level === currentLevel ? dueReviews(progress) : [],
+  ]);
 
   return NextResponse.json({
     success: true,
+    unassigned,
+    due,
     batchNumber: level,
     currentLevel,
     levelCount,
@@ -229,7 +262,7 @@ export const GET = withAuth(async (request, user) => {
     // If the current batch is unfinished, return it.
     if (queue.rated && (hasUnfinishedPuzzles(puzzleIds, completedIds) ||
         queue.batchNumber * PRACTICE_BATCH_SIZE >= catalog.length)) {
-      return await createBatchResponse(queue, requestedLevel, progress.puzzleRating);
+      return await createBatchResponse(progress, requestedLevel);
     }
 
     // Legacy random batches have no earned milestone.
@@ -291,7 +324,7 @@ export const GET = withAuth(async (request, user) => {
         await UserPuzzleProgressModel.findOne({
           userId: user.userId,
         })
-          .select("practiceQueue puzzleRating")
+          .select("practiceQueue puzzleRating userId personalSolves repetitions")
           .lean();
 
       if (!latestProgress) {
@@ -320,7 +353,7 @@ export const GET = withAuth(async (request, user) => {
           },
         );
 
-        return await createBatchResponse(latestQueue, requestedLevel, latestProgress.puzzleRating);
+        return await createBatchResponse(latestProgress, requestedLevel);
       }
 
       // The queue changed, but no unfinished batch is available.
@@ -343,9 +376,7 @@ export const GET = withAuth(async (request, user) => {
       puzzleCount: newPuzzleIds.length,
     });
 
-    return await createBatchResponse(
-      assignedProgress.practiceQueue, requestedLevel, assignedProgress.puzzleRating,
-    );
+    return await createBatchResponse(assignedProgress, requestedLevel);
   } catch (error) {
     console.error("Practice batch API error:", error);
 
