@@ -95,6 +95,7 @@ interface ChessBoardProps {
   hintSquares?: { from?: string; to?: string } | null;
   boardOrientation?: "white" | "black";
   isDraggable?: boolean;
+  onInspectSquare?: (square: Square) => void;
   onPieceDrop?: (
     sourceSquare: string,
     targetSquare: string,
@@ -102,6 +103,8 @@ interface ChessBoardProps {
   ) => boolean;
   showAccuracy?: boolean;
   className?: string;
+  highlightedSquares?: string[];
+  highlightColor?: string;
 }
 
 const INITIAL_POSITION =
@@ -193,11 +196,14 @@ export default function ChessBoard({
   hintSquares,
   boardOrientation = "white",
   isDraggable = true,
+  onInspectSquare,
   onPieceDrop,
   showAccuracy,
   prefs = defaults,
   colors: boardColors = palettes[prefs.palette],
   className = "",
+  highlightedSquares,
+  highlightColor = "#facc15",
 }: ChessBoardProps) {
   const { theme, matchBoard } = useTheme();
   const colors = matchBoard ? theme.board : boardColors;
@@ -351,13 +357,32 @@ export default function ChessBoard({
       }
     }
 
+    for (const square of highlightedSquares ?? []) {
+      styles[square] = {
+        ...styles[square],
+        backgroundColor: `color-mix(in srgb, ${highlightColor} 38%, transparent)`,
+        boxShadow: `inset 0 0 0 3px ${highlightColor}`,
+      };
+    }
     return styles;
-  }, [selectedSquare, lastMove, legalMoves, hintSquares, activePromotion, touch]);
+  }, [
+    selectedSquare,
+    lastMove,
+    legalMoves,
+    highlightedSquares,
+    highlightColor,
+    hintSquares,
+    activePromotion,
+    touch,
+  ]);
 
   // Handle clicking a square.
   const handleSquareClick = useCallback(
     ({ square }: { square: string; piece: unknown }) => {
-      if (!isDraggable) return;
+      if (!isDraggable) {
+        onInspectSquare?.(square as Square);
+        return;
+      }
 
       if (activePromotion) {
         setPendingPromotion(null);
@@ -416,6 +441,7 @@ export default function ChessBoard({
     },
     [
       isDraggable,
+      onInspectSquare,
       activePromotion,
       position,
       selectedSquare,

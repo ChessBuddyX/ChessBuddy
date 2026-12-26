@@ -1,6 +1,6 @@
 import Engine from "@/app/stockfish/engine";
 import { analyzePosition, getTerminalPosition, getBestCandidate } from "@/backend/lib/game-review/engine/engineHelpers";
-import { ENGINE_VERSION, REVIEW_DEPTH, REVIEW_MULTIPV } from "@/backend/lib/game-review/config";
+import { ENGINE_VERSION, REVIEW_MULTIPV, type ReviewDepth } from "@/backend/lib/game-review/config";
 import type { EnginePosition } from "@/backend/lib/game-review/types";
 
 export function workerCount(cores = navigator.hardwareConcurrency || 2) {
@@ -36,8 +36,8 @@ export async function mapLimited<T, R>(
 
 // Fixed-size browser cache. Collisions replace entries but never match a
 // different FEN, engine, depth or line count. Storage is optional.
-function cacheFor(fen: string) {
-    const key = [ENGINE_VERSION, REVIEW_DEPTH, REVIEW_MULTIPV, fen].join('|');
+function cacheFor(fen: string, depth: ReviewDepth) {
+    const key = [ENGINE_VERSION, depth, REVIEW_MULTIPV, fen].join('|');
     let hash = 0;
     for (const char of key) hash = Math.imul(hash, 31) + char.charCodeAt(0) | 0;
     const slot = 'chessbuddy.review.v1.' + (hash & 511);
@@ -66,6 +66,7 @@ function cacheFor(fen: string) {
 
 export async function reviewPositions(
     positions: { fen: string; uci?: string }[],
+    depth: ReviewDepth,
     signal: AbortSignal, progress: (completed: number) => void,
     limit = workerCount(),
 ) {
@@ -75,11 +76,11 @@ export async function reviewPositions(
     let completed = 0;
     try {
         return await mapLimited(positions, limit, signal, async ({ fen, uci }, slot) => {
-            const cache = cacheFor(fen);
+            const cache = cacheFor(fen, depth);
             let result = (uci && getTerminalPosition(fen, uci)) || cache.read();
             if (!result) {
                 const engine = engines[slot] ??= new Engine();
-                result = await analyzePosition(engine, fen, REVIEW_DEPTH, REVIEW_MULTIPV);
+                result = await analyzePosition(engine, fen, depth, REVIEW_MULTIPV);
                 signal.throwIfAborted();
                 cache.write(result);
             }

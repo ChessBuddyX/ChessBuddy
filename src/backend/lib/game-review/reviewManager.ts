@@ -1,3 +1,5 @@
+import type { ReviewDepth } from "./config";
+
 export type ReviewJobStatus =
   | "queued"
   | "running"
@@ -23,6 +25,7 @@ export interface ReviewJobProgress {
 export interface ReviewJob {
   id: string;
   gameId: string;
+  depth: ReviewDepth;
   mainlineSignature: string;
   status: ReviewJobStatus;
   progress: ReviewJobProgress;
@@ -32,6 +35,7 @@ export interface ReviewJob {
 }
 
 export interface ReviewJobExecutionContext {
+  depth: ReviewDepth;
   signal: AbortSignal;
   onProgress: (progress: Partial<ReviewJobProgress>) => void;
 }
@@ -79,12 +83,14 @@ class ReviewManager {
 
   enqueue = ({
     gameId,
+    depth,
     mainlineSignature,
     totalMoves,
     execute,
     
   }: {
     gameId: string;
+    depth: ReviewDepth;
     mainlineSignature: string;
     totalMoves: number;
     execute: ReviewJobExecutor;
@@ -106,6 +112,7 @@ class ReviewManager {
     const job: ReviewJob = {
       id,
       gameId,
+      depth,
       mainlineSignature,
       status: "queued",
       progress: {
@@ -148,7 +155,7 @@ class ReviewManager {
       return;
     }
 
-    if (entry.job.status === "running") {
+    if (entry.job.status === "running" && entry.job.progress.phase !== "saving") {
       // Abort the running analysis. Its finally block releases the slot.
       entry.controller?.abort();
     }
@@ -214,6 +221,7 @@ class ReviewManager {
 
     try {
       await entry.execute({
+        depth: entry.job.depth,
         signal: controller.signal,
 
         onProgress: (progress) => {

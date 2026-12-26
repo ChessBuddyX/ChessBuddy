@@ -2,6 +2,7 @@
 
 import {
   Check,
+  ChevronDown,
   Crown,
   House,
   LoaderCircle,
@@ -10,7 +11,7 @@ import {
   Star,
 } from "lucide-react";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import PuzzleHouse from "./PuzzleHouse";
 
@@ -18,16 +19,113 @@ import type { VillagePuzzle } from "@/types/puzzle";
 
 interface PracticeVillageProps {
   puzzles: VillagePuzzle[];
-  batchNumber: number;
+  level: number;
+  currentLevel: number;
+  levelCount: number;
+  puzzleRating: number;
+  onLevelChange: (level: number) => void;
   loading: boolean;
   error: string | null;
   onSelect: (entry: VillagePuzzle) => void;
   onRetry: () => void;
 }
 
+function LevelPicker({
+  level, currentLevel, levelCount, onLevelChange, loading,
+}: Pick<PracticeVillageProps, "level" | "currentLevel" | "levelCount" | "onLevelChange" | "loading">) {
+  const id = useId();
+  const panel = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const close = () => panel.current?.hidePopover();
+    window.addEventListener("resize", close);
+    return () => window.removeEventListener("resize", close);
+  }, []);
+
+  return (
+    <>
+      <button
+        ref={trigger}
+        type="button"
+        popoverTarget={id}
+        disabled={loading}
+        aria-label={`Choose level, Level ${level}`}
+        className="relative h-10 w-28 rounded-lg border border-border bg-surface-elevated text-center text-xs font-semibold text-foreground lg:h-8"
+        onClick={(event) => {
+          if (!panel.current) return;
+          const rect = event.currentTarget.getBoundingClientRect();
+          panel.current.style.left = `${rect.left}px`;
+          panel.current.style.top = `${rect.bottom + 4}px`;
+          panel.current.style.maxHeight = `min(22rem, ${window.innerHeight - rect.bottom - 16}px)`;
+        }}
+      >
+        Level {level}
+        <ChevronDown size={14} aria-hidden className="absolute right-2 top-1/2 -translate-y-1/2" />
+      </button>
+      <div
+        id={id}
+        ref={panel}
+        popover="auto"
+        role="group"
+        aria-label="Practice levels"
+        className="fixed inset-auto m-0 w-28 overflow-y-auto rounded-lg border border-border bg-surface py-1 text-center text-xs text-foreground shadow-xl [scrollbar-gutter:stable_both-edges]"
+        onToggle={(event) => {
+          if (event.newState !== "open") return;
+          const selected = event.currentTarget.querySelector<HTMLButtonElement>("[aria-current]");
+          selected?.focus({ preventScroll: true });
+          selected?.scrollIntoView({ block: "center" });
+        }}
+        onKeyDown={(event) => {
+          const buttons = Array.from(event.currentTarget.querySelectorAll("button"));
+          const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
+          const positions: Record<string, number> = {
+            ArrowUp: Math.max(0, index - 1),
+            ArrowDown: Math.min(buttons.length - 1, index + 1),
+            Home: 0,
+            End: buttons.length - 1,
+          };
+          if (Object.hasOwn(positions, event.key)) {
+            event.preventDefault();
+            buttons[positions[event.key]]?.focus();
+          }
+        }}
+      >
+        {[
+          { label: "Unlocked", first: 1, last: currentLevel },
+          { label: "Locked", first: currentLevel + 1, last: levelCount },
+        ].map(({ label, first, last }) => first <= last && (
+          <div key={label} role="group" aria-label={label}>
+            <div className="py-2 text-center font-bold text-muted">{label}</div>
+            {Array.from({ length: last - first + 1 }, (_, i) => first + i).map((number) => (
+              <button
+                key={number}
+                type="button"
+                aria-current={level === number ? "true" : undefined}
+                className="block min-h-10 w-full rounded-md text-center tabular-nums hover:bg-surface-elevated focus-visible:-outline-offset-2 aria-[current=true]:bg-gold/15 aria-[current=true]:font-semibold aria-[current=true]:text-gold lg:min-h-8"
+                onClick={() => {
+                  panel.current?.hidePopover();
+                  trigger.current?.focus();
+                  if (number !== level) onLevelChange(number);
+                }}
+              >
+                Level {number}
+              </button>
+            ))}
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
 export default function PracticeVillage({
   puzzles,
-  batchNumber,
+  level,
+  currentLevel,
+  levelCount,
+  puzzleRating,
+  onLevelChange,
   loading,
   error,
   onSelect,
@@ -43,9 +141,9 @@ export default function PracticeVillage({
 
   const currentEntry = puzzles.find((entry) => entry.status === "unlocked");
 
-  // If every house is completed, position the view at the last house.
+  const preview = level > currentLevel;
   const scrollTargetId =
-    currentEntry?.puzzleId ?? puzzles[puzzles.length - 1]?.puzzleId ?? null;
+    currentEntry?.puzzleId ?? puzzles[preview ? 0 : puzzles.length - 1]?.puzzleId ?? null;
 
   const progress = puzzles.length ? (completedCount / puzzles.length) * 100 : 0;
 
@@ -92,17 +190,26 @@ export default function PracticeVillage({
     if (!loading && !error && scrollTargetId) centerHouse(false);
   }, [loading, error, scrollTargetId, listView]);
 
+  const target = 300 + level * 100;
   const ready = !loading && !error && puzzles.length > 0;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border bg-surface">
-      {ready && (
+      {puzzles.length > 0 && (
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-border p-3 sm:px-5">
-          <div className="min-w-36 flex-1">
+          <LevelPicker
+            level={level}
+            currentLevel={currentLevel}
+            levelCount={levelCount}
+            onLevelChange={onLevelChange}
+            loading={loading}
+          />
+          <div className="min-w-48 flex-1">
             <div className="mb-2 flex flex-wrap justify-between gap-1 text-xs font-medium">
-              <span className="text-purple">Batch {batchNumber || 1}</span>
-              <span className="text-foreground">
-                {completedCount} of {puzzles.length} complete
+              <span className="text-purple">{target - 100}–{target}</span>
+              <span className="text-gold">Your rating {puzzleRating}</span>
+              <span className="text-foreground" aria-live="polite">
+                {preview ? `Complete Level ${level - 1} to unlock` : `${completedCount} of ${puzzles.length} complete`}
               </span>
             </div>
             <progress
@@ -122,10 +229,13 @@ export default function PracticeVillage({
             <button
               type="button"
               className="flex min-h-10 items-center gap-1 rounded-lg border border-gold/30 bg-gold/5 px-3 text-gold"
-              onClick={() => centerHouse()}
+              disabled={loading}
+              onClick={() => level === currentLevel ? centerHouse() : onLevelChange(currentLevel)}
             >
               <Sparkles size={14} aria-hidden />
-              {currentEntry
+              {level !== currentLevel
+                ? `My level · ${currentLevel}`
+                : currentEntry
                 ? "House " + (currentEntry.position + 1)
                 : "Last house"}
             </button>
@@ -303,7 +413,7 @@ export default function PracticeVillage({
               </div>
 
               <p className="mt-2 whitespace-nowrap text-[11px] font-bold uppercase tracking-[0.2em] text-purple-200">
-                Village finish
+                Reach {target}
               </p>
             </div>
 
@@ -346,7 +456,7 @@ export default function PracticeVillage({
               </div>
 
               <p className="mt-2 whitespace-nowrap text-[11px] font-bold uppercase tracking-[0.22em] text-amber-300">
-                Start here
+                {preview ? "Locked" : "Start here"}
               </p>
             </div>
           </div>

@@ -1,5 +1,14 @@
 
 import { Types } from "mongoose";
+import type { ChessMoveData } from "./chess/game";
+
+// Included in the details response from the saved game, not duplicated in MongoDB.
+export interface ReviewPosition {
+  nodeId: string;
+  fen: string;
+  move: Pick<ChessMoveData, "from" | "to" | "color" | "piece" | "san" | "promotion"> | null;
+}
+
 export const CLASSIFICATIONS = [
   "brilliant",
   "great",
@@ -29,6 +38,109 @@ export interface PieceActivityAnalysis {
   restriction: number;
 }
 
+
+export interface SpaceControlPiecePair {
+  firstSquare: string;
+  secondSquare: string;
+}
+
+export interface SpaceControlEvidence {
+  controlledSquares: string[];
+  stableSquares: string[];
+  contestedSquares: string[];
+
+  unstableFriendlyPieces: string[];
+  defendedFriendlyPieces: string[];
+  attackedFriendlyPieces: string[];
+
+  connectedPiecePairs: SpaceControlPiecePair[];
+  isolatedPieces: string[];
+
+  advancedPawns: string[];
+  supportedAdvancedPawns: string[];
+  unsupportedAdvancedPawns: string[];
+  passedPawns: string[];
+
+  pressuredOpponentPieces: string[];
+}
+
+export interface SpaceControlMetrics {
+   score: number;
+  squareInfluence: number;
+  controlStability: number;
+  pieceCoordination: number;
+  pawnSpace: number;
+  opponentRestriction: number;
+  centralControl: number;
+  territoryControl: number;
+}
+
+export interface SpaceControlSnapshot extends SpaceControlMetrics {
+  nodeId: string;
+  ply: number;
+  fen: string;
+  evidence: SpaceControlEvidence;
+}
+
+export interface SpaceControlAnalysis extends SpaceControlMetrics {
+  sampledPositions: number;
+  timeline: SpaceControlSnapshot[];
+}
+
+export interface DevelopmentMetricScores {
+  minorDevelopment: number;
+  kingSafety: number;
+  rookActivity: number;
+  queenActivity: number;
+  moveEfficiency: number;
+}
+
+export type DevelopmentMetricKey = keyof DevelopmentMetricScores;
+
+export type DevelopmentHighlightedSquares = Record<
+  DevelopmentMetricKey,
+  string[]
+>;
+
+export interface DevelopmentSnapshot extends DevelopmentMetricScores {
+  nodeId: string;
+  ply: number;
+  fen: string;
+  score: number;
+
+  minorPiecesDeveloped: number;
+  minorPiecesAvailable: number;
+
+  castled: boolean;
+  rooksConnected: boolean;
+  queenDeveloped: boolean;
+  repeatedPieceMoves: number;
+
+  // Separate board evidence for each Development metric.
+  highlightedSquaresByMetric: DevelopmentHighlightedSquares;
+
+  // Retained for compatibility with existing saved data.
+  highlightedSquares: string[];
+
+  explanation: string;
+}
+export interface DevelopmentAnalysis extends DevelopmentMetricScores {
+  score: number;
+  sampledPositions: number;
+  completed: boolean;
+  completionPly: number | null;
+
+  minorPiecesDeveloped: number;
+  minorPiecesAvailable: number;
+
+  castled: boolean;
+  rooksConnected: boolean;
+  queenDeveloped: boolean;
+  repeatedPieceMoves: number;
+
+  timeline: DevelopmentSnapshot[];
+}
+
 export type TacticalColor = "w" | "b";
 
 export type TacticalEventType =
@@ -38,17 +150,29 @@ export type TacticalEventType =
   | "punishment";
 
 export interface TacticalPlayEvent {
+  nodeId: string;
+  fen: string;
   ply: number;
   color: TacticalColor;
   type: TacticalEventType;
+
+  // Percentage of expected points retained.
   score: number;
-  weight: number;
+
   bestMoveUci: string;
   playedMoveUci: string;
+
+  bestLineUci: string[];
+  playedLineUci: string[];
+
+  bestExpectedPoints: number;
+  playedExpectedPoints: number;
   evaluationLoss: number;
+
+  missedOpportunity: boolean;
+  playedBestMove: boolean;
   description: string;
 }
-
 export interface TacticalPlayAnalysis {
   // null means there were no measurable tactical opportunities.
   score: number | null;
@@ -97,8 +221,8 @@ export interface GameAnalysisBreakdown {
     pawnStructure: PawnStructureAnalysis;
     kingSafety: Record<string, unknown>;
     positionalPlay: Record<string, unknown>;
-    spaceControl: Record<string, unknown>;
-    development: Record<string, unknown>;
+    spaceControl: SpaceControlAnalysis;
+development: DevelopmentAnalysis;
 }
 
 export const PAWN_STRUCTURE_FEATURES = [
@@ -186,6 +310,7 @@ export interface GameReviewMove {
 // ─── Player review ───────────────────────────────────────────
 
 export interface PlayerReview {
+  aiReport?: GameAIReport;
   accuracy: number;
   counts: ClassificationCounts;
   phases: PlayerPhaseReview;

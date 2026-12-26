@@ -37,6 +37,7 @@ export interface Puzzle {
   } | null;
   solutionMoves: string[];
   rating: number;
+  plays?: number;
   difficulty: PuzzleDifficulty;
   themes: string[];
   source: PuzzleSource;
@@ -91,6 +92,7 @@ export interface JourneyProgress {
 // ─── Practice Queue ─────────────────────────────────────────
 
 export interface PracticeQueueProgress {
+  rated?: boolean;
   batchNumber: number;
   puzzleIds: Types.ObjectId[];
   completedPuzzleIds: Types.ObjectId[];
@@ -104,6 +106,7 @@ export interface UserPuzzleProgress {
   userId: Types.ObjectId;
   dailyCompletions: DailyPuzzleCompletion[];
   journey: JourneyProgress[];
+  puzzleRating?: number;
   practiceQueue: PracticeQueueProgress;
   totalSolved: number;
   totalAttempted: number;
@@ -143,6 +146,7 @@ export interface PuzzleData {
   fen: string;
   rating: number;
   themes: string[];
+  lichessRating?: number;
   plays: number;
   solution: string[];
   initialPly: number;
@@ -162,6 +166,10 @@ export interface PracticeBatchPuzzle
 
 export interface PracticeBatchResponse {
   batchNumber: number;
+  currentLevel: number;
+  levelCount: number;
+  puzzleRating: number;
+  lockedRatings: number[];
   puzzles: PracticeBatchPuzzle[];
 }
 
@@ -177,6 +185,7 @@ export interface DailyCompleteResponse {
 }
 
 export interface PuzzleCompleteResponse {
+  milestone?: number;
   success: boolean;
   solved: boolean;
   message: string;

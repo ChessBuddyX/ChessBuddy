@@ -50,6 +50,7 @@ async function run(mode) {
     } = require("../src/app/hooks/review/reviewPool.ts");
     results = await reviewPositions(
       tasks,
+      20,
       new AbortController().signal,
       () => {},
       3,
@@ -77,6 +78,7 @@ async function tactical() {
     game.move(uci);
     const [before, after] = await reviewPositions(
       [{ fen }, { fen: game.fen(), uci }],
+      20,
       new AbortController().signal,
       () => {},
       2,
@@ -100,6 +102,12 @@ async function integration() {
   const {
     executeGameReview,
   } = require("../src/app/hooks/review/useGameReviewAnalysis.ts");
+  const { createHash } = require("node:crypto");
+  const { getMainline } = require("../src/backend/lib/games/getMainline.ts");
+  const { saveGameReview } = require("../src/backend/lib/game-review/saveGameReview.ts");
+  const Game = require("../src/backend/models/Game.ts").default;
+  const GameReview = require("../src/backend/models/GameReview.ts").default;
+  require("../src/backend/lib/mongodb.ts").connectDB = async () => {};
   const axios = require("axios");
   const data = new Map();
   global.localStorage = {
@@ -119,14 +127,49 @@ async function integration() {
       afterFen: move.after,
     };
   });
+  const nodes = { root: { id: "root", fen: startingFen } };
+  let parentId = "root";
+  for (const { nodeId, move, afterFen } of moves) {
+    nodes[parentId].mainChildId = nodeId;
+    nodes[nodeId] = { id: nodeId, parentId, move, fen: afterFen };
+    parentId = nodeId;
+  }
+  const mainline = getMainline(nodes);
+  const signature = createHash("sha256").update(mainline.signaturePayload).digest("hex");
+  const gameId = "1234567890abcdef12345678";
+  const userId = "1234567890abcdef12345679";
   const saved = [];
+  const record = { gameId, userId };
+  // Only stub the database boundary. Exercise the real payload validation and update.
+  Game.findOne = async () => ({ _id: gameId, toObject: () => ({ nodes }) });
+  GameReview.findOneAndUpdate = async (filter, update, options) => {
+    assert.deepEqual(filter, { gameId, userId });
+    assert.equal(options.upsert, true);
+    Object.assign(record, update.$set);
+    for (const field of Object.keys(update.$unset)) delete record[field];
+    await new GameReview(record).validate();
+    return record;
+  };
+  const save = (body) => saveGameReview(
+    { json: async () => body }, { userId }, { params: Promise.resolve({ gameId }) },
+  );
+  const depths = [20, 24, 20];
+  const explanationDepths = [];
   axios.post = async (url, body) => {
-    if (url.endsWith("/review")) saved.push(body);
+    if (url.endsWith("/review")) {
+      const response = await save(body);
+      assert.equal(response.status, 200, await response.text());
+      saved.push(body);
+    } else {
+      explanationDepths.push(body.engineAfter.depth);
+    }
     return { data: { explanation: { verdict: "Test verdict" } } };
   };
-  for (let i = 0; i < 2; i++) {
+  for (const [i, depth] of depths.entries()) {
     const progress = [];
-    await executeGameReview("test", { startingFen, moves }, "test-signature", {
+    explanationDepths.length = 0;
+    await executeGameReview(gameId, mainline, signature, {
+      depth,
       signal: new AbortController().signal,
       onProgress: (p) => progress.push(p.percent),
     });
@@ -135,16 +178,23 @@ async function integration() {
       [...progress].sort((a, b) => a - b),
     );
     assert.equal(progress.at(-1), 100);
-    assert.equal(saved[i].depth, 20);
+    assert.equal(saved[i].depth, depth);
+    assert.equal(record.depth, depth);
+    assert.equal(record.white.aiReport, undefined);
+    assert.equal(record.black.aiReport, undefined);
+    assert.ok(explanationDepths.every(value => value === depth));
+    record.white.aiReport = record.black.aiReport = { summary: "Previous coaching" };
     assert.equal(saved[i].multiPV, 2);
     assert.deepEqual(
       saved[i].moves.map((m) => m.classification),
       ["brilliant", "best", "best"],
     );
   }
-  assert.deepEqual(saved[0], saved[1]);
+  assert.deepEqual(saved[0], saved[2]);
+  assert.equal((await save({ ...saved[0], depth: 21 })).status, 400);
+  assert.equal(record.depth, 20);
   console.log(
-    "Full review and repeat review passed",
+    "Basic → Advanced → Basic review replacement passed",
     saved[0].moves.map((m) => m.classification),
   );
 }

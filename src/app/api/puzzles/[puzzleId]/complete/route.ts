@@ -196,6 +196,18 @@ export const POST = withAuth<[RouteContext]>(
           });
         }
 
+        const queue = userProgress.practiceQueue;
+        const position = queue.completedPuzzleIds.length;
+        if (queue.rated && queue.puzzleIds[position]?.toString() !== puzzleId) {
+          return NextResponse.json(
+            { success: false, message: "Complete the previous house first." },
+            { status: 409 },
+          );
+        }
+        const milestone = solved && queue.rated && position === 9
+          ? 300 + queue.batchNumber * 100
+          : undefined;
+
         if (solved) {
           const updateResult =
             await UserPuzzleProgressModel.updateOne(
@@ -207,6 +219,7 @@ export const POST = withAuth<[RouteContext]>(
                 },
               },
               {
+                ...(milestone && { $set: { puzzleRating: milestone } }),
                 $addToSet: {
                   "practiceQueue.completedPuzzleIds": puzzleObjectId,
                 },
@@ -283,6 +296,7 @@ export const POST = withAuth<[RouteContext]>(
           success: true,
           solved,
           alreadyCompleted: false,
+          milestone,
           message: solved
             ? "Puzzle solved successfully"
             : "Incorrect solution. Try again.",

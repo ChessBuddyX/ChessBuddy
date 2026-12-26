@@ -20,9 +20,10 @@ import {
   createTacticalPlayAccumulator,
   addTacticalPlaySample,
   finalizeTacticalPlay,
-  TACTICAL_OPPONENT_ERROR_THRESHOLD,
-} from "@/backend/lib/game-review/analysis/tacticalPlayAnalysis";
+} from "@/backend/lib/game-review/analysis/tactical-play/tacticalPlayAnalysis";
 
+import { analyzeGameSpaceControl } from "@/backend/lib/game-review/analysis/space-control/spaceControlAnalysis";
+import { analyzeGameDevelopment } from "@/backend/lib/game-review/analysis/developmentAnalysis";
 import { detectGamePhase } from "@/backend/lib/game-review/analysis/gamePhaseAnalysis";
 
 import { createPawnStructureSnapshot } from "@/backend/lib/game-review/analysis/pawnStructureAnalysis";
@@ -82,7 +83,7 @@ import type {
 import {
   ENGINE_VERSION,
   ANALYSIS_VERSION,
-  REVIEW_DEPTH,
+  type ReviewDepth,
   REVIEW_MULTIPV,
   MAX_CRITICAL_MOMENTS,
   PAWN_SNAPSHOT_INTERVAL,
@@ -112,7 +113,7 @@ interface UseGameReviewAnalysisResult {
   isQueued: boolean;
   error: string | null;
   job: ReviewJob | undefined;
-  startAnalysis: () => Promise<void>;
+  startAnalysis: (depth: ReviewDepth) => Promise<void>;
   cancelAnalysis: () => void;
 }
 
@@ -156,7 +157,7 @@ export async function executeGameReview(
   mainlineSignature: string,
   context: ReviewJobExecutionContext,
 ): Promise<void> {
-  const { signal, onProgress } = context;
+  const { depth, signal, onProgress } = context;
 
   const throwIfCancelled = () => {
     if (signal.aborted) {
@@ -185,6 +186,7 @@ export async function executeGameReview(
       { fen: mainline.startingFen },
       ...mainline.moves.map((move) => ({ fen: move.afterFen, uci: move.uci })),
     ],
+    depth,
     signal,
     (completed) => {
       const currentMove = completed - 1;
@@ -335,7 +337,15 @@ export async function executeGameReview(
     // GAME PHASE
     // --------------------------------------
 
-    const phase = detectGamePhase(move.beforeFen, move.ply);
+    // Retreats and promotions cannot restart an earlier phase.
+    const detectedPhase = detectGamePhase(move.beforeFen, move.ply);
+    const previousPhase = accuracyRecords.at(-1)?.phase;
+    const phase =
+      previousPhase === "endgame"
+        ? "endgame"
+        : previousPhase === "middlegame" && detectedPhase === "opening"
+          ? "middlegame"
+          : detectedPhase;
 
     // --------------------------------------
     // BOOK MOVE DETECTION
@@ -373,10 +383,11 @@ export async function executeGameReview(
     const bestScore = beforePosition.best.score;
     const bestMate = beforePosition.best.mate;
 
-    const playedScore = -afterPosition.best.score;
-
-    const playedMate =
-      afterPosition.best.mate === null ? null : -afterPosition.best.mate;
+    // The pool returns no candidates for a terminal position. Its exact
+    // result takes precedence over the move's finite-depth MultiPV score.
+    const terminal = afterPosition.candidates.length === 0;
+    const playedScore = terminal ? afterEvaluation : playedCandidate.score;
+    const playedMate = terminal ? afterMate : playedCandidate.mate;
 
     const moveAccuracy = calculateMoveAccuracy(
       bestScore,
@@ -420,6 +431,7 @@ export async function executeGameReview(
     // --------------------------------------
 
     addTacticalPlaySample(tacticalPlayAccumulator, {
+      nodeId: move.nodeId,
       fen: move.beforeFen,
       ply: move.ply,
       color: move.move.color,
@@ -428,6 +440,7 @@ export async function executeGameReview(
       bestLineUci: beforeBest.pv,
 
       playedMoveUci: move.uci,
+      playedLineUci: terminal ? [move.uci] : playedCandidate.pv,
 
       bestScore,
       bestMate,
@@ -435,14 +448,10 @@ export async function executeGameReview(
       playedScore,
       playedMate,
 
-      classification: result.classification,
-
-      expectedPointsLoss,
-
       opponentMadeTacticalError,
     });
     opponentMadeTacticalError =
-      expectedPointsLoss >= TACTICAL_OPPONENT_ERROR_THRESHOLD;
+      result.classification === "mistake" || result.classification === "blunder";
 
     // --------------------------------------
     // WHITE PERSPECTIVE EVALUATIONS
@@ -486,6 +495,7 @@ export async function executeGameReview(
 
     if (criticalMoment) {
       const explanationRequest = buildCriticalMomentExplanationRequest({
+        depth,
         move,
         classification: result.classification,
         afterPosition,
@@ -626,14 +636,21 @@ export async function executeGameReview(
   // BUILD PLAYER ANALYSIS
   // ------------------------------------------
 
+  const spaceControl = analyzeGameSpaceControl(mainline);
+  const development = analyzeGameDevelopment(mainline);
+
   const whiteAnalysis = createGameAnalysisBreakdown(
     whitePieceActivity,
     whiteTacticalPlay,
+    spaceControl.white,
+    development.white,
   );
 
   const blackAnalysis = createGameAnalysisBreakdown(
     blackPieceActivity,
     blackTacticalPlay,
+    spaceControl.black,
+    development.black,
   );
 
   // ------------------------------------------
@@ -651,7 +668,7 @@ export async function executeGameReview(
   const reviewPayload: ReviewSavePayload = {
     engineVersion: ENGINE_VERSION,
     analysisVersion: ANALYSIS_VERSION,
-    depth: REVIEW_DEPTH,
+    depth,
     multiPV: REVIEW_MULTIPV,
 
     whiteAccuracy: calculateGameAccuracy(
@@ -823,7 +840,7 @@ export function useGameReviewAnalysis({
   // START ANALYSIS
   // ----------------------------------------------
 
-  const startAnalysis = useCallback(async () => {
+  const startAnalysis = useCallback(async (depth: ReviewDepth) => {
     if (!gameId || !enabled) return;
 
     if (!mainline) {
@@ -851,6 +868,7 @@ export function useGameReviewAnalysis({
 
     enqueueReview({
       gameId,
+      depth,
       mainlineSignature: signature,
       totalMoves: mainline.moves.length,
       execute: (context) =>
