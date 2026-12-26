@@ -111,7 +111,7 @@ export default function PracticeVillage({
               max={puzzles.length}
               className="sr-only"
             />
-            <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
+            <div className="h-1.5 overflow-hidden rounded-full bg-foreground/10">
               <div
                 className="h-full rounded-full bg-linear-to-r from-purple to-gold"
                 style={{ width: progress + "%" }}
@@ -159,7 +159,7 @@ export default function PracticeVillage({
         className="relative min-h-0 flex-1 overflow-y-auto px-3 py-5 sm:px-6"
         style={{
           background:
-            "radial-gradient(ellipse at 50% 0%, #39264c 0%, #21162f 35%, #151020 75%, #100b19 100%)",
+            "radial-gradient(ellipse at 50% 0%, var(--surface-elevated) 0%, var(--surface) 55%, var(--background) 100%)",
         }}
       >
         {loading ? (
@@ -179,7 +179,7 @@ export default function PracticeVillage({
             <button
               type="button"
               onClick={onRetry}
-              className="mt-4 rounded-xl border border-white/10 bg-white/6 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/10"
+              className="mt-4 rounded-xl border border-border bg-foreground/6 px-4 py-2 text-xs font-semibold text-foreground transition hover:bg-foreground/10"
             >
               Try again
             </button>
@@ -190,7 +190,7 @@ export default function PracticeVillage({
               <House size={32} className="text-purple-200" />
             </div>
 
-            <h3 className="mt-4 text-base font-bold text-[#f7f0e5]">
+            <h3 className="mt-4 text-base font-bold text-foreground">
               Your village is waiting
             </h3>
 
@@ -270,7 +270,7 @@ export default function PracticeVillage({
               <path
                 d={roadPath}
                 fill="none"
-                stroke="#090710"
+                stroke="var(--background)"
                 strokeWidth="43"
                 strokeLinecap="round"
                 opacity=".25"

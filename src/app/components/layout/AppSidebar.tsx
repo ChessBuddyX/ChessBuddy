@@ -15,6 +15,7 @@ import {
   Library,
   LoaderCircle,
   Menu,
+  Palette,
   Puzzle,
   ScanSearch,
   Sparkles,
@@ -40,6 +41,7 @@ const navigationGroups: { title: string; items: NavItem[] }[] = [
       { label: "Play Chess", href: "/play", icon: Swords },
       { label: "Analysis", href: "/#analysis", icon: ScanSearch },
       { label: "Learn", href: "/#learn", icon: GraduationCap },
+      { label: "Themes", href: "/test", icon: Palette },
     ],
   },
   {

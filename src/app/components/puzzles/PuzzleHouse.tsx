@@ -94,7 +94,7 @@ export default function PuzzleHouse({
         <Icon size={15} aria-hidden />
       </span>
       <span
-        className={`relative mt-1 w-full rounded-xl border bg-[#171020] px-2 py-2 text-xs ${active ? "border-gold/70" : "border-border"}`}
+        className={`relative mt-1 w-full rounded-xl border bg-surface px-2 py-2 text-xs ${active ? "border-gold/70" : "border-border"}`}
       >
         <span className="block text-sm font-semibold text-foreground">
           House {entry.position + 1}

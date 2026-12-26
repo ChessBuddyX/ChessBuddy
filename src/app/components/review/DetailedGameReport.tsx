@@ -595,7 +595,7 @@ function AccuracyCard({
               cy="40"
               r={radius}
               fill="none"
-              stroke={isWhite ? "#facc15" : "#a855f7"}
+              stroke={isWhite ? "var(--gold)" : "var(--purple)"}
               strokeWidth="6"
               strokeLinecap="round"
               strokeDasharray={circumference}
@@ -920,7 +920,7 @@ function PlayerColorSwitch({
             onClick={() => onChange(color)}
             className={`rounded-md px-5 py-2 text-xs font-semibold capitalize transition-colors ${
               selectedColor === color
-                ? "bg-purple text-white"
+                ? "bg-purple text-primary-foreground"
                 : "text-muted hover:text-foreground"
             }`}
           >
@@ -967,7 +967,7 @@ function PieceActivityCard({ activity }: { activity: PieceActivityAnalysis }) {
   ];
 
   return (
-    <div className="rounded-2xl border border-white/10 bg-[#151020] p-5">
+    <div className="rounded-2xl border border-border bg-surface p-5">
       <button
         type="button"
         onClick={() => setIsExpanded((previous) => !previous)}
@@ -975,16 +975,16 @@ function PieceActivityCard({ activity }: { activity: PieceActivityAnalysis }) {
         aria-expanded={isExpanded}
       >
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium text-white/60">Piece Activity</p>
+          <p className="text-sm font-medium text-foreground/60">Piece Activity</p>
 
           <p className="mt-1 text-xs text-muted">
             Overall game-wide performance
           </p>
 
           {/* Overall performance bar */}
-          <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/10">
+          <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-foreground/10">
             <div
-              className="h-full rounded-full bg-[#facc15] transition-all duration-500"
+              className="h-full rounded-full bg-gold transition-all duration-500"
               style={{
                 width: `${Math.max(0, Math.min(100, activity.score))}%`,
               }}
@@ -993,7 +993,7 @@ function PieceActivityCard({ activity }: { activity: PieceActivityAnalysis }) {
         </div>
 
         <div className="flex shrink-0 items-center gap-3">
-          <span className="text-3xl font-semibold tabular-nums text-white">
+          <span className="text-3xl font-semibold tabular-nums text-foreground">
             {Math.round(activity.score)}%
           </span>
 
@@ -1006,20 +1006,20 @@ function PieceActivityCard({ activity }: { activity: PieceActivityAnalysis }) {
       </button>
 
       {isExpanded && (
-        <div className="mt-5 space-y-4 border-t border-white/10 pt-4">
+        <div className="mt-5 space-y-4 border-t border-border pt-4">
           {metrics.map((metric) => (
             <div key={metric.label}>
               <div className="mb-1.5 flex items-center justify-between">
-                <span className="text-sm text-white/65">{metric.label}</span>
+                <span className="text-sm text-foreground/65">{metric.label}</span>
 
-                <span className="text-sm font-medium tabular-nums text-white">
+                <span className="text-sm font-medium tabular-nums text-foreground">
                   {Math.round(metric.value)}%
                 </span>
               </div>
 
-              <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
+              <div className="h-1.5 overflow-hidden rounded-full bg-foreground/10">
                 <div
-                  className="h-full rounded-full bg-[#b99bff] transition-all duration-300"
+                  className="h-full rounded-full bg-purple transition-all duration-300"
                   style={{
                     width: `${Math.max(0, Math.min(100, metric.value))}%`,
                   }}
@@ -1125,7 +1125,7 @@ function TacticalPlayCard({
   }
 
   return (
-    <div className="rounded-2xl border border-white/10 bg-[#151020] p-5">
+    <div className="rounded-2xl border border-border bg-surface p-5">
       <button
         type="button"
         onClick={() => setIsExpanded((previous) => !previous)}
@@ -1133,7 +1133,7 @@ function TacticalPlayCard({
         aria-expanded={isExpanded}
       >
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium text-white/60">Tactical Play</p>
+          <p className="text-sm font-medium text-foreground/60">Tactical Play</p>
 
           <p className="mt-1 text-xs text-muted">
             {hasScore
@@ -1141,9 +1141,9 @@ function TacticalPlayCard({
               : "No scored opportunities · N/A"}
           </p>
 
-          <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/10">
+          <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-foreground/10">
             <div
-              className="h-full rounded-full bg-[#b99bff] transition-all duration-500"
+              className="h-full rounded-full bg-purple transition-all duration-500"
               style={{
                 width: `${hasScore ? getSafeAccuracy(score) : 0}%`,
               }}
@@ -1152,7 +1152,7 @@ function TacticalPlayCard({
         </div>
 
         <div className="flex shrink-0 items-center gap-3">
-          <span className="text-3xl font-semibold tabular-nums text-white">
+          <span className="text-3xl font-semibold tabular-nums text-foreground">
             {hasScore ? `${Math.round(score)}%` : "—"}
           </span>
 
@@ -1165,7 +1165,7 @@ function TacticalPlayCard({
       </button>
 
       {isExpanded && (
-        <div className="mt-5 space-y-5 border-t border-white/10 pt-4">
+        <div className="mt-5 space-y-5 border-t border-border pt-4">
           {/* CATEGORY SCORES */}
 
           <div>
@@ -1186,21 +1186,21 @@ function TacticalPlayCard({
                   <div key={metric.label}>
                     <div className="mb-1.5 flex items-center justify-between gap-3">
                       <div>
-                        <p className="text-sm text-white/70">{metric.label}</p>
+                        <p className="text-sm text-foreground/70">{metric.label}</p>
 
                         <p className="mt-0.5 text-xs text-muted">
                           {metric.description}
                         </p>
                       </div>
 
-                      <span className="shrink-0 text-sm font-medium tabular-nums text-white">
+                      <span className="shrink-0 text-sm font-medium tabular-nums text-foreground">
                         {hasMetricScore ? `${Math.round(value)}%` : "—"}
                       </span>
                     </div>
 
-                    <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
+                    <div className="h-1.5 overflow-hidden rounded-full bg-foreground/10">
                       <div
-                        className="h-full rounded-full bg-[#b99bff] transition-all duration-300"
+                        className="h-full rounded-full bg-purple transition-all duration-300"
                         style={{
                           width: `${value}%`,
                         }}
@@ -1223,13 +1223,13 @@ function TacticalPlayCard({
               {statistics.map((statistic) => (
                 <div
                   key={statistic.label}
-                  className="rounded-xl border border-white/5 bg-white/3 p-3"
+                  className="rounded-xl border border-foreground/5 bg-foreground/3 p-3"
                 >
                   <p className="text-xs leading-relaxed text-muted">
                     {statistic.label}
                   </p>
 
-                  <p className="mt-1 text-xl font-semibold tabular-nums text-white">
+                  <p className="mt-1 text-xl font-semibold tabular-nums text-foreground">
                     {getSafeCount(statistic.value)}
                   </p>
                 </div>
@@ -1255,7 +1255,7 @@ function TacticalPlayCard({
                 {events.map((event, index) => (
                   <div
                     key={`${event.ply}-${event.type}-${index}`}
-                    className="rounded-xl border border-white/5 bg-white/3 p-3"
+                    className="rounded-xl border border-foreground/5 bg-foreground/3 p-3"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
@@ -1263,12 +1263,12 @@ function TacticalPlayCard({
                           {event.type}
                         </span>
 
-                        <span className="text-xs font-medium text-white/65">
+                        <span className="text-xs font-medium text-foreground/65">
                           Move {getMoveNumber(event.ply)}
                         </span>
                       </div>
 
-                      <span className="text-xs font-semibold tabular-nums text-white/70">
+                      <span className="text-xs font-semibold tabular-nums text-foreground/70">
                         {Math.round(getSafeAccuracy(event.score))}%
                       </span>
                     </div>
@@ -1286,7 +1286,7 @@ function TacticalPlayCard({
                 ))}
               </div>
             ) : (
-              <p className="rounded-xl bg-white/3 px-3 py-4 text-center text-xs text-muted">
+              <p className="rounded-xl bg-foreground/3 px-3 py-4 text-center text-xs text-muted">
                 {tactical.sampledPositions && !tactical.opportunities
                   ? "No tactical opportunities in the sampled positions."
                   : "Event details are unavailable in this saved review."}
@@ -1358,7 +1358,7 @@ function PawnFeatureCard({ feature }: { feature: PawnStructureFeature }) {
         <span
           className={`rounded-md px-2 py-1 text-xs font-semibold ${
             feature.color === "white"
-              ? "bg-white/10 text-white"
+              ? "bg-foreground/10 text-foreground"
               : "bg-zinc-700/60 text-zinc-300"
           }`}
         >
@@ -2321,7 +2321,7 @@ export default function DetailedGameReport({
               onClick={() => setSelectedColor(color)}
               className={`cursor-pointer rounded-md px-3 py-1 text-xs font-semibold capitalize transition-colors ${
                 selectedColor === color
-                  ? "bg-purple text-white"
+                  ? "bg-purple text-primary-foreground"
                   : "text-muted hover:text-foreground"
               }`}
             >

@@ -1593,7 +1593,7 @@ export default function OpeningTrainer({
                 aria-hidden="true"
               />
 
-              <h1 className="min-w-0 wrap-break-word font-serif text-lg font-semibold leading-tight sm:text-xl">
+              <h1 className="min-w-0 wrap-break-word text-lg font-semibold leading-tight sm:text-xl">
                 {opening.name}
                 {mobile && <small>{isTrapBoardActive ? activeTrap?.title : selectedLine.variationName}</small>}
               </h1>

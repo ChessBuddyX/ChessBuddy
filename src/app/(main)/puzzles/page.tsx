@@ -1051,7 +1051,7 @@ function PuzzlesPageContent() {
     <div className={styles.page} data-village={village}>
       <div className="mx-auto flex h-full w-full max-w-7xl flex-col gap-3">
         <header className={styles.header}>
-          <h1 className="font-serif text-2xl font-semibold tracking-tight sm:text-3xl">
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
             {village
               ? "Puzzle Village"
               : isPracticeBoard

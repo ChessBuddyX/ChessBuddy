@@ -13,7 +13,7 @@ export default function AuthLayout({ children, mode }: AuthLayoutProps) {
         {/* Left branding panel */}
         <section className="relative hidden flex-col justify-between overflow-hidden border-r border-foreground/10 bg-foreground/2.5 p-10 lg:flex xl:p-14">
           <Link href="/" className="flex w-fit items-center gap-3">
-            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-700 text-2xl text-white">
+            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary text-2xl text-primary-foreground">
               ♞
             </span>
 
@@ -21,8 +21,8 @@ export default function AuthLayout({ children, mode }: AuthLayoutProps) {
           </Link>
 
           <div className="relative z-10 max-w-lg">
-            <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-emerald-700/20 bg-emerald-700/5 px-3 py-1.5 text-sm text-emerald-800 dark:text-emerald-400">
-              <span className="h-2 w-2 rounded-full bg-emerald-600" />
+            <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-3 py-1.5 text-sm text-primary">
+              <span className="h-2 w-2 rounded-full bg-primary" />
               Your chess journey starts here
             </div>
 
@@ -31,7 +31,7 @@ export default function AuthLayout({ children, mode }: AuthLayoutProps) {
               <br />
               Play smarter.
               <br />
-              <span className="text-emerald-700 dark:text-emerald-400">
+              <span className="text-primary">
                 Master chess.
               </span>
             </h1>
@@ -53,7 +53,7 @@ export default function AuthLayout({ children, mode }: AuthLayoutProps) {
                   key={item.label}
                   className="rounded-xl border border-foreground/10 bg-background/70 p-4"
                 >
-                  <div className="text-2xl text-emerald-700 dark:text-emerald-400">
+                  <div className="text-2xl text-primary">
                     {item.symbol}
                   </div>
 
@@ -87,7 +87,7 @@ export default function AuthLayout({ children, mode }: AuthLayoutProps) {
           {/* Mobile branding */}
           <div className="mb-12 flex items-center justify-between lg:hidden">
             <Link href="/" className="flex items-center gap-2.5">
-              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-700 text-xl text-white">
+              <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-xl text-primary-foreground">
                 ♞
               </span>
 

@@ -72,14 +72,14 @@ export default function PgnTextImport() {
                     placeholder="Paste PGN here..."
                     rows={1}
                     disabled={loading}
-                    className="min-h-9 flex-1 resize-y rounded-md border border-[#45443f] bg-[#1e1e1c] px-2 py-2 text-xs leading-relaxed text-[#e5e5e5] outline-none placeholder:text-[#77766f] focus:border-primary disabled:opacity-60"
+                    className="min-h-9 flex-1 resize-y rounded-md border border-border bg-background px-2 py-2 text-xs leading-relaxed text-foreground outline-none placeholder:text-muted focus:border-primary disabled:opacity-60"
                 />
 
                 <button
                     type="button"
                     onClick={handleImport}
                     disabled={loading || !pgn.trim()}
-                    className="shrink-0 cursor-pointer rounded-md bg-primary px-3 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="shrink-0 cursor-pointer rounded-md bg-primary px-3 py-2 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                     {loading ? "Importing..." : "Import"}
                 </button>

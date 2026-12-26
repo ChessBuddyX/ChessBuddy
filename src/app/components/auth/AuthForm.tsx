@@ -129,14 +129,14 @@ export default function AuthForm({ mode }: AuthFormProps) {
   }
 
   const inputClass =
-    "w-full rounded-xl border border-foreground/15 bg-background px-4 py-3 text-sm text-foreground outline-none transition placeholder:text-foreground/35 focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/10";
+    "w-full rounded-xl border border-foreground/15 bg-background px-4 py-3 text-sm text-foreground outline-none transition placeholder:text-foreground/35 focus:border-primary focus:ring-2 focus:ring-primary/10";
 
   const labelClass = "mb-2 block text-sm font-medium text-foreground/80";
 
   return (
     <div>
       <div className="mb-8">
-        <p className="mb-3 text-sm font-medium text-emerald-700 dark:text-emerald-400">
+        <p className="mb-3 text-sm font-medium text-primary">
           {isSignup ? "CREATE YOUR ACCOUNT" : "WELCOME BACK"}
         </p>
 
@@ -284,7 +284,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
         <button
           type="submit"
           disabled={isLoading}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-3.5 text-sm font-semibold text-white transition hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+          className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3.5 text-sm font-semibold text-primary-foreground transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isLoading ? (
             <>
@@ -303,7 +303,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
         {isSignup ? "Already have an account?" : "Don't have an account?"}{" "}
         <Link
           href={isSignup ? "/login" : "/signup"}
-          className="font-semibold text-emerald-700 hover:text-emerald-800 dark:text-emerald-400 dark:hover:text-emerald-300"
+          className="font-semibold text-primary hover:underline"
         >
           {isSignup ? "Log in" : "Sign up"}
         </Link>

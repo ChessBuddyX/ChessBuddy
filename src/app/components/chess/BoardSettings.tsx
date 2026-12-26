@@ -3,12 +3,8 @@
 import { useRef, useState } from "react";
 import { SlidersHorizontal, X } from "lucide-react";
 
-export const palettes = {
-  Walnut: ["#f0d9b5", "#b58863"],
-  Sage: ["#ecedd9", "#698971"],
-  Violet: ["#eee6fa", "#8670ac"],
-  Ocean: ["#dceaf0", "#537994"],
-};
+import { palettes } from "../../themes";
+import { useTheme } from "../../useTheme";
 
 export const defaults = {
   palette: "Walnut" as keyof typeof palettes,
@@ -34,6 +30,8 @@ export function BoardSettings({
   mobile?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const { matchBoard, setMatchBoard } = useTheme();
+  const previousMatch = useRef(false);
   const [last, setLast] = useState<Preferences>(defaults);
   return (
     <>
@@ -44,6 +42,7 @@ export function BoardSettings({
         title="Board settings"
         onClick={() => {
           setLast(value);
+          previousMatch.current = matchBoard;
           dialog.current?.showModal();
         }}
       >
@@ -69,15 +68,25 @@ export function BoardSettings({
         </div>
         <fieldset className="mb-4 grid grid-cols-2 gap-2">
           <legend className="mb-2 text-sm text-muted">Board colours</legend>
+          <label className="col-span-2 flex cursor-pointer items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={matchBoard}
+              onChange={(event) => setMatchBoard(event.target.checked)}
+              className="accent-primary"
+            />
+            Match boards to the app theme
+          </label>
           {Object.entries(mobile ? mobilePalettes : palettes).map(([name, [light, dark]]) => (
             <button
               type="button"
               key={name}
-              aria-pressed={name === value.palette}
+              aria-pressed={!matchBoard && name === value.palette}
               className="flex items-center gap-2 rounded-lg border border-border px-2 py-2 text-sm aria-pressed:border-gold"
-              onClick={() =>
-                update({ ...value, palette: name as Preferences["palette"] })
-              }
+              onClick={() => {
+                setMatchBoard(false);
+                update({ ...value, palette: name as Preferences["palette"] });
+              }}
             >
               <span
                 className="size-5 rounded"
@@ -128,13 +137,17 @@ export function BoardSettings({
           {value.width}px
         </label>
         <div className="mt-4 flex justify-between gap-2 text-sm">
-          <button type="button" onClick={() => update(mobile ? mobileDefaults : defaults)}>
+          <button type="button" onClick={() => {
+            setMatchBoard(false);
+            update(mobile ? mobileDefaults : defaults);
+          }}>
             Reset
           </button>
           <button
             type="button"
             onClick={() => {
               update(last);
+              setMatchBoard(previousMatch.current);
               dialog.current?.close();
             }}
           >
