@@ -19,6 +19,7 @@ import {
 import Link from "next/link";
 import { themes, palettes } from "../themes";
 import { useTheme } from "../useTheme";
+import StyleGallery from "./StyleGallery";
 
 export default function ThemeStudio() {
   const { theme, setTheme, matchBoard, setMatchBoard } = useTheme();
@@ -147,7 +148,7 @@ export default function ThemeStudio() {
           </Link>
         </div>
       </header>
-      <div className="mx-auto grid max-w-280 items-start gap-7 px-4 py-6 sm:px-8 lg:grid-cols-[1fr_410px] lg:gap-12 lg:py-10">
+      <section aria-label="Theme studio" className="mx-auto grid max-w-280 items-start gap-7 px-4 py-6 sm:px-8 lg:grid-cols-[1fr_410px] lg:gap-12 lg:py-10">
         <section
           className="mx-auto w-full max-w-150"
           aria-label="Live board preview"
@@ -293,7 +294,8 @@ export default function ThemeStudio() {
             </p>
           </section>
         </section>
-      </div>
+      </section>
+      <StyleGallery light={light} dark={dark} />
     </main>
   );
 }
