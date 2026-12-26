@@ -156,3 +156,30 @@
   .workspace[data-open=true] { --moves: 0px; }
   .workspace[data-open=true] .strip { display: none; }
 }
+
+@container (aspect-ratio <= 1/1) {
+  .workspace[data-review=true] {
+    grid-template-rows: var(--header) var(--alert) min(100cqw, 41cqh, max(120px, var(--available) - 190px))
+      var(--moves) var(--controls) minmax(0, 1fr) var(--tools);
+  }
+}
+.expand {
+  display: block;
+  margin-inline: auto;
+  min-height: 40px;
+  color: var(--purple);
+  font-size: 14px;
+}
+.workspace[data-expanded=true] {
+  grid-template-columns: minmax(0,1fr);
+  grid-template-areas: "panel" "tools";
+  grid-template-rows: minmax(0,1fr) var(--tools);
+}
+.workspace[data-expanded=true] > :is(header,.error,.stage,.strip,.controls) { display: none; }
+.workspace[data-expanded=true] .expand {
+  position: sticky;
+  top: 0;
+  z-index: 12;
+  width: 100%;
+  background: var(--surface);
+}

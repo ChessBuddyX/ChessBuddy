@@ -95,7 +95,7 @@ function Conversation({ guest, gameId }: { guest: boolean; gameId?: string }) {
   const chat = (
     <>
       <button type="button" aria-label="Chat with Dot, your AI chess coach" popoverTarget="dot-chat"
-        className="fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-[2147483647] size-12 cursor-pointer rounded-full drop-shadow-[0_4px_6px_rgba(0,0,0,0.4)] sm:right-6 sm:size-14">
+        className="fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-2147483647 size-12 cursor-pointer rounded-full drop-shadow-[0_4px_6px_rgba(0,0,0,0.4)] sm:right-6 sm:size-14">
         <Dot />
       </button>
       <section popover="auto" id="dot-chat" ref={panel} aria-label="Dot AI chat"
@@ -115,7 +115,7 @@ function Conversation({ guest, gameId }: { guest: boolean; gameId?: string }) {
             <p className="text-muted">Ask me about your games, puzzles or how to use ChessBuddy.</p>}
           {!guest && !messages.length && ["What should I improve first?", "Which tactics do I miss?", "What's my puzzle rating?"].map(q =>
             <button key={q} onClick={() => ask(q)} className="block cursor-pointer rounded-2xl border border-purple/25 bg-purple/5 px-3 py-2 text-left text-xs font-medium text-purple hover:bg-purple/15">{q}</button>)}
-          {messages.map((m, i) => <p key={i} className={`w-fit max-w-[92%] rounded-2xl px-3 py-2 whitespace-pre-wrap [overflow-wrap:anywhere] ${m.role === "user" ? "ml-auto rounded-br-sm bg-primary text-primary-foreground" : "rounded-bl-sm bg-surface-elevated"}`}>{m.content}</p>)}
+          {messages.map((m, i) => <p key={i} className={`w-fit max-w-[92%] rounded-2xl px-3 py-2 whitespace-pre-wrap wrap-anywhere ${m.role === "user" ? "ml-auto rounded-br-sm bg-primary text-primary-foreground" : "rounded-bl-sm bg-surface-elevated"}`}>{m.content}</p>)}
           {busy && <p className="flex items-center gap-2 text-xs text-muted"><LoaderCircle size={15} className="motion-safe:animate-spin" /> Thinking…</p>}
           {error && <p role="alert" className="text-rose-300">{error}</p>}
         </div>

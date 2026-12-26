@@ -31,6 +31,9 @@ import type {
 // --------------------------------------------------
 
 export interface ReviewGraphMove {
+    bestMoveUci?: string;
+    expectedPointsLoss?: number;
+    mistakeExplanation?: string;
     nodeId: string;
     ply: number;
     classification: MoveClassification;
@@ -209,6 +212,9 @@ function toSummary(
         moves: details.moves.map((move) => ({
             nodeId: move.nodeId,
             ply: move.ply,
+            bestMoveUci: move.bestMoveUci,
+            expectedPointsLoss: move.expectedPointsLoss,
+            mistakeExplanation: move.mistakeExplanation,
             classification: move.classification,
             evaluationBeforeWhiteCp: move.evaluationBeforeWhiteCp,
             evaluationAfterWhiteCp: move.evaluationAfterWhiteCp,

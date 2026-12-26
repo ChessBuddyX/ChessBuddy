@@ -1,3 +1,4 @@
+import { replayLine } from "../game-review/analysis/tactical-play/motifs";
 import { CLASSIFICATIONS, PHASES, type ClassificationCounts, type TacticalEventType, type TacticalMotif } from "@/types/game-review";
 import type { PersonalSolve } from "@/types/puzzle";
 import { indicators, motifCounts, outcomes, performanceStats, recordPerformance, resultFor, type ReviewedGame } from "./performance";
@@ -38,6 +39,17 @@ function summarize({ weighted, moves, errors, games, gameId, wins, draws, losses
 }
 
 export type Period = 9 | 30 | 90;
+
+// A review can occur in several overlapping dashboard windows.
+const notationCache = new WeakMap<object, { played: string; best: string }>();
+function notation(event: { fen: string; playedMoveUci: string; bestMoveUci: string }) {
+  const cached = notationCache.get(event);
+  if (cached) return cached;
+  const san = (uci: string) => replayLine(event.fen, [uci])[0]?.san ?? uci;
+  const result = { played: san(event.playedMoveUci), best: san(event.bestMoveUci) };
+  notationCache.set(event, result);
+  return result;
+}
 
 interface Opportunity {
   motifs: TacticalMotif[];
@@ -155,7 +167,7 @@ function summarizePeriod(reviews: ReviewedGame[], solves: PersonalSolve[], days:
         gameId, nodeId: event.nodeId, color: event.color,
         beforeNodeId: event.ply === 1 ? "root" : review.moves?.[event.ply - 2]?.nodeId,
         move: Number(event.fen?.split(" ")[5]) || Math.ceil(event.ply / 2),
-        played: event.playedMoveUci, best: event.bestMoveUci, missed: event.missedOpportunity,
+        ...notation(event), missed: event.missedOpportunity,
         loss: Math.round(event.evaluationLoss * 1000) / 10,
       });
       if (event.missedOpportunity) {
@@ -248,6 +260,7 @@ export function buildInsights(reviews: ReviewedGame[], solves: PersonalSolve[], 
   const priorPatterns = motifCounts(previous);
   return {
     ...current,
+    priorBlunders: previous.blunders,
     indicators: indicators(current),
     prior,
     patterns: motifCounts(current).map(row => ({

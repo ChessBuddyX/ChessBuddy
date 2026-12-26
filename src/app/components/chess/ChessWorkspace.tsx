@@ -7,6 +7,7 @@ import MobileChessWorkspace, { type SidebarTab } from "./MobileChessWorkspace";
 import { useMediaQuery } from "@/app/hooks/useMediaQuery";
 import axios from "axios";
 import Link from "next/link";
+import ReviewResults from "../review/ReviewResults";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -30,9 +31,7 @@ import {
   type Classification,
 } from "@/app/hooks/chess/useMoveClassification";
 
-import EvaluationGraph, {
-  REVIEW_CLASSIFICATION_COLORS,
-} from "@/app/components/review/EvaluationGraph";
+
 import EngineLines from "../Engine/EngineLines";
 import EvalBar from "../Engine/EvalBar";
 import OpeningExplorer from "../opening/OpeningExplorer";
@@ -71,6 +70,7 @@ interface ChessWorkspaceProps {
 }
 
 interface LoadedGame extends SavedGameData {
+  metadata?: { white?: string; black?: string };
   playerColor?: "white" | "black";
   _id: string;
   title: string;
@@ -180,9 +180,15 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
   );
 
   const searchParams = useSearchParams();
-  const [activeTab, setActiveTab] = useState<SidebarTab>(
-    searchParams.get("tab") === "review" ? "review" : "analysis",
-  );
+  const tab = searchParams.get("tab");
+  const activeTab: SidebarTab = tab === "review" || tab === "coach" || tab === "explore" ? tab : "analysis";
+  const panelRef = useRef<HTMLDivElement>(null);
+  function setActiveTab(value: SidebarTab) {
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", value);
+    window.history.replaceState(null, "", url);
+    if (panelRef.current) panelRef.current.scrollTop = 0;
+  }
   const [showAnalysis, setShowAnalysis] = useState(false);
   const mobile = useMediaQuery("(width < 64rem)");
   const [savedPrefs, setPrefs] = useState<typeof defaults | null>(null);
@@ -227,7 +233,9 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
     return () => document.removeEventListener("keydown", exit);
   }, [focus]);
   const [showAvatar, setShowAvatar] = useState(false);
-  const [isHistoryCollapsed, setIsHistoryCollapsed] = useState(false);
+  const normalHistory = useState(false);
+  const reviewHistory = useState(true);
+  const [isHistoryCollapsed, setIsHistoryCollapsed] = activeTab === "review" ? reviewHistory : normalHistory;
 
   // --------------------------------------------------
   // CHESS GAME
@@ -293,6 +301,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
   });
 
   const { refreshReview } = gameReview;
+  const [practiceFeedback, setPracticeFeedback] = useState("");
 
   const reviewGraphMoves = useMemo(() => {
     if (!gameReview.review) return [];
@@ -308,13 +317,16 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
       cursor = nodes[cursor.mainChildId];
     }
 
-    return gameReview.review.moves.map((move) => ({
-      ...move,
-      nodeId:
-        move.nodeId && nodes[move.nodeId]
-          ? move.nodeId
-          : (mainlineNodeIds[move.ply - 1] ?? ""),
-    }));
+    return gameReview.review.moves.map(move => {
+      const nodeId = move.nodeId && nodes[move.nodeId] ? move.nodeId : mainlineNodeIds[move.ply - 1] ?? "";
+      const played = nodes[nodeId]?.move;
+      const white = played ? played.color === "w" : move.ply % 2 === 1;
+      const number = played?.before?.split(" ")[5] || Math.ceil(move.ply / 2);
+      return { ...move, nodeId, before: played?.before,
+        side: white ? "white" as const : "black" as const,
+        notation: number + (white ? ". " : "… ") + (played?.san ?? ""),
+      };
+    });
   }, [gameReview.review, nodes]);
 
   useEffect(() => {
@@ -477,10 +489,6 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
   // Avatar receives its commentary from the same AI Coach response.
   const avatarCommentary = explanation?.avatar ?? null;
 
-  const keyMoves = reviewGraphMoves.filter(
-    (m) => m.nodeId && /mistake|blunder|inaccuracy/i.test(m.classification),
-  );
-  const step = keyMoves.findIndex((m) => m.nodeId === currentNodeId);
   const avatarLoading = explaining;
 
   // --------------------------------------------------
@@ -1006,29 +1014,35 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
 
       {/* GAME REVIEW TAB */}
       {activeTab === "review" && (
-        <div className="flex min-h-full flex-col gap-3 p-3.5">
-          {gameReview.isLoading && (
-            <div className="flex items-center gap-3 rounded-xl border border-border/80 bg-background/75 p-3.5">
+        <div className="review-panel flex min-h-full flex-col gap-4 px-3.5 pb-5">
+          {gameReview.isLoading && <div className="space-y-4 pt-3">
+            <div role="status" className="flex items-center gap-3 rounded-xl border border-border/80 bg-background/75 p-3.5">
               <LoaderCircle
                 size={18}
-                className="shrink-0 animate-spin text-gold"
+                className="shrink-0 motion-safe:animate-spin text-gold"
               />
 
               <div>
                 <p className="text-xs font-semibold text-foreground">
                   Checking saved review
                 </p>
-                <p className="mt-0.5 text-[11px] text-muted">
-                  Looking for an existing analysis...
+                <p className="mt-0.5 text-xs text-muted">
+                  Loading accuracy and move analysis…
                 </p>
               </div>
             </div>
-          )}
+            <div aria-hidden className="grid grid-cols-2 gap-3 motion-safe:animate-pulse">
+              <div className="h-20 rounded-lg bg-surface-elevated"/>
+              <div className="h-20 rounded-lg bg-surface-elevated"/>
+              <div className="col-span-2 h-36 rounded-lg bg-surface-elevated"/>
+            </div>
+          </div>}
 
           {(gameReview.error || reviewAnalysis.error) && (
             <div role="alert" className="rounded-xl border border-red-400/20 bg-red-400/5 p-3">
               <p className="text-xs text-red-400">
                 {reviewAnalysis.error || gameReview.error}
+                {gameReview.error && <button className="ml-3 underline" onClick={() => void refreshReview()}>Retry</button>}
               </p>
             </div>
           )}
@@ -1039,20 +1053,20 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
                 <div className="flex min-w-0 items-center gap-2">
                   <LoaderCircle
                     size={16}
-                    className="shrink-0 animate-spin text-gold"
+                    className="shrink-0 motion-safe:animate-spin text-gold"
                   />
 
-                  <p className="truncate text-xs font-semibold text-foreground">
+                  <p className="text-sm font-semibold text-foreground">
                     {reviewAnalysis.isQueued
                       ? "Review queued..."
                       : reviewAnalysis.progress.phase === "saving"
-                        ? "Saving game review..."
+                        ? "Saving · Cannot cancel now"
                         : "Analyzing your game..."}
                   </p>
                 </div>
 
                 <div className="flex shrink-0 items-center gap-1.5">
-                  <span className="rounded-md border border-gold/25 bg-gold/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-gold tabular-nums">
+                  <span className="rounded-md border border-gold/25 bg-gold/10 px-2 py-0.5 font-mono text-xs font-semibold text-gold tabular-nums">
                     {reviewName(reviewAnalysis.job.depth)} · Depth {reviewAnalysis.job.depth}
                   </span>
 
@@ -1060,7 +1074,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
                     type="button"
                     onClick={reviewAnalysis.cancelAnalysis}
                     disabled={reviewAnalysis.progress.phase === "saving"}
-                    className="cursor-pointer rounded-md p-1 text-muted transition-colors hover:bg-red-400/10 hover:text-red-400 disabled:invisible"
+                    className="cursor-pointer rounded-md p-3 text-muted transition-colors hover:bg-red-400/10 hover:text-red-400 disabled:invisible"
                     aria-label="Cancel game review"
                     title="Cancel review"
                   >
@@ -1070,14 +1084,14 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
               </div>
 
               {reviewAnalysis.isQueued ? (
-                <p className="text-[11px] text-muted">
-                  Waiting for an available Stockfish worker.
+                <p className="text-xs text-muted">
+                  Waiting for Stockfish · Queue position {reviewAnalysis.queuePosition}
                 </p>
               ) : (
                 <>
-                  <div className="mb-1.5 flex items-center justify-between text-[11px] text-muted tabular-nums">
+                  <div className="mb-1.5 flex items-center justify-between text-xs text-muted tabular-nums">
                     <span>
-                      Move {reviewAnalysis.progress.currentMove} of{" "}
+                      Half-move {reviewAnalysis.progress.currentMove} of{" "}
                       {reviewAnalysis.progress.totalMoves}
                     </span>
 
@@ -1086,7 +1100,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
                     </span>
                   </div>
 
-                  <div className="h-1.5 overflow-hidden rounded-full bg-surface-elevated">
+                  <div role="progressbar" aria-label="Game review" aria-valuenow={reviewAnalysis.progress.percent} className="h-2.5 overflow-hidden rounded-full bg-surface-elevated">
                     <div
                       className="h-full rounded-full bg-gold transition-all duration-300"
                       style={{
@@ -1099,240 +1113,29 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
             </div>
           )}
 
+          {gameReview.isReady && gameReview.review && <>
+            {(reviewAnalysis.isAnalyzing || reviewAnalysis.isQueued) &&
+              <p className="text-muted">Previous results · These will update when analysis finishes.</p>}
+            <ReviewResults review={gameReview.review} gameId={game._id} names={game.metadata}
+              moves={reviewGraphMoves} current={currentNodeId} jump={goToNode}/>
+            {!reviewAnalysis.isAnalyzing && !reviewAnalysis.isQueued &&
+              <ReviewPractice gameId={game._id} side={gameReview.review.playerColor}
+                count={gameReview.review.puzzleCount} onSaved={(side, count) => {
+                  setPracticeFeedback(!count && side !== "study" ? "No qualifying missed moves found." : "");
+                  void refreshReview();
+                }} />}
+            {practiceFeedback && !gameReview.review.puzzleCount && <p role="status">{practiceFeedback}</p>}
+            <Link className="text-purple underline" href="/dashboard?days=90#reviews">Progress and saved sides · Last 90 days →</Link>
+          </>}
           {(gameReview.needsAnalysis || gameReview.isReady) &&
             !reviewAnalysis.isAnalyzing && !reviewAnalysis.isQueued && (
-              <ReviewOptions
-                key={game._id + (gameReview.review?.playerColor ?? "")}
+              !nodes.root?.mainChildId ? <p className="py-5 text-muted">Play or import moves to start a review.</p> :
+              <ReviewOptions key={game._id + (gameReview.review?.playerColor ?? "")}
                 savedSide={gameReview.review?.playerColor ?? game.playerColor}
                 savedDepth={gameReview.review?.depth}
                 failedDepth={reviewAnalysis.job?.status === "failed" ? reviewAnalysis.job.depth : undefined}
-                onStart={reviewAnalysis.startAnalysis}
-              />
+                onStart={reviewAnalysis.startAnalysis} />
             )}
-
-          {gameReview.isReady && gameReview.review && (
-            <div className="space-y-3">
-              {/* Review metadata & depth */}
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/80 bg-background/75 px-3.5 py-2">
-                <div className="flex items-center gap-2">
-                  <ChartNoAxesCombined size={14} className="text-gold" />
-                  <span className="text-xs font-semibold text-foreground">
-                    {reviewName(gameReview.review.depth)} Review
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-1.5">
-                  <span className="rounded-md border border-gold/25 bg-gold/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-gold tabular-nums">
-                    Depth {gameReview.review.depth}
-                  </span>
-                  <span className="rounded-md border border-border bg-surface px-2 py-0.5 font-mono text-[10px] font-medium text-muted tabular-nums">
-                    {gameReview.review.moves.length} moves
-                  </span>
-                </div>
-              </div>
-
-              {/* Player Accuracy */}
-              {!reviewAnalysis.isAnalyzing && !reviewAnalysis.isQueued && (
-                <ReviewPractice gameId={game._id}
-                  side={gameReview.review.playerColor}
-                  count={gameReview.review.puzzleCount}
-                  onSaved={() => void refreshReview()} />
-              )}
-
-              <div className="grid grid-cols-2 gap-2.5">
-                <div className="rounded-xl border border-border/80 bg-background/75 px-3.5 py-2.5">
-                  <div className="flex items-center gap-1.5">
-                    <span
-                      className="size-2.5 rounded-xs border border-white/40 bg-white"
-                      aria-hidden="true"
-                    />
-                    <span className="text-[11px] font-medium text-muted">
-                      White accuracy
-                    </span>
-                  </div>
-
-                  <p className="mt-1 text-xl font-bold tracking-tight text-foreground tabular-nums">
-                    {gameReview.review.white.accuracy.toFixed(1)}%
-                  </p>
-                </div>
-
-                <div className="rounded-xl border border-border/80 bg-background/75 px-3.5 py-2.5">
-                  <div className="flex items-center gap-1.5">
-                    <span
-                      className="size-2.5 rounded-xs border border-white/25 bg-[#1b1b1f]"
-                      aria-hidden="true"
-                    />
-                    <span className="text-[11px] font-medium text-muted">
-                      Black accuracy
-                    </span>
-                  </div>
-
-                  <p className="mt-1 text-xl font-bold tracking-tight text-foreground tabular-nums">
-                    {gameReview.review.black.accuracy.toFixed(1)}%
-                  </p>
-                </div>
-              </div>
-
-              {/* Evaluation Graph */}
-              <EvaluationGraph
-                moves={reviewGraphMoves}
-                currentNodeId={currentNodeId}
-                onSelectMove={(nodeId) => {
-                  if (nodeId) goToNode(nodeId);
-                }}
-              />
-
-              {keyMoves.length > 0 && (
-                <div className="rounded-xl border border-border p-3 text-sm">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold">Review mistakes</span>
-                    <span className="text-muted">
-                      {step + 1} / {keyMoves.length}
-                    </span>
-                  </div>
-                  <p aria-live="polite" className="my-2 text-muted">
-                    {step < 0
-                      ? "Step through inaccuracies, mistakes and blunders on the board."
-                      : `Ply ${keyMoves[step].ply} · ${keyMoves[step].classification}`}
-                  </p>
-                  <div className="flex gap-3">
-                    <button
-                      className="cb-tool flex-1"
-                      disabled={step <= 0}
-                      onClick={() => goToNode(keyMoves[step - 1].nodeId)}
-                    >
-                      Previous
-                    </button>
-                    <button
-                      className="cb-tool flex-1"
-                      onClick={() =>
-                        goToNode(
-                          keyMoves[(step + 1) % keyMoves.length].nodeId,
-                        )
-                      }
-                    >
-                      {step < 0
-                        ? "Start"
-                        : step === keyMoves.length - 1
-                          ? "Restart"
-                          : "Next"}
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* Move Classifications */}
-              <div className="rounded-xl border border-border/80 bg-background/75 p-3">
-                <div className="mb-2 grid grid-cols-[1fr_48px_48px] items-center gap-2 border-b border-border/70 pb-2">
-                  <span className="text-xs font-semibold uppercase tracking-[0.08em] text-foreground">
-                    Move classifications
-                  </span>
-
-                  <span className="text-center text-[11px] font-semibold text-muted">
-                    White
-                  </span>
-
-                  <span className="text-center text-[11px] font-semibold text-muted">
-                    Black
-                  </span>
-                </div>
-
-                <div className="divide-y divide-border/35">
-                  {(
-                    [
-                      "brilliant",
-                      "great",
-                      "best",
-                      "book",
-                      "good",
-                      "inaccuracy",
-                      "mistake",
-                      "blunder",
-                    ] as const
-                  ).map((classification) => {
-                    const whiteCount =
-                      gameReview.review!.white.counts[classification];
-                    const blackCount =
-                      gameReview.review!.black.counts[classification];
-                    const palette =
-                      REVIEW_CLASSIFICATION_COLORS[classification];
-
-                    return (
-                      <div
-                        key={classification}
-                        className="grid grid-cols-[1fr_48px_48px] items-center gap-2 py-1.5"
-                      >
-                        <div className="flex min-w-0 items-center gap-2.5">
-                          <span
-                            className="size-2.5 shrink-0 rounded-full"
-                            style={{
-                              backgroundColor: palette.color,
-                              boxShadow: `0 0 0 3px ${palette.tint}`,
-                            }}
-                            aria-hidden="true"
-                          />
-
-                          <span
-                            className="truncate text-xs font-medium capitalize"
-                            style={{ color: palette.color }}
-                          >
-                            {classification}
-                          </span>
-                        </div>
-
-                        <span
-                          className={`text-center text-xs font-semibold tabular-nums ${
-                            whiteCount > 0
-                              ? "text-foreground"
-                              : "text-muted/45"
-                          }`}
-                        >
-                          {whiteCount}
-                        </span>
-
-                        <span
-                          className={`text-center text-xs font-semibold tabular-nums ${
-                            blackCount > 0
-                              ? "text-foreground"
-                              : "text-muted/45"
-                          }`}
-                        >
-                          {blackCount}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Detailed Report CTA */}
-              <Link
-                href={`/games/${game._id}/review`}
-                className="group flex w-full items-center justify-between gap-3 rounded-xl border border-gold/30 bg-gold/5 px-3.5 py-2.5 transition-all hover:border-gold/60 hover:bg-gold/10"
-              >
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-gold/15 text-gold">
-                    <ChartNoAxesCombined size={16} />
-                  </div>
-
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-semibold text-foreground">
-                      Detailed Game Report
-                    </p>
-                    <p className="mt-0.5 truncate text-[11px] text-muted">
-                      Phases, mistakes & critical moments
-                    </p>
-                  </div>
-                </div>
-
-                <ArrowRight
-                  size={15}
-                  className="shrink-0 text-gold transition-transform group-hover:translate-x-0.5"
-                />
-              </Link>
-            </div>
-          )}
-
         </div>
       )}
     </>
@@ -1452,7 +1255,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
 
             <SidebarTabButton
               active={activeTab === "coach"}
-              label="AI Coach"
+              label="Coach"
               icon={<Cpu size={17} strokeWidth={1.8} />}
               onClick={() => setActiveTab("coach")}
             />
@@ -1473,7 +1276,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
           </div>
 
           {/* Active tab content */}
-          <div
+          <div ref={panelRef}
             className={`min-h-0 min-w-0 overflow-x-hidden overflow-y-auto ${
               isHistoryCollapsed
                 ? "flex-1"

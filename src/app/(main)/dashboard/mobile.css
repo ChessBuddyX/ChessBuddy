@@ -1,0 +1,42 @@
+@media (width < 64rem) {
+  .dashboard {
+    padding: 12px clamp(12px, 4vw, 24px) calc(5rem + env(safe-area-inset-bottom));
+  }
+  .dashboard header h1 {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 1.125rem;
+  }
+  .dashboard > header { margin-bottom: 6px; }
+  .dashboard .dashboard-mobile { margin-bottom: 12px; }
+  .dashboard :is(section, details) { scroll-margin-top: 8.25rem; }
+  .dashboard :is(button, select, summary, a) { min-height: 44px; }
+  .dashboard select { font-size: 1rem; padding-inline: 8px; }
+  .dashboard a:not([class*="grid"]) { display: flex; align-items: center; }
+  .dashboard :is(.text-xs, .metric-label) { font-size: .8125rem; line-height: 1.4; }
+  .dashboard .space-y-6 > :not(:last-child) { margin-block-end: 12px; }
+  .dashboard .grid.gap-5 { gap: 12px; }
+  .dashboard section.rounded-xl { padding: 14px; }
+  .dashboard .dashboard-metrics { gap: 8px; }
+  .dashboard-metrics > div { padding: 12px; }
+  .dashboard-metrics > div > div { min-height: 2.25rem; }
+  .dashboard-metrics .text-2xl { margin-block: 3px; line-height: 1.25; }
+  .dashboard .practice-preview { margin-block: 12px; gap: 8px; }
+  .dashboard .practice-preview dd { margin-top: 0; font-size: 1rem; }
+  .dashboard-fold { border-radius: 12px; background: var(--surface); }
+  .dashboard-fold > summary { padding: 14px; font-weight: 600; }
+  .dashboard-fold[open] > summary { color: var(--gold); }
+  .dashboard-fold > section { padding-top: 0; }
+  .dashboard .review-entry { padding-block: 10px; }
+  .dashboard .review-entry > div { gap: 6px; }
+  .dashboard .review-entry a { display: block; flex-basis: 9rem; }
+  .review-toggle { text-transform: capitalize; }
+  .dashboard .trend-plot { min-height: 9rem; margin: 2rem 12px 3rem 56px; white-space: nowrap; }
+  .dashboard button.size-10 { width: 44px; }
+  .dashboard [aria-label="Graph metric"] { width: 100%; }
+}
+@media (width < 64rem) and (height < 500px) {
+  .dashboard .dashboard-mobile { position: static; }
+  .dashboard :is(section, details) { scroll-margin-top: 4.5rem; }
+}

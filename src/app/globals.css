@@ -3044,3 +3044,70 @@ body:has(.cb-work[data-focus="true"]) main {
     scroll-behavior: auto !important;
   }
 }
+
+/* Shared, theme-aware performance and review colors. */
+:root {
+  --quality-brilliant: #51e3d5;
+  --quality-great: #76bcff;
+  --quality-good: #c0cb84;
+  --quality-mistake: #ffa870;
+  --negative: #ff91a3;
+}
+:root:is([data-theme="Matcha"],[data-theme="Lavender"]) {
+  --quality-brilliant: #006864;
+  --quality-great: #1959a7;
+  --quality-good: #516518;
+  --quality-mistake: #974300;
+  --negative: #aa2443;
+}
+:is(.dashboard,.review-panel) {
+  font-size: .875rem;
+  line-height: 1.5;
+  --color-rose-300: var(--negative);
+  --color-red-300: var(--negative);
+  --color-red-400: var(--negative);
+}
+:is(.dashboard,.review-panel) :is(button,summary,select) { cursor: pointer; }
+:is(.dashboard,.review-panel) :is(button,select):disabled { cursor: default; }
+:is(.dashboard,.review-panel) :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+:is(.dashboard,.review-panel) select {
+  min-height: 40px;
+  padding-inline: .65rem;
+  max-width: 100%;
+  background-color: var(--surface-elevated);
+  border: 1px solid var(--border);
+  border-radius: .6rem;
+  color: var(--foreground);
+  font-size: .875rem;
+}
+.dashboard h2:not(.metric-label) { font-size: 1rem; line-height: 1.4; }
+.dashboard :is(section,details) { scroll-margin-top: 9rem; }
+.dashboard :is(button,summary) { min-height: 40px; }
+.dashboard .calendar-day { min-height: 0; }
+.review-panel { overflow-wrap: anywhere; }
+.review-panel [data-section] { scroll-margin-top: 9rem; }
+.review-panel :is(button,summary) { min-height: 42px; }
+.review-panel > .sticky { container-type: inline-size; }
+@container (width < 315px) {
+  .review-panel nav { gap: .5rem; }
+  .review-panel nav a { padding-inline: .45rem; }
+}
+@media (max-height: 720px) {
+  .review-panel > .sticky { position: static; }
+  .review-panel [data-section] { scroll-margin-top: 3rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.review-panel,.dashboard) * { transition: none; animation: none; }
+}
+
+@media (width < 64rem) {
+  .dashboard :is(section,details) { scroll-margin-top: 15rem; }
+  .review-panel > .sticky { position: static; }
+  .review-panel [data-section] { scroll-margin-top: 3rem; }
+}
+@media (height < 540px) {
+  .dashboard .dashboard-nav { position: static; }
+}
+.dashboard .metric-label { overflow-wrap: anywhere; }
+.dashboard .text-xs, .review-panel .text-xs { font-size: .8125rem; line-height: 1.45; }
+.dashboard .calendar-day:hover { outline: 2px solid var(--foreground); }

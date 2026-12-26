@@ -1,6 +1,6 @@
 import { ArrowRight, ChartNoAxesCombined, Sparkles } from "lucide-react";
 import { useState } from "react";
-import Link from "next/link";
+
 import type { ReviewSide } from "@/types/game-review";
 import {
   ADVANCED_REVIEW_DEPTH,
@@ -20,25 +20,24 @@ export default function ReviewOptions({ savedDepth, savedSide, failedDepth, onSt
   const [side, setSide] = useState(savedSide);
   if (savedDepth === ADVANCED_REVIEW_DEPTH) return null;
   return (
-    <section aria-label="Review options" className="space-y-2">
+    <details open={!savedDepth || !!failedDepth} className="space-y-3 py-3">
+      <summary className="cursor-pointer font-semibold">{savedDepth ? "Upgrade to Advanced review" : "Set up your review"}</summary>
       <fieldset>
         <legend className="text-xs font-semibold">{savedDepth ? "Your side for the next review" : "Which side did you play?"}</legend>
         <div className="my-2 flex gap-1 rounded-xl border border-border bg-background p-1">
           {(["white", "black", "study"] as const).map((choice) => (
             <button key={choice} type="button" aria-pressed={choice === side}
               onClick={() => setSide(choice)}
-              className="min-h-9 flex-1 cursor-pointer rounded-lg text-xs font-semibold capitalize text-muted aria-pressed:bg-surface-elevated aria-pressed:text-gold">
-              {choice === "study" ? "Study only" : choice}
+              className="min-h-11 flex-1 cursor-pointer rounded-lg text-xs font-semibold capitalize text-muted aria-pressed:bg-surface-elevated aria-pressed:text-gold">
+              {side === choice && "✓ "}{choice === "study" ? "Study only" : choice}
             </button>
           ))}
         </div>
-        <p className="text-[11px] leading-relaxed text-muted">
-          {side === "study" ? "Excluded from your dashboard and personal puzzles." :
+        <p className="text-xs leading-relaxed text-muted">
+          {!side ? "Select a side to enable review. Study only skips personal tracking." : side === "study" ? "Excluded from your dashboard and personal puzzles." :
             "Choose your side to track performance and practice missed moves."}
         </p>
-        {savedDepth && <Link className="text-xs font-medium text-purple hover:underline" href="/dashboard">
-          View progress or update your saved side →
-        </Link>}
+
       </fieldset>
       {!savedDepth && (
         <h3 className="text-sm font-semibold text-foreground">Choose a game review</h3>
@@ -53,31 +52,31 @@ export default function ReviewOptions({ savedDepth, savedSide, failedDepth, onSt
             type="button"
             disabled={!side}
             onClick={() => side && onStart(depth, side)}
-            className={`group block w-full cursor-pointer rounded-xl border p-3 text-left transition-colors focus-visible:outline-gold disabled:cursor-not-allowed disabled:opacity-60 ${
+            className={`group block w-full cursor-pointer rounded-xl border p-3 text-left transition-colors focus-visible:outline-gold disabled:cursor-not-allowed disabled:border-border disabled:bg-surface-elevated ${
               advanced
                 ? "border-gold/30 bg-gold/5 hover:bg-gold/10"
                 : "border-purple/30 bg-purple/5 hover:bg-purple/10"
             }`}
           >
-            <span className="flex flex-wrap items-center gap-2 text-xs font-semibold text-foreground">
+            <span className="flex flex-wrap items-center gap-2 text-sm font-semibold text-foreground">
               <Icon size={15} aria-hidden className={advanced ? "text-gold" : "text-purple"} />
               {action} {reviewName(depth)} Review
-              <span className="font-mono text-[11px] text-muted">Depth {depth}</span>
+              <span className="order-last w-full text-xs text-muted">Depth {depth}</span>
               <ArrowRight size={14} aria-hidden className="ml-auto" />
             </span>
             <span className="mt-1.5 block text-xs leading-relaxed text-muted">
               {advanced
-                ? "Takes longer, but Stockfish searches deeper for the most thorough analysis."
+                ? "Searches four levels deeper for complex positions. Longer games and slower devices take more time."
                 : "Get a faster review of your accuracy, mistakes and key moves."}
             </span>
           </button>
         );
       })}
-      <p className="px-1 text-[11px] leading-relaxed text-muted">
+      <p className="px-1 text-xs leading-relaxed text-muted">
         {savedDepth
           ? "Your saved review stays available until the new one finishes and replaces it."
           : "You can upgrade Basic to Advanced later. Only one review is saved per game."}
       </p>
-    </section>
+    </details>
   );
 }

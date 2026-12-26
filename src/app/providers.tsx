@@ -1,7 +1,7 @@
 
 "use client";
 
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { ReviewManagerProvider } from "@/app/providers/ReviewManagerProvider";
 import { useTheme } from "./useTheme";
 import DotChat from "./components/DotChat";
@@ -15,7 +15,9 @@ export default function Providers({
   return (
     <ReviewManagerProvider>
       {children}
-      <DotChat />
+      <Suspense fallback={null}>
+        <DotChat />
+      </Suspense>
     </ReviewManagerProvider>
   );
 }
