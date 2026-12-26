@@ -8,6 +8,8 @@ export function archivedBoard({ pgn, summary }: ArchivedGame): ChessGame {
   const board = new Chess();
   board.loadPgn(pgn);
   const moves = board.history({ verbose: true });
+  const comments = new Map(board.getComments().map(({ fen, comment }) => [fen, comment]));
+  const clocks: Record<string, number> = {};
   const tags = board.getHeaders();
   if (!moves.length || tags.White?.toLowerCase() !== summary.white.toLowerCase() ||
       tags.Black?.toLowerCase() !== summary.black.toLowerCase()) {
@@ -19,6 +21,8 @@ export function archivedBoard({ pgn, summary }: ArchivedGame): ChessGame {
   };
   for (const [index, move] of moves.entries()) {
     const id = "node-" + (index + 1);
+    const stamp = comments.get(move.after)?.match(/\[%clk\s+(\d+):([0-5]\d):([0-5]\d(?:\.\d+)?)\]/i);
+    if (stamp) clocks[id] = Number(stamp[1]) * 3600 + Number(stamp[2]) * 60 + Number(stamp[3]);
     const next = index + 1 === moves.length ? null : "node-" + (index + 2);
     nodes[id] = {
       id, parentId: index === 0 ? "root" : "node-" + index, move: { ...move }, fen: move.after,
@@ -31,6 +35,7 @@ export function archivedBoard({ pgn, summary }: ArchivedGame): ChessGame {
     externalGameId: summary.id, playerColor: summary.side,
     timeClass: summary.format, timeControl: summary.timeControl, playedAt: new Date(summary.endedAt),
     metadata: {
+      ...(Object.keys(clocks).length && { clocks }),
       event: tags.Event, site: tags.Site, date: tags.Date, round: tags.Round,
       white: summary.white, black: summary.black, result: tags.Result, eco: tags.ECO, opening: tags.Opening,
     },

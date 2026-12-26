@@ -45,7 +45,10 @@ export const POST = withAuth(async (request, user) => {
   // Compare the deadline to prevent a second tab advancing the same review twice.
   const result = await Progress.updateOne(
     { userId, ...(mode === "recall" && { [path + ".dueAt"]: current!.dueAt }) },
-    next ? { $set: { [path]: next } } : { $unset: { [path]: 1 } },
+    {
+      ...(next ? { $set: { [path]: next } } : { $unset: { [path]: 1 } }),
+      ...(mode === "recall" && { $inc: { ["recallDays." + getPuzzleDateKey(now)]: 1 } }),
+    },
     { upsert: !progress && mode === "daily", runValidators: true },
   );
   if (!result.matchedCount && !result.upsertedCount) {

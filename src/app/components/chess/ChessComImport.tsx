@@ -78,7 +78,7 @@ export default function ChessComImport({ onImported }: { onImported: () => Promi
 
   return (
     <>
-      <GameImportDialog dialog={dialog} title="Import games from Chess.com" icon={Globe2} busy={importing} onClose={reset}>
+      <GameImportDialog dialog={dialog} title="Import games from Chess.com" mobileTitle="Import Chess.com" icon={Globe2} busy={importing} onClose={reset}>
         <form className="shrink-0 px-4 pb-4 sm:px-6" onSubmit={(event) => {
           event.preventDefault();
           void findGames(list?.limit ?? 20);

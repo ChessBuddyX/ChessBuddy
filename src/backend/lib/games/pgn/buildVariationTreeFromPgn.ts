@@ -157,6 +157,7 @@ export function buildVariationTreeFromPgn(
     | "currentNodeId"
     | "forwardNodeIds"
     | "source"
+    | "timeControl"
     | "metadata"
     | "schemaVersion"
 > {
@@ -231,6 +232,9 @@ export function buildVariationTreeFromPgn(
         };
 
         const nodeId = `node-${nextNodeNumber++}`;
+        if (typeof notation.clock === "number" && Number.isFinite(notation.clock) && notation.clock >= 0) {
+            (metadata.clocks ??= {})[nodeId] = notation.clock;
+        }
 
         const node: VariationNode = {
             id: nodeId,
@@ -321,6 +325,7 @@ export function buildVariationTreeFromPgn(
         currentNodeId: "root",
         forwardNodeIds: [],
         source: "pgn",
+        timeControl: pgn.meta.TimeControl,
         metadata,
         schemaVersion: 1,
     };

@@ -115,7 +115,12 @@ test("wrong legal moves schedule a review, and recall requires the complete solu
   Progress.findOne = () => ({select: () => ({lean: async () => progress})});
   Progress.updateOne = async (filter, update) => {
     assert.equal(filter.userId, userId);
-    assert.deepEqual(Object.keys(update), ["$set"]);
+    const recall = !!filter["repetitions." + puzzleId + ".dueAt"];
+    assert.deepEqual(Object.keys(update), recall ? ["$set", "$inc"] : ["$set"]);
+    if (recall) {
+      assert.deepEqual(update.$inc, { ["recallDays." + new Date().toISOString().slice(0,10)]: 1 });
+    }
+    assert.deepEqual(Object.keys(update.$set), ["repetitions." + puzzleId]);
     progress.repetitions[puzzleId] = update.$set["repetitions." + puzzleId];
     return {matchedCount: 1};
   };

@@ -29,6 +29,8 @@ export interface VariationTree {
 }
 
 export interface GameMetadata {
+    /** Seconds remaining after the move, keyed by imported node ID. */
+    clocks?: Record<string, number>;
     event?: string;
     site?: string;
     date?: string;

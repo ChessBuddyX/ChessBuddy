@@ -3,7 +3,7 @@ import { ChartNoAxesCombined, ChartPie, ChevronDown, ChevronLeft, ChevronRight }
 import type { Insights } from "@/backend/lib/training/insights";
 import type { MoveClassification } from "@/types/game-review";
 
-export const panel = "min-w-0 rounded-2xl border border-border bg-surface p-4 sm:p-5";
+export const panel = "min-w-0 rounded-2xl border border-border bg-surface p-5 max-[360px]:px-4 sm:p-6 xl:p-7";
 const formatter = new Intl.DateTimeFormat("en", { day: "numeric", month: "short", timeZone: "UTC" });
 export function dateLabel(day: string) {
   return formatter.format(new Date(day));
@@ -29,7 +29,7 @@ export function Trend({ report }: { report: Insights }) {
   const { color, unit } = metrics[metric];
   const values = daily.map((day) => day.games || metric === "games" ? day[metric] : null);
   const last = daily.findLastIndex((day) => day.games > 0 && day[metric] !== null);
-  const active = selected ?? (last < 0 ? daily.length - 1 : last);
+  const active = selected !== null && selected < daily.length ? selected : (last < 0 ? daily.length - 1 : last);
   const day = daily[active];
   const ceiling = unit ? 100 : Math.max(4, Math.ceil(Math.max(...values.map((n) => n ?? 0)) / 4) * 4);
   const x = (i: number) => (i + 0.5) * 100 / daily.length;
@@ -43,7 +43,7 @@ export function Trend({ report }: { report: Insights }) {
   });
 
   return (
-    <section className={panel}>
+    <section className={panel + " flex flex-col"}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 text-sm font-semibold"><ChartNoAxesCombined size={16} className="text-purple" />Performance</h2>
         <label className="relative">
@@ -57,7 +57,7 @@ export function Trend({ report }: { report: Insights }) {
         </label>
       </div>
       <div role="group" aria-label={metrics[metric].label + " over " + report.days + " days"}
-        className="relative mt-6 mr-1 mb-9 ml-9 h-36 sm:h-40">
+        className="relative mt-8 mr-3 mb-12 ml-9 min-h-40 flex-1 sm:min-h-48">
         {[0, 1, 2, 3, 4].map((tick) => (
           <div key={tick} className="absolute inset-x-0 border-t border-dashed border-white/10" style={{ bottom: tick * 25 + "%" }}>
             <span className="absolute right-full mr-2 -translate-y-1/2 text-[10px] text-muted">{tick * ceiling / 4}{unit}</span>
@@ -87,7 +87,7 @@ export function Trend({ report }: { report: Insights }) {
           {daily.map((entry, i) => {
             const value = values[i];
             const current = active === i;
-            const showTick = report.days === 9 ? i % 2 === 0 : i === 0 || i === 29 || i % 7 === 0 && i < 28;
+            const showTick = [0, 1, 2, 3, 4].some(n => i === Math.round(n * (daily.length - 1) / 4));
             return (
               <button key={entry.date} type="button" aria-pressed={current}
                 aria-label={dateLabel(entry.date) + ", " + label(i) + ", " + entry.games + " games"}
@@ -95,11 +95,12 @@ export function Trend({ report }: { report: Insights }) {
                 onFocus={() => setSelected(i)} onMouseEnter={() => setSelected(i)} onClick={() => setSelected(i)}>
                 {current && <span className="absolute inset-y-0 left-1/2 border-l border-dashed border-gold/60" />}
                 {value === null ? <span className="absolute bottom-0 left-1/2 h-0.5 w-1/2 max-w-3 -translate-x-1/2 bg-white/25" />
-                  : unit ? <span className={`absolute left-1/2 -translate-x-1/2 translate-y-1/2 rounded-full border-2 border-surface ${current ? "size-3 ring-2 ring-gold/30" : "size-2"}`}
+                  : unit ? <span className={`absolute left-1/2 -translate-x-1/2 translate-y-1/2 rounded-full border-surface ${current ? "size-3 border-2 ring-2 ring-gold/30" : report.days === 90 ? "size-1" : "size-2 border-2"}`}
                     style={{ bottom: value + "%", backgroundColor: current ? "var(--gold)" : color }} />
                   : <span className="absolute bottom-0 left-1/2 w-3/5 max-w-8 -translate-x-1/2 rounded-t-sm"
                     style={{ backgroundColor: current ? "var(--gold)" : color, height: "max(2px," + value / ceiling * 100 + "%)" }} />}
-                {showTick && <span className="absolute top-full left-1/2 mt-2 -translate-x-1/2 text-[10px] whitespace-nowrap text-muted">
+                {showTick && <span className={"absolute top-full mt-3 text-[10px] whitespace-nowrap text-muted " +
+                  (i === 0 ? "left-0" : i === daily.length - 1 ? "right-0" : "left-1/2 -translate-x-1/2")}>
                   {dateLabel(entry.date)}
                 </span>}
               </button>
@@ -107,10 +108,10 @@ export function Trend({ report }: { report: Insights }) {
           })}
         </div>
       </div>
-      <div className="flex items-center gap-1 rounded-lg bg-background/60 p-1 text-xs text-muted">
+      <div className="flex items-center gap-1 rounded-xl bg-background/60 px-1 py-2 sm:px-2 text-xs text-muted">
         <button type="button" aria-label="Previous day" disabled={!active} onClick={() => setSelected(active - 1)}
           className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-md hover:bg-white/5 disabled:cursor-default disabled:opacity-30"><ChevronLeft size={15} /></button>
-        <div aria-live="polite" className="flex flex-1 flex-wrap justify-center gap-x-3 gap-y-1">
+        <div aria-live="polite" className="flex flex-1 flex-wrap justify-center gap-x-4 gap-y-2">
           <span className="font-semibold text-foreground">{dateLabel(day.date)}</span>
           <b style={{ color }}>{label(active)}</b>
           {metric !== "games" && day.games > 0 && <span>{day.games} {day.games === 1 ? "game" : "games"}</span>}
@@ -146,11 +147,11 @@ export function MoveQuality({ report }: { report: Insights }) {
         <h2 className="flex items-center gap-2 text-sm font-semibold"><ChartPie size={16} className="text-purple" />Move quality</h2>
         <span className="text-xs text-muted">{report.moves} moves</span>
       </div>
-      <div className="mt-4 flex flex-1 items-center justify-between gap-3 @min-[340px]:gap-5">
+      <div className="mt-6 flex flex-1 items-center justify-between gap-4 @min-[340px]:gap-6">
         <div className="grid aspect-square w-[41%] max-w-44 shrink-0 place-items-center rounded-full"
           style={{ background: stops.length ? "conic-gradient(" + stops.join(",") + ")" : "var(--surface-elevated)" }}>
           <div className="flex size-[80%] flex-col items-center justify-center rounded-full bg-surface">
-            <strong className="text-lg tracking-tight @min-[340px]:text-2xl">{active ? percentage(report.counts[active], report.moves) : report.moves}</strong>
+            <strong className="text-base tracking-tight @min-[340px]:text-lg">{active ? percentage(report.counts[active], report.moves) : report.moves}</strong>
             <span className="text-[11px] text-muted capitalize">{active ?? "Moves"}</span>
           </div>
         </div>
@@ -159,7 +160,7 @@ export function MoveQuality({ report }: { report: Insights }) {
             <button key={key} type="button" aria-pressed={key === active}
               onMouseEnter={() => setActive(key)} onFocus={() => setActive(key)} onBlur={() => setActive(null)}
               onClick={() => setActive(key)}
-              className="flex min-h-7 w-full cursor-pointer items-center gap-1.5 rounded-md px-1 text-xs text-muted capitalize aria-pressed:bg-white/5 aria-pressed:text-foreground">
+              className="flex min-h-9 w-full cursor-pointer items-center gap-1.5 rounded-md px-1 text-xs text-muted capitalize aria-pressed:bg-white/5 aria-pressed:text-foreground">
               <span className="size-2 rounded-full" style={{ backgroundColor: palette[key] }} />{key}
               <b className="ml-auto text-foreground">{report.counts[key]}</b>
               <span className="hidden w-11 text-right text-[11px] @min-[335px]:block">{percentage(report.counts[key], report.moves)}</span>

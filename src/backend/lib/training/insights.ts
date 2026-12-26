@@ -1,5 +1,6 @@
-import { CLASSIFICATIONS, PHASES, type ClassificationCounts, type GameReview, type TacticalEventType, type TacticalMotif } from "@/types/game-review";
+import { CLASSIFICATIONS, PHASES, type ClassificationCounts, type TacticalEventType, type TacticalMotif } from "@/types/game-review";
 import type { PersonalSolve } from "@/types/puzzle";
+import { indicators, motifCounts, outcomes, performanceStats, recordPerformance, resultFor, type ReviewedGame } from "./performance";
 import { tactics } from "./personal";
 
 const DAY = 86_400_000;
@@ -8,7 +9,7 @@ export function windowStart(now: Date, days: number) {
   return Math.floor(now.getTime() / DAY) * DAY - (days - 1) * DAY;
 }
 
-export function reviewedTime(review: GameReview) {
+export function reviewedTime(review: ReviewedGame) {
   return (review.reviewedAt ?? review.createdAt)?.getTime() ?? 0;
 }
 
@@ -30,19 +31,20 @@ const skillAdvice = {
 };
 
 function emptyStats() {
-  return { moves: 0, weighted: 0, errors: 0, games: 0, gameId: "", lowest: Infinity };
+  return { ...outcomes(), moves: 0, weighted: 0, errors: 0, games: 0, gameId: "", lowest: Infinity };
 }
-function summarize({ weighted, moves, errors, games, gameId }: ReturnType<typeof emptyStats>) {
-  return { moves, errors, games, gameId, accuracy: moves ? Math.round(weighted / moves * 10) / 10 : null };
+function summarize({ weighted, moves, errors, games, gameId, wins, draws, losses }: ReturnType<typeof emptyStats>) {
+  return { moves, errors, games, gameId, wins, draws, losses, accuracy: moves ? Math.round(weighted / moves * 10) / 10 : null };
 }
 
-type ReviewedGame = GameReview & { result?: string };
+export type Period = 9 | 30 | 90;
 
 interface Opportunity {
   motifs: TacticalMotif[];
   allowed: TacticalMotif[];
   gameId: string;
   nodeId: string;
+  beforeNodeId?: string;
   move: number;
   color: "w" | "b";
   played: string;
@@ -67,9 +69,9 @@ function record(group: Map<string, number[]>, values: Record<string, number>) {
   }
 }
 
-export function buildInsights(reviews: ReviewedGame[], solves: PersonalSolve[], days: 9 | 30, now: Date) {
+function summarizePeriod(reviews: ReviewedGame[], solves: PersonalSolve[], days: Period, now: Date) {
   const start = windowStart(now, days);
-  const previous: number[] = [];
+  const performance = performanceStats();
   const scores: number[] = [];
   const daily = Array.from({ length: days }, () => ({
     scores: [] as number[], opportunities: 0, missed: 0, errors: 0,
@@ -77,7 +79,8 @@ export function buildInsights(reviews: ReviewedGame[], solves: PersonalSolve[], 
   const counts = Object.fromEntries(CLASSIFICATIONS.map((key) => [key, 0])) as ClassificationCounts;
   const sides = { white: sideStats(), black: sideStats() };
   const phases = { opening: emptyStats(), middlegame: emptyStats(), endgame: emptyStats() };
-  const openings = new Map<string, ReturnType<typeof emptyStats>>();
+  type Example = { gameId: string; nodeId: string; move: number; games: number };
+  const openings = new Map<string, ReturnType<typeof emptyStats> & { positions: Map<string, Example> }>();
   const buckets = (Object.keys(tactics) as TacticalEventType[]).map((type) => ({
     type, ...tactics[type], missed: 0, total: 0, events: [] as Opportunity[],
   }));
@@ -91,13 +94,10 @@ export function buildInsights(reviews: ReviewedGame[], solves: PersonalSolve[], 
   for (const review of reviews) {
     const side = review.playerColor;
     const time = reviewedTime(review);
-    if (!side || side === "study" || time < start - days * DAY || time > now.getTime()) continue;
+    if (!side || side === "study" || time < start || time > now.getTime()) continue;
     const player = review[side];
     if (!PHASES.some((phase) => player.phases[phase].moveCount > 0)) continue;
-    if (time < start) {
-      previous.push(player.accuracy);
-      continue;
-    }
+    recordPerformance(performance, review, side);
 
     const gameId = String(review.gameId);
     const day = daily[Math.floor((time - start) / DAY)];
@@ -110,9 +110,8 @@ export function buildInsights(reviews: ReviewedGame[], solves: PersonalSolve[], 
     stats.moves += PHASES.reduce((sum, phase) => sum + player.phases[phase].moveCount, 0);
     for (const key of CLASSIFICATIONS) counts[key] += player.counts[key] ?? 0;
     scores.push(player.accuracy);
-    if (review.result === "1/2-1/2" || review.result === "1-0" || review.result === "0-1") {
-      const outcome = review.result === "1/2-1/2" ? "draws"
-        : (review.result === "1-0") === (side === "white") ? "wins" : "losses";
+    const outcome = resultFor(review.result, side);
+    if (outcome) {
       results[outcome]++;
       stats[outcome]++;
     }
@@ -154,6 +153,7 @@ export function buildInsights(reviews: ReviewedGame[], solves: PersonalSolve[], 
         motifs: [...new Set(patterns.filter((m) => m.line === line).map((m) => m.kind))],
         allowed: [...new Set(patterns.filter((m) => m.line === "reply").map((m) => m.kind))],
         gameId, nodeId: event.nodeId, color: event.color,
+        beforeNodeId: event.ply === 1 ? "root" : review.moves?.[event.ply - 2]?.nodeId,
         move: Number(event.fen?.split(" ")[5]) || Math.ceil(event.ply / 2),
         played: event.playedMoveUci, best: event.bestMoveUci, missed: event.missedOpportunity,
         loss: Math.round(event.evaluationLoss * 1000) / 10,
@@ -169,11 +169,29 @@ export function buildInsights(reviews: ReviewedGame[], solves: PersonalSolve[], 
       const targets = [phases[phase]];
       if (phase === "opening" && review.openingName && review.openingName !== "?") {
         const key = review.openingName.split(":")[0].trim() + (side === "white" ? " · White" : " · Black");
-        if (!openings.has(key)) openings.set(key, emptyStats());
-        targets.push(openings.get(key)!);
+        if (!openings.has(key)) openings.set(key, { ...emptyStats(), positions: new Map() });
+        const opening = openings.get(key)!;
+        targets.push(opening);
+        // Match the position before the mistake, including castling and en passant
+        // rights. Ignore move counters and count a repeated position once per game.
+        const moments = new Map(review.criticalMoments?.filter(m => m.sideToMove === side).map(m => [m.nodeId, m.fen]));
+        const seen = new Set<string>();
+        for (const move of review.moves ?? []) {
+          if (move.phase !== "opening" || !["mistake", "blunder"].includes(move.classification)) continue;
+          const fen = moments.get(move.nodeId);
+          const nodeId = move.ply === 1 ? "root" : review.moves[move.ply - 2]?.nodeId;
+          if (!fen || !nodeId) continue;
+          const position = fen.split(" ").slice(0, 4).join(" ");
+          if (seen.has(position)) continue;
+          seen.add(position);
+          const previous = opening.positions.get(position);
+          if (previous) previous.games++;
+          else opening.positions.set(position, { gameId, nodeId, move: Number(fen.split(" ")[5]) || Math.ceil(move.ply / 2), games: 1 });
+        }
       }
       for (const stats of targets) {
         stats.games++;
+        if (outcome) stats[outcome]++;
         stats.moves += moveCount;
         stats.weighted += accuracy * moveCount;
         stats.errors += counts.mistake + counts.blunder;
@@ -185,7 +203,7 @@ export function buildInsights(reviews: ReviewedGame[], solves: PersonalSolve[], 
     }
   }
   const accuracy = average(scores);
-  const prior = average(previous);
+
   const personal = solves.filter(({ solvedAt }) => solvedAt.getTime() >= start && solvedAt <= now);
   const skills = (Object.keys(samples) as (keyof typeof skillAdvice)[]).flatMap((label) => {
     const values = samples[label].filter(Number.isFinite);
@@ -202,7 +220,7 @@ export function buildInsights(reviews: ReviewedGame[], solves: PersonalSolve[], 
       const { scores, ...stats } = sides[side];
       return { side, ...stats, games: scores.length, accuracy: average(scores) };
     }),
-    delta: accuracy !== null && prior !== null ? Math.round((accuracy - prior) * 10) / 10 : null,
+    ...performance,
     personalSolved: personal.length,
     firstTry: personal.filter((solve) => solve.attempts === 1 && solve.hints === 0).length,
     daily: daily.map(({ scores, errors, opportunities, missed }, i) => ({
@@ -211,12 +229,32 @@ export function buildInsights(reviews: ReviewedGame[], solves: PersonalSolve[], 
       tactics: opportunities ? Math.round(1000 * (opportunities - missed) / opportunities) / 10 : null,
     })),
     phases: PHASES.map((name) => ({ name, ...summarize(phases[name]), advice: phaseAdvice[name] })),
-    openings: [...openings].map(([name, stats]) => ({ name, ...summarize(stats) }))
+    openings: [...openings].map(([name, stats]) => ({
+      name, ...summarize(stats),
+      example: [...stats.positions.values()].sort((a, b) => b.games - a.games)[0],
+    }))
       .sort((a, b) => b.errors - a.errors || a.accuracy! - b.accuracy! || b.games - a.games),
     skills,
     tactics: buckets.filter((item) => item.total).sort((a, b) => b.missed - a.missed || b.total - a.total),
     opportunities: buckets.reduce((total, item) => total + item.total, 0),
     missed: buckets.reduce((total, item) => total + item.missed, 0),
+  };
+}
+
+export function buildInsights(reviews: ReviewedGame[], solves: PersonalSolve[], days: Period, now: Date) {
+  const current = summarizePeriod(reviews, solves, days, now);
+  const previous = summarizePeriod(reviews, [], days, new Date(windowStart(now, days) - 1));
+  const prior = indicators(previous);
+  const priorPatterns = motifCounts(previous);
+  return {
+    ...current,
+    indicators: indicators(current),
+    prior,
+    patterns: motifCounts(current).map(row => ({
+      ...row, previousRate: priorPatterns.find(p => p.kind === row.kind)?.rate ?? null,
+    })),
+    delta: current.accuracy !== null && prior.accuracy !== null
+      ? Math.round((current.accuracy - prior.accuracy) * 10) / 10 : null,
   };
 }
 

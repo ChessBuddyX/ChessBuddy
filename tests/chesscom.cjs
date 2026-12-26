@@ -69,6 +69,7 @@ test("only matching completed standard games replay into saved boards with clock
   assert.equal(doc.playerColor, "white");
   assert.equal(doc.currentNodeId, "root");
   assert.equal(doc.metadata.result, "0-1");
+  assert.deepEqual(doc.metadata.clocks, { "node-1": 179 });
   assert.throws(() => archivedBoard({...source,pgn:sample.pgn.replace("e4","e5")}));
   assert.ok(Game.schema.indexes().some(([keys, options]) => keys.userId && keys.externalGameId && options.unique));
 });

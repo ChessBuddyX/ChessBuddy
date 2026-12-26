@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, LoaderCircle, Trash2 } from "lucide-react";
 import axios from "axios";
 import PgnTextImport from "@/app/components/chess/PgnTextImport";
 import ChessComImport from "@/app/components/chess/ChessComImport";
@@ -299,30 +299,28 @@ export default function GamesPage() {
 
   const latest = games[0];
   return (
-    <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+    <main className="mx-auto w-full max-w-6xl px-4 py-4 sm:px-6 sm:py-8 lg:px-8">
       {/* Dashboard header */}
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-foreground sm:text-3xl">
-            My Games
-          </h1>
+      <div className="mb-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 sm:mb-5 sm:gap-y-2">
+        <h1 className="text-xl font-bold text-foreground sm:text-3xl">
+          My Games
+        </h1>
 
-          <p className="mt-2 text-sm text-muted">
-            Continue a game, start a new board or import games.
-          </p>
-        </div>
+        <p className="hidden text-sm text-muted sm:block">
+          Continue a game, start a new board or import games.
+        </p>
 
         <button
           type="button"
           onClick={handleCreateGame}
           disabled={creating}
-          className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+          className="inline-flex cursor-pointer items-center justify-center justify-self-end max-sm:gap-1 max-sm:rounded-lg max-sm:py-2.5 max-sm:text-xs gap-2 rounded-xl bg-primary px-3 py-3 text-sm font-semibold whitespace-nowrap text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60 sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:px-5"
         >
           <span className="text-lg leading-none">+</span>
           {creating ? "Creating..." : "New Game"}
         </button>
       </div>
-      <div className="mb-6 grid gap-3 sm:grid-cols-2">
+      <div className="mb-4 grid grid-cols-[1.25fr_1fr] gap-2 sm:mb-6 sm:grid-cols-2 sm:gap-3">
         <ChessComImport onImported={fetchGames} />
         <PgnTextImport />
       </div>
@@ -346,12 +344,12 @@ export default function GamesPage() {
       )}
 
       {!loading && latest && (
-        <section className="mb-6 flex flex-col gap-2 rounded-2xl border border-border bg-surface p-5 sm:flex-row sm:items-center sm:justify-between sm:gap-5">
+        <section className="mb-10 flex items-center justify-between gap-2 rounded-2xl border border-border bg-surface p-3 sm:mb-6 sm:gap-5 sm:p-5">
           <div className="min-w-0">
             <h2 className="text-xs font-semibold uppercase tracking-widest text-purple">
               Last updated
             </h2>
-            <p className="mt-1 truncate text-lg font-semibold" title={latest.title}>
+            <p className="mt-1 truncate text-sm sm:text-lg font-semibold" title={latest.title}>
               {latest.title}
             </p>
           </div>
@@ -359,12 +357,12 @@ export default function GamesPage() {
             href={`/games/${latest.id}`}
             className="inline-flex min-h-11 shrink-0 items-center gap-2 text-sm font-semibold text-gold hover:underline"
           >
-            Resume game <ArrowRight size={16} />
+            <span>Resume<span className="hidden sm:inline"> game</span></span> <ArrowRight size={16} />
           </Link>
         </section>
       )}
       {loading ? (
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {[1, 2, 3].map((item) => (
             <div
               key={item}
@@ -400,7 +398,7 @@ export default function GamesPage() {
       ) : (
         /* Games list */
         <>
-          <div className="mb-4 flex items-center justify-between">
+          <div className="mb-2 flex items-center justify-between sm:mb-4">
             <h2 className="font-semibold text-foreground">Saved games</h2>
 
             <span className="text-xs text-muted">
@@ -408,7 +406,7 @@ export default function GamesPage() {
             </span>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 sm:gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {games.map((game) => {
               const isEditing = editingId === game.id;
               const isRenaming = renamingId === game.id;
@@ -416,10 +414,10 @@ export default function GamesPage() {
               return (
                 <article
                   key={game.id}
-                  className="flex flex-col rounded-2xl border border-border bg-surface p-5 transition-colors hover:border-primary/50"
+                  className="flex min-w-0 flex-col rounded-xl border border-border bg-surface p-3 sm:rounded-2xl sm:p-5 transition-colors hover:border-primary/50"
                 >
-                  <div className="mb-5 flex items-start justify-between gap-3">
-                    <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-2xl text-primary">
+                  <div className={`mb-5 flex items-start justify-between gap-3 ${game.source === "chesscom" ? "max-sm:hidden" : "max-sm:mb-1"}`}>
+                    <div className="hidden size-11 shrink-0 sm:flex items-center justify-center rounded-xl bg-primary/10 text-2xl text-primary">
                       ♟
                     </div>
 
@@ -493,7 +491,7 @@ export default function GamesPage() {
                     </form>
                   ) : (
                     <div className="group flex min-w-0 items-center gap-2">
-                      <h3 className="min-w-0 flex-1 truncate font-semibold text-foreground">
+                      <h3 className="min-w-0 flex-1 truncate font-semibold text-foreground max-sm:text-sm">
                         {game.title}
                       </h3>
 
@@ -524,18 +522,17 @@ export default function GamesPage() {
                   )}
 
                   {game.source === "chesscom" && (
-                    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs sm:mt-2">
                       <span className="rounded-md bg-purple/10 px-2 py-1 font-semibold text-purple">Chess.com</span>
                       <span className="capitalize text-muted">{game.timeClass} · {game.playerColor}</span>
                     </div>
                   )}
-                  <p className="mt-2 text-xs text-muted">{game.playedAt ? "Played" : "Last updated"}</p>
-
-                  <p className="mt-1 text-sm text-muted">
+                  <p className="mt-1.5 text-xs text-muted sm:mt-2 sm:text-sm">
+                    <span className="text-xs sm:mb-1 sm:block">{game.playedAt ? "Played" : "Last updated"}</span>{" "}
                     {formatDate(game.playedAt ?? game.updatedAt)}
                   </p>
 
-                  <div className="mt-6 flex items-center gap-2 border-t border-border pt-4">
+                  <div className="mt-3 flex items-center gap-2 sm:mt-6 sm:border-t sm:border-border sm:pt-4 max-sm:[&>button]:py-2 max-sm:[&>button]:text-xs">
                     <button
                       type="button"
                       onClick={() => router.push(`/games/${game.id}`)}
@@ -551,9 +548,13 @@ export default function GamesPage() {
                       disabled={deletingId === game.id || isEditing}
                       aria-label={`Delete ${game.title}`}
                       title="Delete game"
-                      className="cursor-pointer rounded-lg border border-border px-3 py-2.5 text-sm text-destructive transition-colors hover:bg-destructive/10 disabled:cursor-not-allowed disabled:opacity-50"
+                      className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-lg border border-border text-destructive transition-colors hover:bg-destructive/10 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      {deletingId === game.id ? "..." : "Delete"}
+                      {deletingId === game.id ? (
+                        <LoaderCircle size={18} className="animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Trash2 size={18} aria-hidden="true" />
+                      )}
                     </button>
                   </div>
                 </article>

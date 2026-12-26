@@ -3,6 +3,7 @@
 
 import type { ReactNode } from "react";
 import { ReviewManagerProvider } from "@/app/providers/ReviewManagerProvider";
+import DotChat from "./components/DotChat";
 
 export default function Providers({
   children,
@@ -12,6 +13,7 @@ export default function Providers({
   return (
     <ReviewManagerProvider>
       {children}
+      <DotChat />
     </ReviewManagerProvider>
   );
 }

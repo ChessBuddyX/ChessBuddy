@@ -112,6 +112,8 @@ export interface Repetition {
 }
 
 export interface UserPuzzleProgress {
+  practiceDays?: Map<string, number> | Record<string, number>;
+  recallDays?: Map<string, number> | Record<string, number>;
   repetitions?: Map<string, Repetition> | Record<string, Repetition>;
   personalSolves?: PersonalSolve[];
   _id: Types.ObjectId;

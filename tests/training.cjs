@@ -6,6 +6,7 @@ const { Chess } = require("chess.js");
 const { Types } = require("mongoose");
 const { personalCandidates, planHouses, housesSolved } = require("../src/backend/lib/training/personal.ts");
 const { buildInsights } = require("../src/backend/lib/training/insights.ts");
+const { dailyTraining } = require("../src/backend/lib/training/dailyTraining.ts");
 
 const userId = String(new Types.ObjectId());
 const gameId = String(new Types.ObjectId());
@@ -270,6 +271,123 @@ test("generation, assignment, ordered completion, replay and retirement share th
   assert.equal(retired.completedCount, 4);
 });
 
+test("90 days compares prior games, recurring patterns, opening results and sustained leads for Black", () => {
+  const { review } = fixture();
+  const game = (id, age, cp, result, missed) => ({
+    ...review, result, gameId: id, reviewedAt: new Date(now - age * 86400000),
+    moves: cp.map((evaluationBeforeWhiteCp, i) => ({ ply: i + 1, nodeId: "n" + i, evaluationBeforeWhiteCp })),
+    black: { ...review.black, analysis: { tacticalPlay: { events: [{
+      ...review.black.analysis.tacticalPlay.events[0], missedOpportunity: missed,
+      motifs: [{ kind: "fork", line: "best" }, { kind: "fork", line: "best" }, { kind: "pin", line: "reply" }],
+    }] } } },
+  });
+  const report = buildInsights([
+    game("a", 0, [0,-301,-320,-310,-340,-400], "0-1", true),
+    game("b", 89, [0,-400,-200,-500], "1-0", true),
+    game("c", 18, [0,321,300,340], "0-1", false),
+    game("d", 20, [0,-300,-300,-300], "1/2-1/2", false),
+    game("e", 21, [0,-301,-301,-301], "*", false),
+    game("f", 90, [0], "1-0", false), game("g", 180, [0], "1-0", true),
+  ], [], 90, now);
+  assert.equal(report.daily.length, 90);
+  assert.equal(report.games, 5);
+  assert.equal(report.prior.games, 1);
+  assert.deepEqual(report.conversion, { eligible: 4, wins: 1, losses: 0, draws: 1, behind: 1, comebacks: 1 });
+  assert.deepEqual(report.patterns, [{ kind: "fork", missed: 2, total: 5, games: 2, rate: 40, previousRate: 0 }]);
+  assert.equal(report.openings[0].wins, 2);
+  assert.equal(report.openings[0].losses, 1);
+  assert.equal(report.openings[0].draws, 1);
+  assert.equal(report.indicators.radar.find(s => s.label === "Endgame").score, null);
+});
+
+test("opening repertoire links the most frequent mistake to the position before the move", () => {
+  const { review, mainline } = fixture();
+  review.moves = mainline.moves.map(({nodeId, ply}) => ({nodeId, ply, phase:"opening", classification:"mistake"}));
+  const fen = mainline.moves[3].beforeFen;
+  review.criticalMoments = [{nodeId:"n3", sideToMove:"black", fen}];
+  const report = buildInsights([review, {...review, gameId:"other",
+    criticalMoments: [{nodeId:"n3", sideToMove:"black", fen:fen.split(" ").slice(0,4).join(" ") + " 2 4"}]}], [], 9, now);
+  assert.deepEqual(report.openings[0].example, {gameId, nodeId:"n2", games:2, move:2});
+  assert.equal(report.tactics[0].events[0].beforeNodeId, undefined);
+  assert.ok(!JSON.stringify(report).includes(fen));
+});
+
+test("clock pressure uses the mover's previous clock, skips missing stamps and respects starting turn", () => {
+  const { review } = fixture();
+  review.firstTurn = "b";
+  review.moves = Array.from({length:9}, (_,i) => ({
+    nodeId: "m" + i, ply: i + 1, classification: i === 4 ? "blunder" : "mistake",
+  }));
+  review.clocks = { m0: 35.5, m1: 10, m2: 30, m3: 100, m6: 0 };
+  const report = buildInsights([review, {...review, timeClass:"daily"}, {...review, clocks:undefined}], [], 9, now);
+  assert.deepEqual(report.pressure, {
+    games: 1, normal: {moves: 1, mistakes: 1, blunders: 0}, low: {moves: 2, mistakes: 1, blunders: 1},
+  });
+});
+
+test("PGN clock annotations stay attached to the correct node even across variations", async () => {
+  const { parse } = await import("@echecs/pgn");
+  const { buildVariationTreeFromPgn } = require("../src/backend/lib/games/pgn/buildVariationTreeFromPgn.ts");
+  const [parsed] = parse('[TimeControl "180+2"]\n\n1. e4 {[%clk 0:02:59.1]} (1. d4 {[%clk 0:02:49]}) e5 2. Nf3 {[%clk 0:00:28]} *');
+  const game = buildVariationTreeFromPgn(parsed);
+  assert.equal(game.timeControl, "180+2");
+  const bySan = Object.fromEntries(Object.values(game.nodes).filter(n => n.move).map(n => [n.move.san, game.metadata.clocks[n.id]]));
+  assert.deepEqual(bySan, {e4:179.1, d4:169, e5:undefined, Nf3:28});
+});
+
+test("daily training rotates actual missed positions, skips opponents and study reviews, and keeps fixed goals", () => {
+  const { review, mainline } = fixture();
+  review.moves = mainline.moves.map(({nodeId, ply}) => ({nodeId, ply, phase:"opening", classification:"best"}));
+  review.black.analysis.tacticalPlay.events = ["pin","fork"].map((kind,i) => ({
+    type:"offensive", nodeId:"n"+(i*2+1), ply:i*2+2, color:"b", missedOpportunity:true,
+    evaluationLoss:0.14, motifs:[{kind,line:"best"}],
+  }));
+  const reviews = [review, {...review, gameId:"study", playerColor:"study"}, {...review, gameId:"unassigned", playerColor:null}];
+  const report = buildInsights(reviews, [], 30, now);
+  const tasks = dailyTraining(reviews, report, now);
+  assert.equal(tasks.length, 2);
+  assert.deepEqual(tasks.map(t=>t.href).sort(), ["/games/"+gameId+"?nodeId=n0","/games/"+gameId+"?nodeId=n2"]);
+  assert.ok(tasks.some(t=>t.reason.includes("Pin")));
+  assert.ok(tasks.some(t=>t.reason.includes("Fork")));
+  assert.deepEqual(tasks, dailyTraining(reviews,report,new Date("2026-12-26T23:59:59Z")));
+  const tomorrow = dailyTraining(reviews,report,new Date("2026-12-27T00:00:00Z"));
+  assert.notDeepEqual(tasks.map(t=>t.name).sort(),tomorrow.map(t=>t.name).sort());
+  const { Plan } = require("../src/app/(main)/dashboard/Overview.tsx");
+  const html = require("react-dom/server").renderToStaticMarkup(require("react").createElement(Plan, {data:{
+    activity:[{date:"2026-12-26", daily:true, practice:2, personal:1, games:1}], training:tasks, due:2,
+  }}));
+  assert.match(html, /Solve the daily puzzle/);
+  assert.match(html, /Complete 3 houses · 3\/3/);
+  assert.match(html, /Revisit 2 due puzzles/);
+  assert.match(html, /2 of 5/);
+  assert.doesNotMatch(html, /Review one of your games/);
+});
+
+test("daily training targets the player's clock and skill weaknesses without repeating a position", () => {
+  const { review, mainline } = fixture();
+  review.black.analysis.tacticalPlay.events = [];
+  review.black.analysis.development.kingSafety = 39;
+  review.moves = mainline.moves.map(({nodeId, ply}) => ({
+    nodeId, ply, phase:"opening", classification:ply>2?"blunder":"best",
+  }));
+  review.clocks = {n0: 4, n1: 15};
+  const report = buildInsights([review], [], 30, now);
+  const tasks = [0,1,2].flatMap(i => dailyTraining([review],report,new Date(now.getTime()+i*86400000)));
+  assert.ok(tasks.some(t=>t.reason.includes("15s left") && t.href.endsWith("nodeId=n2")));
+  assert.ok(tasks.some(t=>t.reason.includes("King safety") && t.href.endsWith("/review")));
+  assert.ok(!tasks.some(t=>t.reason.includes("4s left") || t.href.endsWith("nodeId=n1")));
+  for(let i=0;i<tasks.length;i+=2) assert.notEqual(tasks[i].href,tasks[i+1].href);
+});
+
+test("daily training uses rotating warmups without inventing mistakes for a new user", () => {
+  const report = buildInsights([], [], 90, now);
+  const tasks = dailyTraining([],report,now);
+  assert.deepEqual(tasks.map(t=>t.href),["/puzzles?tab=daily","/puzzles?tab=practice"]);
+  assert.notDeepEqual(tasks,dailyTraining([],report,new Date(now.getTime()+86400000)));
+  const assisted = dailyTraining([],{...report,personalSolved:5,firstTry:2},now);
+  assert.ok(assisted.some(t=>t.reason.includes("2 of 5")));
+});
+
 test("dashboard only includes the owner's available games and keeps raw engine lines private", async () => {
   const Game = require("../src/backend/models/Game.ts").default;
   const Review = require("../src/backend/models/GameReview.ts").default;
@@ -288,15 +406,21 @@ test("dashboard only includes the owner's available games and keeps raw engine l
   };
   Game.find = owned([{ _id: gameId, title: "Reviewed", metadata: { result: "0-1" } }]);
   Review.find = owned([review, { ...review, gameId: String(new Types.ObjectId()) }]);
-  Progress.findOne = owned({ puzzleRating: 700, personalSolves: [] });
+  const today = review.reviewedAt.toISOString().slice(0,10);
+  Progress.findOne = owned({ puzzleRating: 700, personalSolves: [],
+    practiceDays: { [today]: 2 }, recallDays: new Map([[today, 1]]), dailyCompletions: [{dateKey:today}] });
   User.findById = () => query({ username: "Sam" });
   Puzzle.find = owned([{ availableHouse: 44, rating: 740 }]);
   const response = await GET({}, { userId });
   const data = await response.json();
   assert.equal(data.windows[9].games, 1);
+  assert.equal(data.training.length, 2);
+  assert.equal(data.windows[90].games, 1);
+  assert.equal(data.activity.length, 90);
+  assert.deepEqual(data.activity.at(-1), {date:today, practice:2, games:1, daily:true, personal:0, recalls:1});
   assert.equal(data.windows[30].results.wins, 1);
   assert.equal(data.recent.length, 1);
   assert.equal(data.nextHouse, 44);
   assert.equal(data.rating, 700);
-  assert.doesNotMatch(JSON.stringify(data), /bestLineUci|solutionMoves/);
+  assert.doesNotMatch(JSON.stringify(data), /bestLineUci|solutionMoves|evaluationBeforeWhiteCp|clocks/);
 });

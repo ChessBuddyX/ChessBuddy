@@ -124,6 +124,7 @@ export async function updateGame(
     const changed = previous.signaturePayload !== next.signaturePayload ||
         previous.moves.some((move, index) => move.nodeId !== next.moves[index]?.nodeId);
     game.set({
+        ...(changed && game.metadata?.clocks && { metadata: { ...game.metadata, clocks: undefined } }),
         ...(title !== undefined && { title }),
         nodes,
         currentNodeId,

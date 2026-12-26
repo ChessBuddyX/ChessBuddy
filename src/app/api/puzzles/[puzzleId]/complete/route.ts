@@ -241,6 +241,7 @@ export const POST = withAuth<[RouteContext]>(
                   "practiceQueue.completedPuzzleIds": puzzleObjectId,
                 },
                 $inc: {
+                  ...(puzzle.source !== "mistake" && { ["practiceDays." + new Date().toISOString().slice(0, 10)]: 1 }),
                   totalSolved: 1,
                   totalAttempted: 1,
                 },

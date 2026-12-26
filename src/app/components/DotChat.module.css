@@ -1,0 +1,57 @@
+@media (prefers-reduced-motion: no-preference) {
+  .cloud {
+    transform-origin: center bottom;
+    animation: hop 8.4s ease-in-out infinite;
+  }
+
+  .gaze {
+    animation: lookAround 8.4s ease-in-out infinite;
+  }
+
+  .eyes {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: blink 4.2s ease-in-out infinite;
+  }
+}
+
+@keyframes hop {
+  0%, 34%, 45%, 100% {
+    transform: none;
+  }
+  36% {
+    transform: scale(1.08, 0.87);
+    animation-timing-function: ease-out;
+  }
+  39% {
+    transform: translateY(-32%) scale(0.96, 1.05);
+    animation-timing-function: ease-in;
+  }
+  42% {
+    transform: none;
+  }
+  43% {
+    transform: scale(1.07, 0.9);
+  }
+}
+
+@keyframes lookAround {
+  0%, 51%, 70%, 100% {
+    transform: translateX(0);
+  }
+  53%, 59% {
+    transform: translateX(12%);
+  }
+  62%, 68% {
+    transform: translateX(-12%);
+  }
+}
+
+@keyframes blink {
+  0%, 47%, 52%, 100% {
+    transform: scaleY(1);
+  }
+  49%, 50% {
+    transform: scaleY(0.12);
+  }
+}
