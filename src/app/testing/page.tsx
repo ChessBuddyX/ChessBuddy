@@ -113,7 +113,7 @@ export default function TestingPage() {
       <div className="flex w-[min(600px,calc(100vw-32px),calc(100svh-190px))] max-w-full items-stretch gap-4">
         <EvalBar evaluation={positionEvaluation} mate={possibleMate !== "" ? Number(possibleMate) : null} />
 
-        <div className="min-w-0 flex-1">
+        <div className="neo-board min-w-0 flex-1 rounded-lg">
           <Chessboard options={chessboardOptions} />
         </div>
       </div>

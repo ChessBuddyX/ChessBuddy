@@ -51,7 +51,7 @@ export default function AuthLayout({ children, mode }: AuthLayoutProps) {
               ].map((item) => (
                 <div
                   key={item.label}
-                  className="rounded-xl border border-foreground/10 bg-background/70 p-4"
+                  className="neo-tile rounded-xl border border-foreground/10 bg-background/70 p-4"
                 >
                   <div className="text-2xl text-primary">
                     {item.symbol}
@@ -103,7 +103,7 @@ export default function AuthLayout({ children, mode }: AuthLayoutProps) {
           </div>
 
           <div className="flex flex-1 items-center justify-center">
-            <div className="w-full max-w-md">{children}</div>
+            <div className="neo-form w-full max-w-md">{children}</div>
           </div>
 
           <footer className="pt-10 text-center text-xs text-foreground/40">

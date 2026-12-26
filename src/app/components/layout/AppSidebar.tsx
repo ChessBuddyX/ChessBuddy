@@ -1,6 +1,7 @@
 "use client";
 
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import styles from "./AppSidebar.module.css";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
@@ -242,20 +243,20 @@ function ReviewQueueIndicator({ onNavigate }: { onNavigate: () => void }) {
         onClick={openModal}
         aria-label="Open game reviews"
         aria-expanded={isOpen}
-        className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl border border-gold/25  px-2.5 py-2 text-left transition-colors hover:border-gold/45 hover:bg-gold/15"
+        className={styles.review}
       >
         <div
           ref={triggerRef}
-          className="relative flex size-7 shrink-0 items-center justify-center rounded-lg border border-gold/30 text-gold"
+          className={styles.icon}
         >
           {activeJobs.length > 0 ? (
             <LoaderCircle size={14} className="animate-spin" />
           ) : (
-            <Clock3 size={14} />
+            <Clock3 size={18} />
           )}
 
           {activeJobs.length > 0 && (
-            <span className="absolute -top-1.5 -right-1.5 flex size-4 items-center justify-center rounded-fulltext-[9px] font-bold text-primary-foreground">
+            <span className="absolute -top-1.5 -right-1.5 flex size-4 items-center justify-center rounded-full bg-primary text-[9px] font-bold text-primary-foreground">
               {activeJobs.length}
             </span>
           )}
@@ -535,9 +536,7 @@ function BrandMark({ compact = false }: { compact?: boolean }) {
   return (
     <div className="flex items-center gap-2.5">
       <div
-        className={`flex shrink-0 items-center justify-center rounded-xl border border-gold/25 bg-linear-to-br from-gold/15 via-surface-elevated to-purple/15 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] ${
-          compact ? "size-8" : "size-9"
-        }`}
+        className={`${styles.logo} ${compact ? "size-8" : "size-9"}`}
       >
         <Image
           src="/favicon.svg"
@@ -604,10 +603,10 @@ function NavigationTarget({
     if (!showModes) return;
     const dismiss = () => menu.current?.hidePopover();
     const scroller = trigger.current?.closest("[data-sidebar-scroll]");
-    scroller?.addEventListener("scroll", dismiss);
+    scroller?.addEventListener("scroll", dismiss, true);
     window.addEventListener("resize", dismiss);
     return () => {
-      scroller?.removeEventListener("scroll", dismiss);
+      scroller?.removeEventListener("scroll", dismiss, true);
       window.removeEventListener("resize", dismiss);
     };
   }, [showModes]);
@@ -671,177 +670,80 @@ function NavigationTarget({
   );
 }
 
-function IconNavigation() {
-  const groups = useNavigationGroups();
-  return (
-    <nav
-      data-sidebar-scroll
-      aria-label="Quick navigation"
-      className="flex min-h-0 flex-1 flex-col divide-y divide-border overflow-y-auto px-2"
-    >
-      {groups.map((group) => (
-        <ul key={group.title} className="flex flex-col gap-1 py-3">
-          {group.items.map(({ label, badge, href, active, icon: Icon }) => {
-            const title = label === "Puzzles" ? `${label} · ${badge}` : label;
-            return (
-              <li key={label}>
-                <NavigationTarget
-                  href={href}
-                  title={title}
-                  active={active}
-                  showModes={label === "Puzzles"}
-                  className="grid h-11 place-items-center rounded-xl border border-transparent text-muted transition-colors hover:bg-background hover:text-foreground focus-visible:outline-gold aria-[current=page]:border-gold/30 aria-[current=page]:bg-gold/10 aria-[current=page]:text-gold"
-                >
-                  <Icon size={20} strokeWidth={1.9} aria-hidden />
-                </NavigationTarget>
-              </li>
-            );
-          })}
-        </ul>
-      ))}
-    </nav>
-  );
-}
-
-function SidebarContent({ onNavigate, desktop = false }: {
+function SidebarContent({ onNavigate, desktop = false, compact = false }: {
   onNavigate: () => void;
   desktop?: boolean;
+  compact?: boolean;
 }) {
   const groups = useNavigationGroups();
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      {/* Navigation */}
-      <div data-sidebar-scroll className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-3">
+    <div className={styles.content} data-compact={compact} data-sidebar-scroll>
+      <div className={styles.scroll}>
         {groups.map((group) => (
-          <section key={group.title}>
-            <div className="mb-1.5 flex items-center gap-2 px-2">
-              <h2 className="text-[10px] font-bold uppercase tracking-[0.18em] text-muted/85">
-                {group.title}
-              </h2>
-              <span className="h-px flex-1 bg-border/60" aria-hidden="true" />
-            </div>
-
-            <nav aria-label={group.title}>
-              <ul className="space-y-1">
-                {group.items.map((item) => {
-                  const { icon: Icon, active, badge, href } = item;
-
-                  return (
-                    <li key={item.label}>
-                      <NavigationTarget
-                        href={href}
-                        onNavigate={onNavigate}
-                        active={active}
-                        showModes={desktop && item.label === "Puzzles"}
-                        className={`group relative flex items-center justify-between gap-2 rounded-xl border px-2 py-1.5 text-[13px] font-medium transition-all duration-200 ${
-                          active
-                            ? "border-gold/30 bg-surface-elevated text-foreground shadow-[0_6px_16px_rgba(0,0,0,0.24)]"
-                            : "border-transparent text-muted hover:border-border/80 hover:bg-background/70 hover:text-foreground"
-                        }`}
-                      >
-                        {active && (
-                          <span
-                            aria-hidden="true"
-                            className="absolute top-1.5 bottom-1.5 left-0 w-0.5 rounded-r-full bg-gold shadow-[0_0_8px_var(--gold)]"
-                          />
-                        )}
-
-                        <div className="flex min-w-0 items-center gap-2.5">
-                          <span
-                            className={`flex size-6.5 shrink-0 items-center justify-center rounded-lg border transition-colors ${
-                              active
-                                ? "border-gold/35 bg-gold/15 text-gold"
-                                : "border-border/70 bg-background/70 text-muted group-hover:border-purple/35 group-hover:text-purple"
-                            }`}
-                          >
-                            <Icon
-                              size={14}
-                              strokeWidth={1.9}
-                              aria-hidden="true"
-                            />
-                          </span>
-
-                          <span
-                            className={`truncate ${
-                              active ? "font-semibold text-foreground" : ""
-                            }`}
-                          >
-                            {item.label}
-                          </span>
-                        </div>
-
-                        <div className="flex shrink-0 items-center gap-1.5">
+          <nav key={group.title} aria-label={group.title}>
+            {!compact && <h2 className={styles.heading}>{group.title}</h2>}
+            <ul className={styles.track}>
+              {group.items.map(({ label, icon: Icon, href, active, badge, badgeTone }) => (
+                <li key={label}>
+                  <NavigationTarget
+                    href={href}
+                    onNavigate={onNavigate}
+                    active={active}
+                    showModes={desktop && label === "Puzzles"}
+                    title={compact ? (label === "Puzzles" ? `Puzzles · ${badge}` : label) : undefined}
+                    className={styles.item}
+                  >
+                    <span className={styles.icon}>
+                      <Icon size={19} strokeWidth={1.9} aria-hidden />
+                    </span>
+                    {!compact && (
+                      <>
+                        <span className="truncate">{label}</span>
+                        <span className="ml-auto flex shrink-0 items-center gap-1">
                           {badge && (
-                            <span
-                              className={`rounded-full border px-1.5 py-0.5 font-mono text-[10px] font-semibold leading-none tabular-nums ${
-                                item.badgeTone === "gold"
-                                  ? "border-gold/30 bg-gold/10 text-gold"
-                                  : "border-purple/30 bg-purple/10 text-purple"
-                              }`}
-                            >
-                              {badge}
-                            </span>
+                            <span className={styles.badge} data-tone={badgeTone}>{badge}</span>
                           )}
-
-                          {(active || (desktop && item.label === "Puzzles")) && (
-                            <ChevronRight
-                              size={13}
-                              className={active ? "text-gold" : "text-muted"}
-                              aria-hidden="true"
-                            />
+                          {(active || (desktop && label === "Puzzles")) && (
+                            <ChevronRight size={14} aria-hidden />
                           )}
-                        </div>
-                      </NavigationTarget>
-                    </li>
-                  );
-                })}
-              </ul>
-            </nav>
-          </section>
+                        </span>
+                      </>
+                    )}
+                  </NavigationTarget>
+                </li>
+              ))}
+            </ul>
+          </nav>
         ))}
       </div>
 
-      {/* Bottom utilities dock */}
-      <div className="relative mt-auto shrink-0 space-y-2.5 border-t border-border/80 bg-background/20 px-3 py-2.5 max-lg:pb-[calc(0.625rem+env(safe-area-inset-bottom))]">
+      <div className={styles.dock}>
         <ReviewQueueIndicator onNavigate={onNavigate} />
-
-        {/* Daily training card */}
-        <div className="relative overflow-hidden rounded-xl border border-purple/25 bg-linear-to-br from-surface-elevated/90 via-background to-background p-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute -right-1 -bottom-3 select-none font-serif text-5xl text-foreground/4"
-          >
-            ♔
-          </span>
-
-          <div className="relative flex items-center gap-2">
-            <span className="flex size-6.5 shrink-0 items-center justify-center rounded-lg border border-gold/30 bg-gold/10 text-gold">
-              <Crown size={13} strokeWidth={2} aria-hidden="true" />
-            </span>
-
-            <div className="min-w-0">
-              <p className="truncate text-xs font-bold leading-tight text-foreground">
-                Keep improving
-              </p>
-              <p className="truncate text-[10px] leading-tight text-purple">
-                Sharpen calculation daily
-              </p>
+        {!compact && (
+          <div className="relative flex items-center gap-3 px-2">
+            <span aria-hidden className="absolute right-1 font-serif text-4xl text-foreground/5">♔</span>
+            <Crown size={18} className="text-gold" aria-hidden />
+            <div>
+              <p className="text-xs font-bold">Keep improving</p>
+              <p className="text-[11px] text-purple">Sharpen calculation daily</p>
             </div>
           </div>
-
-          <Link
-            href="/puzzles"
-            onClick={onNavigate}
-            className="relative mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg border border-gold/35 bg-gold/10 px-2.5 py-1.5 text-xs font-semibold text-gold transition-all hover:border-gold hover:bg-primary hover:text-primary-foreground"
-          >
-            <Sparkles size={12} aria-hidden="true" />
-            Solve Daily Puzzle
-          </Link>
-        </div>
-
-        <p className="text-center font-mono text-[10px] tracking-wider text-muted/75">
-          ChessBuddy · Learn. Play. Improve.
-        </p>
+        )}
+        <Link
+          href="/puzzles"
+          onClick={onNavigate}
+          className={styles.daily}
+          title="Solve Daily Puzzle"
+          aria-label="Solve Daily Puzzle"
+        >
+          <Sparkles size={16} aria-hidden />
+          {!compact && "Solve Daily Puzzle"}
+        </Link>
+        {!compact && (
+          <p className="text-center font-mono text-[10px] text-muted">
+            ChessBuddy · Learn. Play. Improve.
+          </p>
+        )}
       </div>
     </div>
   );
@@ -870,15 +772,11 @@ export default function AppSidebar() {
     <>
       {/* Desktop sidebar */}
       <aside
-        className={
-          compact
-            ? "cb-nav sticky top-0 hidden h-dvh w-16 shrink-0 flex-col border-r border-border bg-surface pt-14 lg:flex"
-            : "cb-nav sticky top-0 hidden h-dvh w-58 shrink-0 flex-col overflow-hidden border-r border-border bg-surface lg:flex"
-        }
+        className={`cb-nav ${styles.shell} sticky top-0 hidden h-dvh shrink-0 flex-col overflow-hidden lg:flex ${compact ? "w-16 pt-16" : "w-58"}`}
       >
         <button
           type="button"
-          className={`absolute ${compact ? "right-3" : "right-1"} top-2 z-10 grid size-10 place-items-center rounded-lg text-muted hover:bg-background hover:text-gold`}
+          className={`${styles.toggle} absolute top-3 right-3 z-10`}
           aria-expanded={!compact}
           aria-label={compact ? "Expand sidebar" : "Collapse sidebar"}
           onClick={() => setCompact(!compact)}
@@ -886,25 +784,13 @@ export default function AppSidebar() {
           {compact ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
         </button>
         {!compact && (
-          <>
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute -top-14 -left-14 size-36 rounded-full bg-purple/12 blur-2xl"
-            />
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute -right-12 -bottom-16 size-36 rounded-full bg-gold/8 blur-2xl"
-            />
-
-            {/* Desktop branding */}
-            <div className="relative flex h-14 shrink-0 items-center border-b border-border/80 px-3.5">
-              <Link href="/" className="transition-opacity hover:opacity-90">
-                <BrandMark />
-              </Link>
-            </div>
-          </>
+          <div className="flex h-16 shrink-0 items-center px-3.5">
+            <Link href="/" className="transition-opacity hover:opacity-90">
+              <BrandMark />
+            </Link>
+          </div>
         )}
-        {compact ? <IconNavigation /> : <SidebarContent desktop onNavigate={closeMenu} />}
+        <SidebarContent desktop compact={compact} onNavigate={closeMenu} />
       </aside>
 
       {/* Mobile header */}
@@ -919,7 +805,7 @@ export default function AppSidebar() {
           aria-label="Open navigation menu"
           aria-expanded={isMenuOpen}
           aria-controls="mobile-sidebar"
-          className="flex size-10 cursor-pointer items-center justify-center rounded-xl border border-border bg-background/70 text-foreground transition-colors hover:border-gold/40 hover:text-gold"
+          className={styles.toggle}
         >
           <Menu size={20} strokeWidth={2} aria-hidden="true" />
         </button>
@@ -940,7 +826,7 @@ export default function AppSidebar() {
         inert={!isMenuOpen}
         aria-label="Mobile navigation"
         aria-hidden={!isMenuOpen}
-        className={`fixed inset-y-0 right-0 z-80 flex h-dvh w-64 max-w-[85vw] flex-col overflow-hidden border-l border-border bg-surface shadow-2xl transition-transform duration-300 ease-in-out lg:hidden ${
+        className={`${styles.shell} fixed inset-y-0 right-0 z-80 flex h-dvh w-64 max-w-[85vw] flex-col overflow-hidden border-l border-border bg-surface shadow-2xl transition-transform duration-300 ease-in-out lg:hidden ${
           isMenuOpen ? "translate-x-0" : "translate-x-full"
         }`}
       >
@@ -953,7 +839,7 @@ export default function AppSidebar() {
             type="button"
             onClick={closeMenu}
             aria-label="Close navigation menu"
-            className="flex size-9 cursor-pointer items-center justify-center rounded-xl border border-border bg-background/60 text-muted transition-colors hover:border-gold/40 hover:text-foreground"
+            className={styles.toggle}
           >
             <X size={18} strokeWidth={2} aria-hidden="true" />
           </button>

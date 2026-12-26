@@ -2883,19 +2883,6 @@ body {
   min-height: 40px;
   min-width: 40px;
 }
-.cb-grid aside > div:first-child button {
-  font-size: 0.75rem;
-  line-height: 1.2;
-}
-.cb-grid aside > div:first-child {
-  padding-inline: 0.125rem;
-}
-.cb-grid aside > div:first-child button:focus-visible {
-  outline-offset: -3px;
-}
-.cb-grid aside > div:nth-child(2) {
-  scrollbar-gutter: stable;
-}
 .cb-report :is(section, article, nav, div) {
   min-width: 0;
 }

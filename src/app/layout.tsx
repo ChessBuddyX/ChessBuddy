@@ -5,6 +5,7 @@ import Providers from "./providers";
 import { themeKey } from "./themes";
 
 import "./globals.css";
+import "./neumorphism.css";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",

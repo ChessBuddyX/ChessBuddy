@@ -1,3 +1,7 @@
+html:has(.dashboard) {
+  scrollbar-gutter: stable;
+}
+
 @media (width < 64rem) {
   .dashboard {
     padding: 12px clamp(12px, 4vw, 24px) calc(5rem + env(safe-area-inset-bottom));

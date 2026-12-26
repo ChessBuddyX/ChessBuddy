@@ -225,36 +225,39 @@ export default function Dashboard() {
   const report = data?.windows[days];
   return (
     <div className="dashboard mx-auto max-w-[1440px] space-y-5 px-4 pt-6 pb-10 text-[13px] tabular-nums max-[360px]:px-3 sm:space-y-6 sm:px-6 sm:pt-8 lg:px-8 xl:px-10 xl:pt-10">
-      {!settings && alert}
       <header className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-4 sm:gap-y-6">
         <div className="flex min-w-0 items-center gap-2.5">
           <span className="grid size-9 shrink-0 place-items-center rounded-xl border border-purple/20 bg-purple/10 text-purple">
             <LayoutDashboard size={19} />
           </span>
-          <div className="min-w-0">
-            <h1 className="break-words text-xl font-bold tracking-tight sm:text-2xl">{settings ? "Dashboard settings" : "Your progress" + (data?.username ? ", " + data.username : "")}</h1>
-            {!settings && report && <p className="mt-1.5 text-xs leading-relaxed text-muted">{dateLabel(report.daily[0].date)} – {dateLabel(report.daily[days - 1].date)} · Latest review per game · UTC {loading && "· Updating…"}</p>}
+          <div className="grid min-w-0">
+            {/* Size the header for both titles, even when the report text wraps. */}
+            <div className={`col-start-1 row-start-1 ${settings ? "invisible" : ""}`}>
+              <h1 className="break-words text-xl font-bold tracking-tight sm:text-2xl">Your progress{data?.username && `, ${data.username}`}</h1>
+              {report && <p className="mt-1.5 text-xs leading-relaxed text-muted">{dateLabel(report.daily[0].date)} – {dateLabel(report.daily[days - 1].date)} · Latest review per game · UTC {loading && "· Updating…"}</p>}
+            </div>
+            <h1 className={`col-start-1 row-start-1 self-center break-words text-xl font-bold tracking-tight sm:text-2xl ${settings ? "" : "invisible"}`}>Dashboard settings</h1>
           </div>
         </div>
-        </header>
+      </header>
       <nav aria-label="Dashboard navigation" className="dashboard-mobile sticky top-16 z-20 hidden items-center gap-2 border-b border-border bg-background py-1.5 max-lg:flex">
         <select aria-label="Dashboard section" className="min-w-0 flex-1 font-semibold" value={tab}
           onChange={e => navigate(e.target.value as Section)}>
           {tabs.map(name => <option key={name}>{name}</option>)}
         </select>
-        {!settings && <select aria-label="Report period" value={days}
+        <select className={settings ? "invisible" : undefined} aria-label="Report period" value={days}
           onChange={e => navigate(tab, Number(e.target.value))}>
           {[9,30,90].map(n => <option key={n} value={n}>{n} days</option>)}
-        </select>}
+        </select>
         {tab === "Training" && <Link href="/puzzles?tab=practice" aria-label="Start practice" className="grid size-11 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground"><Crosshair size={21}/></Link>}
       </nav>
       <div className="dashboard-nav max-lg:hidden sticky top-16 z-20 flex flex-wrap items-center justify-between gap-2 border-b border-border bg-background py-2 lg:top-0">
-        {!settings && <div role="group" aria-label="Report period" className="flex rounded-xl border border-border bg-surface p-1 max-sm:w-full">
+        <div role="group" aria-label="Report period" className={`flex rounded-xl border border-border bg-surface p-1 max-sm:w-full ${settings ? "invisible" : ""}`}>
           {([9, 30, 90] as const).map((value) => <button type="button" key={value} aria-label={"Last " + value + " days"} aria-pressed={days === value} onClick={() => navigate(tab,value)}
             className="flex-1 cursor-pointer rounded-lg whitespace-nowrap px-2.5 py-2 text-xs font-semibold text-muted transition-colors hover:text-foreground aria-pressed:bg-purple/15 aria-pressed:text-purple">
             {value} days
           </button>)}
-        </div>}
+        </div>
         <div role="group" aria-label="Dashboard sections" className="flex w-full flex-wrap justify-between gap-x-2 sm:order-first sm:max-w-xl md:flex-1 md:basis-[29rem]">
           {tabs.map(name => <button key={name} type="button" aria-pressed={tab === name} onClick={() => navigate(name)}
             className="cursor-pointer border-b-2 border-transparent py-2.5 text-xs font-semibold text-muted hover:text-foreground aria-pressed:border-gold aria-pressed:text-gold sm:px-2 sm:text-xs">
@@ -263,6 +266,7 @@ export default function Dashboard() {
         </div>
       </div>
       {settings && <ThemeSettings />}
+      {!settings && alert}
       {!settings && placeholder}
       {data && <Reports data={data} days={days} tab={tab} navigate={navigate} refresh={refresh} />}
     </div>

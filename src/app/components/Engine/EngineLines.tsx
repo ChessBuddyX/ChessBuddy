@@ -170,7 +170,7 @@ export default function EngineLines({
 
       {/* Candidate lines list */}
       {!collapsed && (
-        <div className="divide-y divide-border/50">
+        <div data-engine-lines className="divide-y divide-border/50">
           {sortedLines.length === 0 ? (
             <div className="px-4 py-5 text-center text-xs text-muted">
               {isAnalyzing ? (
@@ -206,6 +206,7 @@ export default function EngineLines({
 
                   {/* Evaluation pill */}
                   <span
+                    data-evaluation={isBest ? "best" : "alternative"}
                     className="inline-flex h-5 min-w-13 shrink-0 items-center justify-center rounded border px-1.5 font-mono text-[11px] font-bold tabular-nums"
                     style={getEvalBadgeStyle(line.evaluation, line.mate)}
                   >

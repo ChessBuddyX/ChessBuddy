@@ -3,6 +3,7 @@
 import AIAvatar from "@/app/components/ai/AIAvatar";
 import ChessBoard from "@/app/components/chess/ChessBoard";
 import MoveHistory from "@/app/components/chess/MoveHistory";
+import sidebar from "./WorkspaceSidebar.module.css";
 import MobileChessWorkspace, { type SidebarTab } from "./MobileChessWorkspace";
 import { useMediaQuery } from "@/app/hooks/useMediaQuery";
 import axios from "axios";
@@ -158,11 +159,7 @@ function SidebarTabButton({
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`flex min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-1 border-b-2 px-1.5 py-2.5 text-[11px] font-semibold transition-colors ${
-        active
-          ? "border-gold bg-background/60 text-gold"
-          : "border-transparent text-muted hover:bg-background/40 hover:text-foreground"
-      }`}
+      className={sidebar.tab}
     >
       <span className="text-lg">{icon}</span>
       <span className="max-w-full">{label}</span>
@@ -755,7 +752,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
       {activeTab === "analysis" && (
         <div className="flex flex-col">
           <div
-            className={`flex shrink-0 items-center justify-between gap-3 px-4 py-3 ${
+            className={`${sidebar.analysisHeader} flex shrink-0 items-center justify-between gap-3 px-4 py-3 ${
               showAnalysis ? "border-b border-border" : ""
             }`}
           >
@@ -793,7 +790,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
             <EngineLines
               isAnalyzing={!isAfterEngineComplete}
               lines={topMoves}
-              className="bg-transparent max-lg:[&>header]:hidden"
+              className={`${sidebar.engine} bg-transparent max-lg:[&>header]:hidden`}
             />
           )}
         </div>
@@ -802,7 +799,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
       {/* AI COACH TAB */}
       {activeTab === "coach" && (
         <div className="flex min-h-full flex-col gap-5 p-4">
-          <div className="relative overflow-hidden rounded-xl border-b border-gold bg-linear-to-br from-surface-elevated/90 to-surface/90 p-4 max-lg:hidden">
+          <div className={`${sidebar.note} relative overflow-hidden rounded-xl border-b border-gold bg-linear-to-br from-surface-elevated/90 to-surface/90 p-4 max-lg:hidden`}>
             <div className="pointer-events-none absolute -right-8 -top-10 size-32 rounded-full bg-purple/30 blur-3xl" />
 
             <div className="relative flex items-center gap-3">
@@ -994,7 +991,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
         <div className="min-h-full min-w-0">
           <OpeningExplorer
             fen={fen}
-            className="min-h-full"
+            className={`${sidebar.explorer} min-h-full`}
             onPlayMove={(uci) => {
               const from = uci.slice(0, 2);
               const to = uci.slice(2, 4);
@@ -1230,7 +1227,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
             </div>
           </div>
 
-          <div className="flex min-h-0 flex-1 items-center justify-center xl:[container-type:size]">
+          <div className="flex min-h-0 flex-1 items-center justify-center xl:@container-size">
             <div className="cb-board-frame mx-auto flex w-full max-w-2xl items-stretch gap-2.5 sm:gap-3.5">
               <div className="min-w-0 flex-1">
                 {board}
@@ -1243,9 +1240,9 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
         </div>
 
         {/* Right sidebar */}
-        <aside className="flex h-[min(82dvh,52rem)] min-h-0 min-w-0 w-full flex-col overflow-hidden rounded-2xl border border-border bg-surface xl:h-full">
+        <aside aria-label="Chess workspace tools" className={`${sidebar.console} flex h-[min(82dvh,52rem)] min-h-0 min-w-0 w-full flex-col overflow-hidden xl:h-full`}>
           {/* Tabs */}
-          <div className="flex shrink-0 border-b border-border">
+          <div className={sidebar.tabs} role="group" aria-label="Workspace tools">
             <SidebarTabButton
               active={activeTab === "analysis"}
               label="Analysis"
@@ -1277,11 +1274,11 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
 
           {/* Active tab content */}
           <div ref={panelRef}
-            className={`min-h-0 min-w-0 overflow-x-hidden overflow-y-auto ${
+            className={`${sidebar.panel} min-h-0 min-w-0 overflow-x-hidden overflow-y-auto ${
               isHistoryCollapsed
                 ? "flex-1"
                 : activeTab === "analysis"
-                  ? "max-h-[58%] shrink-0"
+                  ? "max-h-[58%]"
                   : "flex-1"
             }`}
           >
@@ -1290,11 +1287,11 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
 
           {/* GAME HISTORY */}
           <div
-            className={`flex min-h-0 flex-col ${
+            className={`${sidebar.history} flex flex-col ${
               isHistoryCollapsed
                 ? "shrink-0"
                 : activeTab === "analysis"
-                  ? "min-h-0 flex-1"
+                  ? "min-h-40 flex-1"
                   : "h-[35%] min-h-40 shrink-0"
             }`}
           >

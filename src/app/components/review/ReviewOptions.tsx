@@ -1,5 +1,6 @@
 import { ArrowRight, ChartNoAxesCombined, Sparkles } from "lucide-react";
 import { useState } from "react";
+import css from "./ReviewResults.module.css";
 
 import type { ReviewSide } from "@/types/game-review";
 import {
@@ -20,7 +21,7 @@ export default function ReviewOptions({ savedDepth, savedSide, failedDepth, onSt
   const [side, setSide] = useState(savedSide);
   if (savedDepth === ADVANCED_REVIEW_DEPTH) return null;
   return (
-    <details open={!savedDepth || !!failedDepth} className="space-y-3 py-3">
+    <details open={!savedDepth || !!failedDepth} className={`${css.setup} space-y-3 py-3`}>
       <summary className="cursor-pointer font-semibold">{savedDepth ? "Upgrade to Advanced review" : "Set up your review"}</summary>
       <fieldset>
         <legend className="text-xs font-semibold">{savedDepth ? "Your side for the next review" : "Which side did you play?"}</legend>

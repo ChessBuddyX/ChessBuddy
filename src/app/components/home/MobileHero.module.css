@@ -46,7 +46,7 @@
   aspect-ratio: 1;
   border-radius: 9px;
   overflow: hidden;
-  box-shadow: 0 0 0 5px #ffeacf15, 0 16px 38px #05040866;
+  box-shadow: 0 0 0 5px var(--surface), var(--neo-raised);
 }
 .caption { grid-area: caption; text-align: center; padding-top: 8px; }
 .caption p {
@@ -61,7 +61,9 @@
 .progress span[data-lit=true] { background: var(--gold); }
 .controls, .controls button, .action { display: flex; justify-content: center; align-items: center; }
 .controls { gap: 16px; }
-.controls button { height: 44px; width: 44px; color: var(--purple); cursor: pointer; touch-action: manipulation; }
+.controls button { height: 44px; width: 44px; color: var(--purple); cursor: pointer; touch-action: manipulation; border-radius: 50%; }
+.controls button, .action { box-shadow: var(--neo-small); }
+.controls button:enabled:active, .action:active { box-shadow: var(--neo-inset); }
 .controls button:disabled { opacity: .28; cursor: default; }
 .controls button:nth-child(2) { border-radius: 50%; background: var(--border); color: var(--cream); }
 .controls svg { width: 19px; height: 19px; }
