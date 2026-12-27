@@ -7,10 +7,11 @@ import { defaultPieces } from "react-chessboard";
 import { ChevronLeft, ChevronRight, ExternalLink } from "lucide-react";
 import ChessBoard from "@/app/components/chess/ChessBoard";
 import ExplorerSection from "./ExplorerSection";
-import type { ReviewPosition } from "@/types/game-review";
+import type { PieceActivityAnalysis, ReviewPosition } from "@/types/game-review";
 import { inspectPiece, pieceNames, pieceTurns, pieceTypes } from "./pieceActivity";
 
 interface Props {
+  activity?: PieceActivityAnalysis;
   color: "white" | "black";
   positions: ReviewPosition[];
   gameId: string;
@@ -24,7 +25,7 @@ const views = {
 };
 type View = keyof typeof views;
 
-export default function PieceActivityExplorer({ color, positions, gameId }: Props) {
+export default function PieceActivityExplorer({ activity, color, positions, gameId }: Props) {
   const side = color === "white" ? "w" : "b";
   const history = useMemo(() => pieceTurns(positions, side), [positions, side]);
   const [type, setType] = useState<PieceSymbol>(() =>
@@ -38,9 +39,35 @@ export default function PieceActivityExplorer({ color, positions, gameId }: Prop
   const turn = history[type].find(item => item.index === index);
   const description = `Choose a piece to replay its moves, or select any ${color} piece on the board to inspect it.`;
 
+  const score = activity && Math.round(activity.score);
+  const summary = activity && (
+    <div className="mt-4 space-y-3">
+      {Object.entries({
+        Mobility: activity.mobility,
+        "Square Control": activity.squareControl,
+        Centralization: activity.centralization,
+        Coordination: activity.coordination,
+        Outposts: activity.outposts,
+        Restriction: activity.restriction,
+      }).map(([label, value]) => (
+        <div key={label}>
+          <div className="mb-1 flex justify-between text-sm text-foreground/65">
+            <span>{label}</span>
+            <span className="tabular-nums text-foreground">{Math.round(value)}%</span>
+          </div>
+          <div className="h-1.5 overflow-hidden rounded-full bg-foreground/10">
+            <div className="h-full rounded-full bg-purple" style={{ width: Math.max(0, Math.min(100, value)) + "%" }} />
+          </div>
+        </div>
+      ))}
+      <p className="text-xs text-muted">Based on {activity.sampledPositions} sampled positions.</p>
+    </div>
+  );
+
   if (!position || !board) {
     return (
-      <ExplorerSection title="Piece activity" description={description}>
+      <ExplorerSection title="Piece activity" description={description} score={score} accent="gold">
+        {summary}
         <p className="mt-3 text-sm text-muted">Piece history is unavailable for this game.</p>
       </ExplorerSection>
     );
@@ -85,7 +112,8 @@ export default function PieceActivityExplorer({ color, positions, gameId }: Prop
   }
 
   return (
-    <ExplorerSection title="Piece activity" description={description}>
+    <ExplorerSection title="Piece activity" description={description} score={score} accent="gold">
+      {summary}
       <div className="my-4 grid grid-cols-3 gap-2 lg:grid-cols-6">
         {pieceTypes.map(piece => {
           const Icon = defaultPieces[side + piece.toUpperCase()];
@@ -186,7 +214,7 @@ export default function PieceActivityExplorer({ color, positions, gameId }: Prop
                 <div className="flex flex-wrap gap-2">
                   {(Object.keys(views) as View[]).map(key => facts[key] && (
                     <button key={key} type="button" aria-pressed={activeView === key} onClick={() => setView(key)}
-                      className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs aria-pressed:border-foreground/60 aria-pressed:bg-white/10">
+                      className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs aria-pressed:border-foreground/60 aria-pressed:bg-foreground/10">
                       <span className="size-2 rounded-full" style={{ backgroundColor: views[key].color }} />
                       {views[key].label} ({facts[key].length})
                     </button>

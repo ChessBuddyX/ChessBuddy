@@ -88,15 +88,15 @@ export default function EvalBar({
       : "color-mix(in srgb, var(--purple) 45%, var(--border))"
     : "var(--border)";
 
+  // Keep the sides visually distinct even when the interface is light.
   const whiteFillBackground =
     isMate && isWhiteAdvantage
-      ? "linear-gradient(180deg, var(--gold-soft) 0%, var(--foreground) 30%, var(--cream) 100%)"
-      : "linear-gradient(180deg, var(--foreground) 0%, var(--cream) 100%)";
+      ? "linear-gradient(180deg, var(--gold-soft), var(--eval-white, var(--foreground)) 30%, var(--eval-cream, var(--cream)))"
+      : "linear-gradient(180deg, var(--eval-white, var(--foreground)), var(--eval-cream, var(--cream)))";
 
+  const direction = orientation === "white" ? "180deg" : "0deg";
   const blackTrackBackground =
-    orientation === "white"
-      ? "linear-gradient(180deg, var(--background) 0%, var(--surface) 55%, var(--surface-elevated) 100%)"
-      : "linear-gradient(0deg, var(--background) 0%, var(--surface) 55%, var(--surface-elevated) 100%)";
+    `linear-gradient(${direction}, var(--eval-black, var(--background)), var(--eval-surface, var(--surface)) 55%, var(--eval-elevated, var(--surface-elevated)))`;
 
   const seamColor = isEqual
     ? "color-mix(in srgb, var(--purple) 55%, transparent)"

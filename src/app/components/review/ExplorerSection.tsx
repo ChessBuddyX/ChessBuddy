@@ -20,7 +20,7 @@ export default function ExplorerSection({
   const Chevron = expanded ? ChevronDown : ChevronRight;
 
   return (
-    <section className="rounded-2xl border border-white/10 bg-[#151020] p-4 sm:p-5">
+    <section className="rounded-2xl border border-border bg-surface p-4 sm:p-5">
       <h3>
         <button
           type="button"
@@ -31,10 +31,10 @@ export default function ExplorerSection({
           onClick={() => setExpanded(current => !current)}
         >
           <span className="min-w-0 flex-1">
-            <span className="block font-semibold text-white">{title}</span>
+            <span className="block font-semibold text-foreground">{title}</span>
             <span className="mt-1 block text-xs leading-relaxed text-muted">{description}</span>
             {score != null && (
-              <span className="mt-3 block h-2 overflow-hidden rounded-full bg-white/10">
+              <span className="mt-3 block h-2 overflow-hidden rounded-full bg-foreground/10">
                 <span className={`block h-full rounded-full ${accent === "gold" ? "bg-gold" : "bg-purple"}`}
                   style={{ width: `${score}%` }} />
               </span>
@@ -42,16 +42,16 @@ export default function ExplorerSection({
           </span>
           {score != null && (
             <span className="max-w-20 text-right sm:max-w-none">
-              <span className="block text-2xl font-semibold tabular-nums text-white sm:text-3xl">{score}%</span>
+              <span className="block text-2xl font-semibold tabular-nums text-foreground sm:text-3xl">{score}%</span>
               <span className="block text-xs text-muted">{scoreLabel}</span>
             </span>
           )}
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-full text-muted group-hover:bg-white/10 group-hover:text-white">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-full text-muted group-hover:bg-foreground/10 group-hover:text-foreground">
             <Chevron size={20} aria-hidden="true" />
           </span>
         </button>
       </h3>
-      <div id={contentId} hidden={!expanded} className="mt-5 border-t border-white/10">
+      <div id={contentId} hidden={!expanded} className="mt-5 border-t border-border">
         {expanded && children}
       </div>
     </section>

@@ -1135,7 +1135,7 @@ function PuzzlesPageContent() {
         </dialog>
       )}
         <header className={styles.header}>
-          <h1 className="font-serif text-2xl font-semibold tracking-tight sm:text-3xl">
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
             {village
               ? "Puzzle Village"
               : isPracticeBoard

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMediaQuery } from "@/app/hooks/useMediaQuery";
+import { useBoardViewport } from "@/app/hooks/useBoardViewport";
 import styles from "./Study.module.css";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -269,6 +270,7 @@ export default function OpeningTrainer({
   const [expandedTags, setExpandedTags] = useState<Record<string, boolean>>(
     () => (initialLine ? { [initialLine.variationTag]: true } : {}),
   );
+  useBoardViewport();
   const mobile = useMediaQuery("(width < 64rem)");
   const [panelOpen, setPanelOpen] = useState(Boolean(initialTab));
   const boardRef = useRef<HTMLDivElement>(null);
@@ -1591,7 +1593,7 @@ export default function OpeningTrainer({
                 aria-hidden="true"
               />
 
-              <h1 className="min-w-0 wrap-break-word font-serif text-lg font-semibold leading-tight sm:text-xl">
+              <h1 className="min-w-0 wrap-break-word text-lg font-semibold leading-tight sm:text-xl">
                 {opening.name}
                 {mobile && <small>{isTrapBoardActive ? activeTrap?.title : selectedLine.variationName}</small>}
               </h1>

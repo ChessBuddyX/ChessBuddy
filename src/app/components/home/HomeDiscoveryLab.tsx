@@ -297,7 +297,7 @@ export default function HomeDiscoveryLab() {
 
   const pillarButtonClass = useMemo(
     () => (pillar: LabPillar) =>
-      `group relative flex w-full cursor-pointer items-start gap-4 overflow-hidden rounded-2xl border p-5 text-left transition-all duration-200 ${
+      `group relative flex w-full cursor-pointer items-start gap-3 overflow-hidden rounded-2xl border p-4 md:max-[72rem]:flex-col 2xl:gap-4 2xl:p-5 text-left transition-all duration-200 ${
         activePillar === pillar
           ? "border-border border-l-2 border-l-gold bg-surface-elevated shadow-[0_14px_38px_rgba(0,0,0,0.4)]"
           : "border-border bg-surface/75 hover:border-purple/40 hover:bg-surface-elevated/55"
@@ -311,7 +311,7 @@ export default function HomeDiscoveryLab() {
     <section
       id="analysis"
       aria-label="Interactive ChessBuddy Lab"
-      className="relative border-t border-white/10 bg-[#0b0812] px-4 py-14 text-foreground sm:px-6 sm:py-16 lg:px-0"
+      className="relative overflow-x-clip border-t border-border bg-background px-4 py-14 text-foreground sm:px-6 sm:py-16 lg:px-0"
     >
       {/* Subtle ambient glow matching site palette */}
       <div
@@ -323,7 +323,7 @@ export default function HomeDiscoveryLab() {
         className="pointer-events-none absolute right-1/5 bottom-12 size-72 rounded-full bg-gold/8 blur-[120px]"
       />
 
-      <div className="relative mx-auto w-full sm:w-[92%] xl:w-[82%] max-w-380">
+      <div className="relative mx-auto w-full max-w-380 lg:w-[92%]">
         <div className="discovery-heading mb-9">
           <span className="section-label">INTERACTIVE DISCOVERY LAB</span>
 
@@ -339,10 +339,10 @@ export default function HomeDiscoveryLab() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-[380px_minmax(0,1fr)] xl:grid-cols-[430px_minmax(0,1fr)] xl:gap-8">
+        <div className="grid grid-cols-1 items-stretch gap-6 min-[72rem]:grid-cols-[clamp(20rem,30%,26.875rem)_minmax(0,1fr)] 2xl:gap-8">
           {/* Left: 3 Discovery Pillars */}
-          <div className="flex flex-col justify-between gap-4">
-            <div className="space-y-4">
+          <div className="flex min-w-0 flex-col justify-between gap-4">
+            <div className="grid gap-4 md:grid-cols-3 min-[72rem]:grid-cols-1">
               <button
                 type="button"
                 onClick={() => setActivePillar("brilliant")}
@@ -502,7 +502,7 @@ export default function HomeDiscoveryLab() {
           </div>
 
           {/* Right: Live Interactive Stage */}
-          <div className="relative flex min-h-140 flex-col overflow-hidden rounded-3xl border border-border bg-surface shadow-[0_24px_65px_rgba(0,0,0,0.5)] xl:min-h-152">
+          <div className="relative flex min-w-0 flex-col overflow-hidden rounded-3xl border border-border bg-surface shadow-[0_24px_65px_rgba(0,0,0,0.5)]">
             {/* Top gradient accent bar */}
             <span
               aria-hidden="true"
@@ -528,7 +528,7 @@ export default function HomeDiscoveryLab() {
             </div>
 
             {/* Stage Body */}
-            <div className="relative flex flex-1 flex-col justify-center p-6 sm:p-8">
+            <div className="@container relative flex flex-1 flex-col justify-center p-4 sm:p-6 2xl:p-8">
               {/* Subtle chessboard lattice accent */}
               <div
                 aria-hidden="true"
@@ -549,9 +549,9 @@ export default function HomeDiscoveryLab() {
               </div>
 
               {activePillar === "brilliant" && (
-                <div className="relative grid grid-cols-1 items-center gap-7 md:grid-cols-[minmax(0,430px)_minmax(0,1fr)] xl:grid-cols-[minmax(0,465px)_minmax(0,1fr)] xl:gap-9">
-                  <div className="rounded-2xl border border-purple/25 bg-background/70 p-3.5 shadow-[0_18px_45px_rgba(0,0,0,0.45)]">
-                    <div className="mb-2.5 flex items-center justify-between px-1">
+                <div className="relative grid grid-cols-1 items-center gap-5 @min-[39rem]:grid-cols-[minmax(0,1.25fr)_minmax(17rem,1fr)] @min-[50rem]:gap-8">
+                  <div className="mx-auto w-full max-w-120 rounded-2xl border border-purple/25 bg-background/70 p-2.5 @min-[45rem]:p-3.5 shadow-[0_18px_45px_rgba(0,0,0,0.45)]">
+                    <div className="mb-2.5 flex flex-wrap items-center justify-between gap-1 px-1">
                       <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-muted">
                         White to move
                       </span>
@@ -646,7 +646,7 @@ export default function HomeDiscoveryLab() {
                       </div>
                     </div>
 
-                    <div className="mt-6 flex items-center justify-between border-t border-border/80 pt-5">
+                    <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-border/80 pt-5">
                       <span className="flex items-center gap-1.5 text-xs text-muted">
                         <Lightbulb size={14} className="text-gold" />
                         Drag Rook f5 → f6 to verify
@@ -689,12 +689,12 @@ export default function HomeDiscoveryLab() {
                     </span>
                   </div>
 
-                  <div className="mt-6 grid grid-cols-1 items-center gap-7 md:grid-cols-[270px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)]">
-                    <div className="mx-auto rounded-2xl border border-purple/25 bg-background/75 p-3 shadow-inner">
+                  <div className="mt-6 grid grid-cols-1 items-center gap-6 @min-[37rem]:grid-cols-[minmax(0,18rem)_minmax(18rem,1fr)]">
+                    <div className="mx-auto w-full max-w-72 rounded-2xl border border-purple/25 bg-background/75 p-3 shadow-inner">
                       <OpeningMiniBoard
                         pgn={currentOpening.pgn}
                         orientation={currentOpening.side}
-                        className="w-56 xl:w-64"
+                        className="w-full"
                       />
                     </div>
 
@@ -708,8 +708,8 @@ export default function HomeDiscoveryLab() {
                         </span>
                       </div>
 
-                      <div className="mt-3 flex items-center gap-5">
-                        <div className="min-w-0 flex-1">
+                      <div className="mt-3 flex flex-wrap items-center gap-4">
+                        <div className="min-w-0 flex-1 basis-40">
                           <h3 className="text-2xl font-bold text-foreground">
                             {currentOpening.name}
                           </h3>
@@ -741,7 +741,7 @@ export default function HomeDiscoveryLab() {
                         </p>
                       </div>
 
-                      <div className="mt-5 flex items-center justify-between pt-1">
+                      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 pt-1">
                         <Link
                           href={`/openings/${currentOpening.slug}`}
                           className="inline-flex items-center gap-1.5 rounded-xl bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
@@ -763,10 +763,10 @@ export default function HomeDiscoveryLab() {
               )}
 
               {activePillar === "telemetry" && (
-                <div className="grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,1fr)_auto]">
+                <div className="grid grid-cols-1 gap-6 @min-[36rem]:grid-cols-[minmax(0,1fr)_auto]">
                   <div className="flex flex-col justify-between space-y-5">
                     <div className="overflow-hidden rounded-2xl border border-border bg-background/65">
-                      <div className="flex items-center justify-between border-b border-border px-5 py-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-5 py-3">
                         <span className="text-sm font-semibold text-foreground">
                           Top Engine Continuations
                         </span>
@@ -787,7 +787,7 @@ export default function HomeDiscoveryLab() {
                         Click a Classification Badge to Inspect
                       </p>
 
-                      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                      <div className="grid grid-cols-1 gap-2.5 @min-[20rem]:grid-cols-2 @min-[42rem]:grid-cols-4">
                         {CLASSIFICATION_BADGES.map((badge, idx) => {
                           const selected = idx === selectedBadgeIdx;
                           return (
@@ -806,7 +806,7 @@ export default function HomeDiscoveryLab() {
                               >
                                 {badge.symbol}
                               </span>
-                              <span className="truncate text-xs font-semibold text-foreground">
+                              <span className="text-xs font-semibold text-foreground">
                                 {badge.name}
                               </span>
                             </button>
@@ -832,7 +832,7 @@ export default function HomeDiscoveryLab() {
                     </div>
                   </div>
 
-                  <div className="hidden md:flex md:min-h-112 md:items-stretch">
+                  <div className="hidden @min-[36rem]:flex">
                     <EvalBar evaluation={5.2} height="auto" />
                   </div>
                 </div>

@@ -105,12 +105,12 @@ function EvaluationValue({
   value: number;
 }) {
   return (
-    <div className="rounded-xl border border-white/10 bg-black/15 p-3">
+    <div className="rounded-xl border border-border bg-black/15 p-3">
       <p className="text-xs uppercase tracking-wider text-muted">
         {label}
       </p>
 
-      <p className="mt-1 text-xl font-semibold tabular-nums text-white">
+      <p className="mt-1 text-xl font-semibold tabular-nums text-foreground">
         {(value * 100).toFixed(1)}%
       </p>
     </div>
@@ -131,7 +131,7 @@ function MoveLine({
       className={`rounded-xl border p-3 ${
         selected
           ? "border-gold/30 bg-gold/5"
-          : "border-white/10 bg-white/2"
+          : "border-border bg-foreground/2"
       }`}
     >
       <p className="text-xs font-semibold uppercase tracking-wider text-muted">
@@ -143,7 +143,7 @@ function MoveLine({
           moves.map((move, index) => (
             <span
               key={`${move}-${index}`}
-              className="rounded-md border border-white/10 bg-black/20 px-2 py-1 font-mono text-xs text-white/75"
+              className="rounded-md border border-border bg-black/20 px-2 py-1 font-mono text-xs text-foreground/75"
             >
               {move}
             </span>
@@ -246,13 +246,13 @@ export default function TacticalPlayExplorer({
             {metrics.map((metric) => (
               <div
                 key={metric.label}
-                className="rounded-xl border border-white/10 bg-white/2.5 p-3"
+                className="rounded-xl border border-border bg-foreground/2.5 p-3"
               >
                 <p className="text-xs text-muted">
                   {metric.label}
                 </p>
 
-                <p className="mt-1 text-xl font-semibold tabular-nums text-white">
+                <p className="mt-1 text-xl font-semibold tabular-nums text-foreground">
                   {metric.value === null
                     ? "—"
                     : `${Math.round(metric.value)}%`}
@@ -272,13 +272,13 @@ export default function TacticalPlayExplorer({
             ].map(([label, value]) => (
               <div
                 key={String(label)}
-                className="rounded-xl border border-white/10 bg-black/10 p-3"
+                className="rounded-xl border border-border bg-black/10 p-3"
               >
                 <p className="text-xs text-muted">
                   {label}
                 </p>
 
-                <p className="mt-1 text-xl font-semibold tabular-nums text-white">
+                <p className="mt-1 text-xl font-semibold tabular-nums text-foreground">
                   {value}
                 </p>
               </div>
@@ -301,10 +301,10 @@ export default function TacticalPlayExplorer({
           {/* Selected position and evidence */}
           {selectedEvent && (
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-              <div className="min-w-0 space-y-3 rounded-xl border border-white/10 bg-black/10 p-3">
+              <div className="min-w-0 space-y-3 rounded-xl border border-border bg-black/10 p-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
-                    <p className="text-sm font-semibold text-white">
+                    <p className="text-sm font-semibold text-foreground">
                       Tactical position
                     </p>
 
@@ -325,8 +325,8 @@ export default function TacticalPlayExplorer({
                 <EvidenceBoard key={selectedEvent.nodeId + "-" + motif} event={selectedEvent}
                   color={color} squares={highlightedSquares} motif={motif} />
 
-                <div className="rounded-xl border border-white/10 bg-white/2.5 p-3">
-                  <p className="text-xs leading-relaxed text-white/65">
+                <div className="rounded-xl border border-border bg-foreground/2.5 p-3">
+                  <p className="text-xs leading-relaxed text-foreground/65">
                     {selectedEvent.description}
                   </p>
 
@@ -346,7 +346,7 @@ export default function TacticalPlayExplorer({
                   href={`/games/${gameId}?nodeId=${encodeURIComponent(
                     moves.find(move => move.ply === selectedEvent.ply - 1)?.nodeId ?? "root",
                   )}`}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-purple px-4 py-2.5 text-xs font-semibold text-white transition-opacity hover:opacity-90"
+                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-purple px-4 py-2.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
                 >
                   Try the move in game
                   <ExternalLink size={13} />
@@ -356,7 +356,7 @@ export default function TacticalPlayExplorer({
               {/* Engine evidence */}
               <div className="min-w-0 space-y-3">
                 <div>
-                  <h4 className="text-sm font-semibold text-white">
+                  <h4 className="text-sm font-semibold text-foreground">
                     Engine evidence
                   </h4>
 
@@ -378,12 +378,12 @@ export default function TacticalPlayExplorer({
                   />
                 </div>
 
-                <div className="rounded-xl border border-white/10 bg-black/10 p-3">
+                <div className="rounded-xl border border-border bg-black/10 p-3">
                   <p className="text-xs uppercase tracking-wider text-muted">
                     Expected points lost
                   </p>
 
-                  <p className="mt-1 text-2xl font-semibold tabular-nums text-white">
+                  <p className="mt-1 text-2xl font-semibold tabular-nums text-foreground">
                     {(selectedEvent.evaluationLoss * 100).toFixed(2)} pts
                   </p>
                 </div>
@@ -400,7 +400,7 @@ export default function TacticalPlayExplorer({
                   selected={false}
                 />
 
-                <div className="rounded-xl border border-white/10 bg-white/2.5 p-3">
+                <div className="rounded-xl border border-border bg-foreground/2.5 p-3">
                   <p className="text-xs uppercase tracking-wider text-muted">
                     Move comparison
                   </p>
@@ -415,7 +415,7 @@ export default function TacticalPlayExplorer({
 
                     <div>
                       <p className="text-muted">Played move</p>
-                      <p className="mt-1 font-mono font-semibold text-white">
+                      <p className="mt-1 font-mono font-semibold text-foreground">
                         {selectedEvent.playedMoveUci}
                       </p>
                     </div>
@@ -426,10 +426,10 @@ export default function TacticalPlayExplorer({
           )}
 
           {/* Event timeline */}
-          <div className="border-t border-white/10 pt-4">
+          <div className="border-t border-border pt-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h4 className="text-sm font-semibold text-white">
+                <h4 className="text-sm font-semibold text-foreground">
                   {missesOnly ? "Missed opportunities" : "Decision timeline"}
                 </h4>
 
@@ -465,14 +465,14 @@ export default function TacticalPlayExplorer({
                     className={`min-w-32 rounded-xl border p-3 text-left transition-colors ${
                       selected
                         ? "border-gold/60 bg-gold/10"
-                        : "border-white/10 bg-white/2 hover:border-purple/50"
+                        : "border-border bg-foreground/2 hover:border-purple/50"
                     }`}
                   >
                     <span className="block text-xs text-muted">
                       {getMoveLabel(event)}
                     </span>
 
-                    <span className="mt-1 block text-xs font-semibold capitalize text-white">
+                    <span className="mt-1 block text-xs font-semibold capitalize text-foreground">
                       {event.type}
                     </span>
                     {event.motifs?.length ? <span className="mt-1 block text-[11px] text-purple">

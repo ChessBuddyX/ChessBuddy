@@ -97,18 +97,18 @@ function MetricTile({
       className={`min-w-0 rounded-xl border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple ${
         selected
           ? "border-purple/70 bg-purple/10"
-          : "border-white/10 bg-white/2.5 hover:border-purple/50 hover:bg-white/5"
+          : "border-border bg-foreground/2.5 hover:border-purple/50 hover:bg-foreground/5"
       }`}
     >
-      <span className="block text-[11px] leading-relaxed text-white/55">
+      <span className="block text-[11px] leading-relaxed text-foreground/55">
         {definition.label}
       </span>
 
-      <span className="mt-1 block text-xl font-semibold tabular-nums text-white">
+      <span className="mt-1 block text-xl font-semibold tabular-nums text-foreground">
         {Math.round(value)}%
       </span>
 
-      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10">
+      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-foreground/10">
         <div
           className="h-full rounded-full bg-purple transition-all"
           style={{
@@ -146,16 +146,16 @@ function DevelopmentTimeline({
     <div>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h4 className="text-sm font-semibold text-white">
+          <h4 className="text-sm font-semibold text-foreground">
             Development timeline
           </h4>
 
-          <p className="mt-1 text-xs text-white/45">
+          <p className="mt-1 text-xs text-foreground/45">
             Select any position to load its exact board position.
           </p>
         </div>
 
-        <span className="text-xs text-white/40">
+        <span className="text-xs text-foreground/40">
           {snapshots.length} positions
         </span>
       </div>
@@ -182,14 +182,14 @@ function DevelopmentTimeline({
               >
                 <span
                   className={`text-[9px] tabular-nums ${
-                    selected ? "text-purple" : "text-white/35"
+                    selected ? "text-purple" : "text-foreground/35"
                   }`}
                 >
                   {Math.round(snapshot.score)}
                 </span>
 
                 <span
-                  className={`flex h-20 w-full items-end overflow-hidden rounded-t-sm bg-white/6 ${
+                  className={`flex h-20 w-full items-end overflow-hidden rounded-t-sm bg-foreground/6 ${
                     selected ? "ring-1 ring-purple/70" : ""
                   }`}
                 >
@@ -207,7 +207,7 @@ function DevelopmentTimeline({
                   className={`text-[9px] ${
                     selected
                       ? "font-semibold text-purple"
-                      : "text-white/35"
+                      : "text-foreground/35"
                   }`}
                 >
                   {snapshot.ply === 0
@@ -269,21 +269,21 @@ export default function DevelopmentExplorer({
       score={snapshots.length ? averageScore : null}
     >
       {snapshots.length === 0 ? (
-        <p className="mt-2 text-sm leading-relaxed text-white/55">
+        <p className="mt-2 text-sm leading-relaxed text-foreground/55">
           No opening positions were available for development analysis.
         </p>
       ) : (
         <div className="mt-5 space-y-5">
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             {/* LEFT: CHESSBOARD */}
-            <div className="min-w-0 rounded-xl border border-white/10 bg-black/10 p-3">
+            <div className="min-w-0 rounded-xl border border-border bg-black/10 p-3">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p className="text-sm font-semibold text-white">
+                  <p className="text-sm font-semibold text-foreground">
                     Selected board position
                   </p>
 
-                  <p className="mt-1 text-xs text-white/45">
+                  <p className="mt-1 text-xs text-foreground/45">
                     {getMoveLabel(selectedSnapshot?.ply ?? 0)}
                   </p>
                 </div>
@@ -307,7 +307,7 @@ export default function DevelopmentExplorer({
                 />
               )}
 
-              <div className="mt-3 flex flex-wrap items-center gap-3 text-[10px] text-white/50">
+              <div className="mt-3 flex flex-wrap items-center gap-3 text-[10px] text-foreground/50">
                 <span className="flex items-center gap-1.5">
                   <span className="size-2.5 rounded-sm bg-purple/80" />
                   Selected metric
@@ -323,18 +323,18 @@ export default function DevelopmentExplorer({
             <div className="min-w-0 space-y-4">
               <div>
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <h4 className="text-sm font-semibold text-white">
+                  <h4 className="text-sm font-semibold text-foreground">
                     Development dimensions
                   </h4>
 
-                  <span className="text-[10px] text-white/40">
+                  <span className="text-[10px] text-foreground/40">
                     {selectedSnapshot
                       ? getMoveLabel(selectedSnapshot.ply)
                       : ""}
                   </span>
                 </div>
 
-                <p className="mb-3 text-xs leading-relaxed text-white/45">
+                <p className="mb-3 text-xs leading-relaxed text-foreground/45">
                   Choose a metric to see exactly which pieces or
                   squares contribute to that calculation. Selecting
                   a metric will not change the current board position.
@@ -372,7 +372,7 @@ export default function DevelopmentExplorer({
               {selectedDefinition && (
                 <div className="rounded-xl border border-purple/25 bg-purple/6 p-3">
                   <div className="flex items-center justify-between gap-2">
-                    <h4 className="text-sm font-semibold text-white">
+                    <h4 className="text-sm font-semibold text-foreground">
                       {selectedDefinition.label}
                     </h4>
 
@@ -381,7 +381,7 @@ export default function DevelopmentExplorer({
                     </span>
                   </div>
 
-                  <p className="mt-2 text-xs leading-relaxed text-white/65">
+                  <p className="mt-2 text-xs leading-relaxed text-foreground/65">
                     {selectedDefinition.description}
                   </p>
 
@@ -396,7 +396,7 @@ export default function DevelopmentExplorer({
                         </span>
                       ))
                     ) : (
-                      <span className="text-xs text-white/40">
+                      <span className="text-xs text-foreground/40">
                         {selectedMetric === "moveEfficiency"
                           ? "Move efficiency is based on move history, so it has no individual squares to highlight."
                           : "No matching squares were recorded for this metric in the selected position."}
@@ -408,39 +408,39 @@ export default function DevelopmentExplorer({
 
               {selectedSnapshot && (
                 <div className="grid grid-cols-2 gap-2">
-                  <div className="rounded-xl border border-white/5 bg-white/3 p-3">
-                    <p className="text-[11px] text-white/45">
+                  <div className="rounded-xl border border-foreground/5 bg-foreground/3 p-3">
+                    <p className="text-[11px] text-foreground/45">
                       Minor pieces developed
                     </p>
-                    <p className="mt-1 text-lg font-semibold text-white">
+                    <p className="mt-1 text-lg font-semibold text-foreground">
                       {selectedSnapshot.minorPiecesDeveloped}/
                       {selectedSnapshot.minorPiecesAvailable}
                     </p>
                   </div>
 
-                  <div className="rounded-xl border border-white/5 bg-white/3 p-3">
-                    <p className="text-[11px] text-white/45">
+                  <div className="rounded-xl border border-foreground/5 bg-foreground/3 p-3">
+                    <p className="text-[11px] text-foreground/45">
                       Castled
                     </p>
-                    <p className="mt-1 text-lg font-semibold text-white">
+                    <p className="mt-1 text-lg font-semibold text-foreground">
                       {selectedSnapshot.castled ? "Yes" : "No"}
                     </p>
                   </div>
 
-                  <div className="rounded-xl border border-white/5 bg-white/3 p-3">
-                    <p className="text-[11px] text-white/45">
+                  <div className="rounded-xl border border-foreground/5 bg-foreground/3 p-3">
+                    <p className="text-[11px] text-foreground/45">
                       Rooks connected
                     </p>
-                    <p className="mt-1 text-lg font-semibold text-white">
+                    <p className="mt-1 text-lg font-semibold text-foreground">
                       {selectedSnapshot.rooksConnected ? "Yes" : "No"}
                     </p>
                   </div>
 
-                  <div className="rounded-xl border border-white/5 bg-white/3 p-3">
-                    <p className="text-[11px] text-white/45">
+                  <div className="rounded-xl border border-foreground/5 bg-foreground/3 p-3">
+                    <p className="text-[11px] text-foreground/45">
                       Repeated piece moves
                     </p>
-                    <p className="mt-1 text-lg font-semibold text-white">
+                    <p className="mt-1 text-lg font-semibold text-foreground">
                       {selectedSnapshot.repeatedPieceMoves}
                     </p>
                   </div>
@@ -450,14 +450,14 @@ export default function DevelopmentExplorer({
           </div>
 
           {/* FULL-WIDTH TIMELINE */}
-          <div className="border-t border-white/10 pt-4">
+          <div className="border-t border-border pt-4">
             <DevelopmentTimeline
               snapshots={snapshots}
               selectedIndex={selectedIndex}
               onSelect={setSelectedIndex}
             />
 
-            <p className="mt-2 text-[10px] leading-relaxed text-white/35">
+            <p className="mt-2 text-[10px] leading-relaxed text-foreground/35">
               The timeline contains the starting position and every
               subsequent mainline position. Metric values above describe
               the selected position, not the entire game.
@@ -465,7 +465,7 @@ export default function DevelopmentExplorer({
           </div>
 
           {analysis.completed && (
-            <p className="text-[11px] leading-relaxed text-white/40">
+            <p className="text-[11px] leading-relaxed text-foreground/40">
               All surviving minor pieces reached the development
               threshold by{" "}
               {analysis.completionPly === null

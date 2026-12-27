@@ -184,14 +184,14 @@ function EvidenceTile({
       className={`min-w-0 rounded-xl border p-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold cursor-pointer ${
         selected
           ? "border-gold/70 bg-gold/10"
-          : "border-white/10 bg-white/2.5 hover:border-purple/50 hover:bg-white/5"
+          : "border-border bg-foreground/2.5 hover:border-purple/50 hover:bg-foreground/5"
       }`}
     >
-      <span className="block text-[11px] leading-relaxed text-white/55">
+      <span className="block text-[11px] leading-relaxed text-foreground/55">
         {definition.label}
       </span>
 
-      <span className="mt-1 block text-lg font-semibold tabular-nums text-white">
+      <span className="mt-1 block text-lg font-semibold tabular-nums text-foreground">
         {count}
       </span>
 
@@ -220,15 +220,15 @@ function Timeline({
     <div>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-sm font-semibold text-white">
+          <h3 className="text-sm font-semibold text-foreground">
             Space Control over the game
           </h3>
-          <p className="mt-1 text-xs text-white/45">
+          <p className="mt-1 text-xs text-foreground/45">
             Select a position to inspect its board and evidence.
           </p>
         </div>
 
-        <span className="text-xs text-white/40">
+        <span className="text-xs text-foreground/40">
           {snapshots.length} positions
         </span>
       </div>
@@ -254,14 +254,14 @@ function Timeline({
               >
                 <span
                   className={`text-[9px] tabular-nums ${
-                    selected ? "text-gold" : "text-white/35"
+                    selected ? "text-gold" : "text-foreground/35"
                   }`}
                 >
                   {Math.round(snapshot.score)}
                 </span>
 
                 <span
-                  className={`flex h-20 w-full items-end overflow-hidden rounded-t-sm bg-white/6 ${
+                  className={`flex h-20 w-full items-end overflow-hidden rounded-t-sm bg-foreground/6 ${
                     selected ? "ring-1 ring-gold/70" : ""
                   }`}
                 >
@@ -277,7 +277,7 @@ function Timeline({
 
                 <span
                   className={`text-[9px] ${
-                    selected ? "font-semibold text-gold" : "text-white/35"
+                    selected ? "font-semibold text-gold" : "text-foreground/35"
                   }`}
                 >
                   {snapshot.ply === 0
@@ -342,7 +342,7 @@ export default function SpaceControlExplorer({
       accent="gold"
     >
       {snapshots.length === 0 ? (
-        <p className="mt-2 text-sm leading-relaxed text-white/55">
+        <p className="mt-2 text-sm leading-relaxed text-foreground/55">
           This saved review contains summary scores, but not the
           position evidence required for board highlights. Run a new
           game review with the updated analysis version to enable the
@@ -353,13 +353,13 @@ export default function SpaceControlExplorer({
           {/* Board and evidence */}
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             {/* Chessboard */}
-            <div className="min-w-0 rounded-xl border space-y-2.5 border-white/10 bg-black/10 p-3">
+            <div className="min-w-0 rounded-xl border space-y-2.5 border-border bg-black/10 p-3">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p className="text-sm font-semibold text-white">
+                  <p className="text-sm font-semibold text-foreground">
                     Selected board position
                   </p>
-                  <p className="mt-1 text-xs text-white/45">
+                  <p className="mt-1 text-xs text-foreground/45">
                     {getMoveLabel(selectedSnapshot?.ply ?? 0)}
                   </p>
                 </div>
@@ -386,7 +386,7 @@ export default function SpaceControlExplorer({
               {selectedDefinition && (
                 <div className="rounded-xl border border-gold/25 bg-gold/6 p-3">
                   <div className="flex items-center justify-between gap-2">
-                    <h4 className="text-sm font-semibold text-white">
+                    <h4 className="text-sm font-semibold text-foreground">
                       {selectedDefinition.label}
                     </h4>
 
@@ -395,7 +395,7 @@ export default function SpaceControlExplorer({
                     </span>
                   </div>
 
-                  <p className="mt-2 text-xs leading-relaxed text-white/65">
+                  <p className="mt-2 text-xs leading-relaxed text-foreground/65">
                     {selectedDefinition.description}
                   </p>
 
@@ -410,7 +410,7 @@ export default function SpaceControlExplorer({
                         </span>
                       ))
                     ) : (
-                      <span className="text-xs text-white/40">
+                      <span className="text-xs text-foreground/40">
                         No squares or pieces match this metric in the
                         selected position.
                       </span>
@@ -419,7 +419,7 @@ export default function SpaceControlExplorer({
                 </div>
               )}
 
-              <div className="mt-3 flex flex-wrap items-center gap-3 text-[10px] text-white/50">
+              <div className="mt-3 flex flex-wrap items-center gap-3 text-[10px] text-foreground/50">
                 <span className="flex items-center gap-1.5">
                   <span className="size-2.5 rounded-sm bg-gold/70" />
                   Selected evidence
@@ -435,18 +435,18 @@ export default function SpaceControlExplorer({
             <div className="min-w-0 space-y-4">
               <div>
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <h4 className="text-sm font-semibold text-white">
+                  <h4 className="text-sm font-semibold text-foreground">
                     Position breakdown
                   </h4>
 
-                  <span className="text-[10px] text-white/40">
+                  <span className="text-[10px] text-foreground/40">
                     {selectedSnapshot
                       ? getMoveLabel(selectedSnapshot.ply)
                       : ""}
                   </span>
                 </div>
 
-                <p className="mb-3 text-xs leading-relaxed text-white/45">
+                <p className="mb-3 text-xs leading-relaxed text-foreground/45">
                   These counts describe the selected board position.
                   Choose a tile to highlight the corresponding squares
                   or pieces.
@@ -478,14 +478,14 @@ export default function SpaceControlExplorer({
           </div>
 
           {/* Timeline */}
-          <div className="border-t border-white/10 pt-4">
+          <div className="border-t border-border pt-4">
             <Timeline
               snapshots={snapshots}
               selectedIndex={selectedIndex}
               onSelect={setSelectedIndex}
             />
 
-            <p className="mt-2 text-[10px] leading-relaxed text-white/35">
+            <p className="mt-2 text-[10px] leading-relaxed text-foreground/35">
               The game average is calculated across all sampled positions.
               The position breakdown above describes only the selected
               position.

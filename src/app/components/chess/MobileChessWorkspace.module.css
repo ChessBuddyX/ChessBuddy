@@ -4,7 +4,7 @@
   padding-bottom: env(safe-area-inset-bottom);
   container-type: size;
   color: var(--cream);
-  background: linear-gradient(#171122, #0f0c17);
+  background: linear-gradient(var(--surface), var(--background));
 }
 .viewport[data-focus=true] { height: 100dvh; }
 
@@ -88,7 +88,7 @@
   position: relative;
   overflow-x: auto;
   scrollbar-width: none;
-  background: #09071080;
+  background: color-mix(in srgb, var(--background) 50%, transparent);
   padding-inline: 5px;
   white-space: nowrap;
   font-size: 14px;
@@ -96,16 +96,16 @@
 .strip span { margin: auto; color: var(--muted); font-size: 12px; }
 .strip button { min-width: 40px; flex-shrink: 0; padding: 0 8px; font-weight: 600; }
 .strip small { color: var(--muted); font-size: 11px; }
-.strip button[aria-current] { color: var(--gold); background: #facc1515; box-shadow: inset 0 -2px var(--gold); }
+.strip button[aria-current] { color: var(--gold); background: color-mix(in srgb, var(--gold) 8%, transparent); box-shadow: inset 0 -2px var(--gold); }
 .controls { grid-area: controls; align-self: center; padding: 0 9px; }
-.controls button { background: #ffffff08; border-color: #ffffff19; border-radius: 10px; }
-.controls button:nth-child(2), .controls button:nth-child(3) { background: #33264a; color: #ecdeff; }
+.controls button { background: #ffffff08; border-color: var(--border); border-radius: 10px; }
+.controls button:nth-child(2), .controls button:nth-child(3) { background: var(--surface-elevated); color: var(--foreground); }
 .tools {
   grid-area: tools;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  border-top: 1px solid #ffffff19;
-  background: #1b1428;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
 }
 .tools button {
   display: flex;

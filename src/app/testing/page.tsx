@@ -124,5 +124,5 @@ export default function TestingPage() {
         centipawns (positive numbers favor White, negative favor Black).
       </p>
     </div>
-  );
-}
+    )
+  }

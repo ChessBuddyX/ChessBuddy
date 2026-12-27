@@ -251,7 +251,7 @@ export default function OpeningsCatalogView({
                 </span>
               </div>
 
-              <h1 className="font-serif text-3xl font-semibold tracking-tight sm:text-4xl">
+              <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
                 Chess openings
               </h1>
 
@@ -491,7 +491,7 @@ export default function OpeningsCatalogView({
                         )}
                       </div>
 
-                      <h2 className="mt-2 text-balance font-serif text-xl font-semibold leading-tight tracking-tight text-foreground transition-colors group-hover:text-gold">
+                      <h2 className="mt-2 text-balance text-xl font-semibold leading-tight tracking-tight text-foreground transition-colors group-hover:text-gold">
                         {opening.name}
                       </h2>
 

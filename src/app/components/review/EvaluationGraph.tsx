@@ -421,7 +421,7 @@ export default function EvaluationGraph({
                                     cy={y}
                                     r={selected ? 6.2 : hovered ? 5.6 : 4.6}
                                     fill={palette.color}
-                                    stroke={selected ? "#facc15" : "#12131a"}
+                                    stroke={selected ? "var(--gold)" : "#12131a"}
                                     strokeWidth={selected ? "2" : "1.4"}
                                 >
                                     <title>

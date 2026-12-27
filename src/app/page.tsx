@@ -7,6 +7,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { CSSProperties, PointerEvent } from "react";
 import { useEffect, useRef, useState } from "react";
+import { useTheme } from "./useTheme";
 import MobileHero from "@/app/components/home/MobileHero";
 import { useMediaQuery } from "@/app/hooks/useMediaQuery";
 import HomeDiscoveryLab from "@/app/components/home/HomeDiscoveryLab";
@@ -291,6 +292,7 @@ function getGameEvalLabel(ply: number): string {
 --------------------------------- */
 
 export default function Home() {
+  const { theme, matchBoard } = useTheme();
   const menuRef = useRef<HTMLElement>(null);
   const experienceRef = useRef<HTMLElement>(null);
   const lenisRef = useRef<Lenis | null>(null);
@@ -672,7 +674,7 @@ export default function Home() {
             className="h-8 w-8 object-contain"
           />
           Chess
-          <span className="lg:ml-1 lg:bg-primary lg:p-1 lg:text-black!">Buddy</span>
+          <span className="lg:ml-1 lg:bg-primary lg:p-1 lg:text-primary-foreground!">Buddy</span>
         </Link>
 
         <nav
@@ -705,7 +707,7 @@ export default function Home() {
             ref={menuRef}
             aria-label="Primary sections"
             onClick={() => menuRef.current?.hidePopover()}
-            className="fixed inset-auto top-16 right-3 m-0 max-h-[calc(100dvh-5rem)] w-52 overflow-y-auto rounded-xl border border-border bg-surface p-2 shadow-xl lg:hidden [&>*]:flex [&>*]:min-h-11 [&>*]:w-full [&>*]:items-center [&>*]:px-3"
+            className="fixed inset-auto top-16 right-3 m-0 max-h-[calc(100dvh-5rem)] w-52 overflow-y-auto rounded-xl border border-border bg-surface p-2 shadow-xl lg:hidden *:flex *:min-h-11 *:w-full *:items-center *:px-3"
           >
             {sectionLinks}
           </nav>
@@ -812,6 +814,10 @@ export default function Home() {
             <div className="board-3d-frame">
               <div
                 className="actual-chessboard"
+                style={matchBoard ? {
+                  "--board-light": theme.board[0],
+                  "--board-dark": theme.board[1],
+                } as CSSProperties : undefined}
                 aria-label={`Chess position after ${currentPly} half-moves`}
               >
                 {/* BOARD SQUARES */}

@@ -720,7 +720,7 @@ function AccuracyCard({
               cy="40"
               r={radius}
               fill="none"
-              stroke={isWhite ? "#facc15" : "#a855f7"}
+              stroke={isWhite ? "var(--gold)" : "var(--purple)"}
               strokeWidth="6"
               strokeLinecap="round"
               strokeDasharray={circumference}
@@ -1044,7 +1044,7 @@ function PlayerColorSwitch({
             onClick={() => onChange(color)}
             className={`rounded-md px-5 py-2 text-xs font-semibold capitalize transition-colors ${
               selectedColor === color
-                ? "bg-purple text-white"
+                ? "bg-purple text-primary-foreground"
                 : "text-muted hover:text-foreground"
             }`}
           >
@@ -1079,6 +1079,7 @@ function GameAnalysisBreakdownSection({
   return (
     <div className="space-y-4">
       <PieceActivityExplorer
+        activity={analysis.pieceActivity}
         positions={positions}
         gameId={gameId}
         color={selectedColor}
@@ -1144,7 +1145,7 @@ function PawnFeatureCard({ feature }: { feature: PawnStructureFeature }) {
         <span
           className={`rounded-md px-2 py-1 text-xs font-semibold ${
             feature.color === "white"
-              ? "bg-white/10 text-white"
+              ? "bg-foreground/10 text-foreground"
               : "bg-zinc-700/60 text-zinc-300"
           }`}
         >
@@ -1658,7 +1659,7 @@ function AIReportSection({
               <button type="button" onClick={() => {
                 setError(null);
                 setAttempt(value => value + 1);
-              }} className="mt-3 cursor-pointer rounded-lg bg-purple px-4 py-2 text-xs font-semibold text-white">
+              }} className="mt-3 cursor-pointer rounded-lg bg-purple px-4 py-2 text-xs font-semibold text-primary-foreground">
                 Retry AI report
               </button>
             </>
@@ -2193,7 +2194,7 @@ export default function DetailedGameReport({
               onClick={() => setSelectedColor(color)}
               className={`cursor-pointer rounded-md px-3 py-1 text-xs font-semibold capitalize transition-colors ${
                 selectedColor === color
-                  ? "bg-purple text-white"
+                  ? "bg-purple text-primary-foreground"
                   : "text-muted hover:text-foreground"
                 }`}
             >

@@ -3,7 +3,9 @@
 import { useMediaQuery } from "@/app/hooks/useMediaQuery";
 import CapturedPieces, { estimateCaptures, type CaptureMove } from "./CapturedPieces";
 
-import { defaults, palettes, type Preferences } from "./BoardSettings";
+import { defaults, type Preferences } from "./BoardSettings";
+import { palettes } from "../../themes";
+import { useTheme } from "../../useTheme";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { Chess, type Square } from "chess.js";
@@ -198,11 +200,13 @@ export default function ChessBoard({
   onPieceDrop,
   showAccuracy,
   prefs = defaults,
-  colors = palettes[prefs.palette],
+  colors: boardColors = palettes[prefs.palette],
   className = "",
   highlightedSquares,
   highlightColor = "#facc15",
 }: ChessBoardProps) {
+  const { theme, matchBoard } = useTheme();
+  const colors = matchBoard ? theme.board : boardColors;
   const touch = useMediaQuery("(pointer: coarse)");
   const [selection, setSelection] = useState<{ position: string; square: Square } | null>(null);
   const selectedSquare = selection?.position === position ? selection.square : null;
@@ -291,7 +295,7 @@ export default function ChessBoard({
 
     if (selectedSquare) {
       styles[selectedSquare] = {
-        boxShadow: touch ? "inset 0 0 0 100px #facc15b0" : "inset 0 0 0 3px var(--primary)",
+        boxShadow: touch ? "inset 0 0 0 100px color-mix(in srgb, var(--primary) 69%, transparent)" : "inset 0 0 0 3px var(--primary)",
         ...(!touch && { backgroundColor: "color-mix(in srgb, var(--primary) 15%, transparent)" }),
       };
     }
