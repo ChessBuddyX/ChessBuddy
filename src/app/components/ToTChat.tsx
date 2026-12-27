@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
-import Link from "next/link";
 import { ArrowUp, LoaderCircle, RotateCcw, X } from "lucide-react";
 import { ToTMascot, type DgtPalette, type MascotMood } from "./ToTMascot";
 import { useToTPlacement } from "./useToTPlacement";
@@ -46,11 +45,13 @@ function ToT({ mood }: { mood: MascotMood }) {
 
 export default function ToTChat({ mood }: { mood: MascotMood }) {
   const path = usePathname();
-  const guest = path === "/login" || path === "/signup";
-  return <Conversation mood={mood} key={guest ? "guest" : "player"} guest={guest} gameId={path.match(/^\/games\/([a-f0-9]{24})(?:\/|$)/i)?.[1]} />;
+  const [, section, id] = path.split("/");
+  if (!["games", "openings", "puzzles"].includes(section)) return null;
+  const gameId = section === "games" && /^[a-f0-9]{24}$/i.test(id) ? id : undefined;
+  return <Conversation mood={mood} gameId={gameId} />;
 }
 
-function Conversation({ guest, gameId, mood }: { mood: MascotMood; guest: boolean; gameId?: string }) {
+function Conversation({ mood, gameId }: { mood: MascotMood; gameId?: string }) {
   const { launcher, style } = useToTPlacement();
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
@@ -77,7 +78,7 @@ function Conversation({ guest, gameId, mood }: { mood: MascotMood; guest: boolea
 
   async function ask(text: string) {
     const question = text.trim();
-    if (guest || !question || busy) return;
+    if (!question || busy) return;
     setBusy(true);
     setError("");
     setDraft("");
@@ -125,21 +126,20 @@ function Conversation({ guest, gameId, mood }: { mood: MascotMood; guest: boolea
         </header>
         <div role="log" ref={log} className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain bg-background/60 p-4 leading-relaxed">
           <p className="font-semibold">Hi, I’m ToT!</p>
-          {guest ? <p><Link className="text-gold underline" href="/login">Sign in</Link> to ask about your games, tactics and puzzle progress.</p> :
-            <p className="text-muted">Ask me about your games, puzzles or how to use ChessBuddy.</p>}
-          {!guest && !messages.length && ["What should I improve first?", "Which tactics do I miss?", "What's my puzzle rating?"].map(q =>
+          <p className="text-muted">Ask me about your games, puzzles or how to use ChessBuddy.</p>
+          {!messages.length && ["What should I improve first?", "Which tactics do I miss?", "What's my puzzle rating?"].map(q =>
             <button key={q} onClick={() => ask(q)} className="block cursor-pointer rounded-2xl border border-purple/25 bg-purple/5 px-3 py-2 text-left text-xs font-medium text-purple hover:bg-purple/15">{q}</button>)}
           {messages.map((m, i) => <p key={i} className={`w-fit max-w-[92%] rounded-2xl px-3 py-2 whitespace-pre-wrap wrap-anywhere ${m.role === "user" ? "ml-auto rounded-br-sm bg-primary text-primary-foreground" : "rounded-bl-sm bg-surface-elevated"}`}>{m.content}</p>)}
           {busy && <p className="flex items-center gap-2 text-xs text-muted"><LoaderCircle size={15} className="motion-safe:animate-spin" /> Thinking…</p>}
           {error && <p role="alert" className="text-rose-300">{error}</p>}
         </div>
-        {!guest && <form className="border-t border-border p-3" onSubmit={e => { e.preventDefault(); void ask(draft); }}>
+        <form className="border-t border-border p-3" onSubmit={e => { e.preventDefault(); void ask(draft); }}>
           <div className="flex items-center gap-2 rounded-2xl border border-border bg-background p-1.5 focus-within:border-purple">
             <input aria-label="Ask ToT" placeholder="Ask ToT…" maxLength={800} readOnly={busy} value={draft} onChange={e => setDraft(e.target.value)} className="min-w-0 flex-1 bg-transparent px-2 text-base focus-visible:outline-none! sm:text-sm" />
             <button aria-label="Send" disabled={busy || !draft.trim()} className="grid size-9 cursor-pointer place-items-center rounded-xl bg-primary text-primary-foreground disabled:opacity-40"><ArrowUp size={18} /></button>
           </div>
           <p className="mt-2 text-center text-[11px] text-muted">Groq processes chat and relevant stats. AI can err.</p>
-        </form>}
+        </form>
       </section>
     </>
   );

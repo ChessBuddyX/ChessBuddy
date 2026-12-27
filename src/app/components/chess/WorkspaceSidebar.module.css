@@ -53,7 +53,7 @@
 
 .console .engine { padding: 0 var(--gutter) 10px; }
 .console .engine > header { padding: 6px 0 10px; background: transparent; border: 0; }
-.engine [data-engine-lines], .history [data-move-list], .console .note {
+.engine [data-engine-lines], .history [data-move-list] {
   border-radius: 16px;
   box-shadow: var(--neo-inset);
   padding: 8px;
@@ -75,7 +75,6 @@
   box-shadow: var(--neo-small);
 }
 .engine [data-evaluation=best] { color: var(--primary) !important; }
-.console .note { background: var(--neo-base); border: 0; padding: 16px; }
 .console .explorer { background: transparent; }
 .console .explorer > header { background: transparent; }
 

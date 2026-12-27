@@ -2,6 +2,7 @@
 
 import AIAvatar from "@/app/components/ai/AIAvatar";
 import ChessBoard from "@/app/components/chess/ChessBoard";
+import CoachNotes from "./CoachNotes";
 import MoveHistory from "@/app/components/chess/MoveHistory";
 import sidebar from "./WorkspaceSidebar.module.css";
 import MobileChessWorkspace, { type SidebarTab } from "./MobileChessWorkspace";
@@ -42,22 +43,14 @@ import type { MoveExplanationResult } from "@/backend/ai/validation/moveExplanat
 import requestMoveExplanation from "@/backend/ai/requestMoveExplanation";
 
 import {
-  AlertCircle,
-  ArrowRight,
-  BookOpen,
   ClipboardCheck,
   ArrowUpDown,
   Maximize2,
   Minimize2,
-  Brain,
   ChartNoAxesCombined,
-  ChevronDown,
   Compass,
   Cpu,
-  Lightbulb,
   LoaderCircle,
-  RefreshCw,
-  Sparkles,
   X,
 } from "lucide-react";
 import { BoardSettings, defaults, mobileDefaults, mobilePalettes } from "./BoardSettings";
@@ -799,192 +792,21 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
 
       {/* AI COACH TAB */}
       {activeTab === "coach" && (
-        <div className="flex min-h-full flex-col gap-5 p-4">
-          <div className={`${sidebar.note} relative overflow-hidden rounded-xl border-b border-gold bg-linear-to-br from-surface-elevated/90 to-surface/90 p-4 max-lg:hidden`}>
-            <div className="pointer-events-none absolute -right-8 -top-10 size-32 rounded-full bg-purple/30 blur-3xl" />
-
-            <div className="relative flex items-center gap-3">
-              <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-gold/10 text-gold">
-                <Brain size={17} />
-              </div>
-
-              <div className="min-w-0">
-                <h3 className="text-sm font-semibold tracking-tight text-foreground">
-                  AI Move Coach
-                </h3>
-
-                <p className="mt-0.5 text-[11px] text-muted">
-                  Understand the ideas behind every move.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <button
-              type="button"
-              onClick={handleExplainMove}
-              disabled={
-                !parentNode ||
-                !currentNode.move ||
-                !moveAccuracy ||
-                explaining ||
-                !isAfterEngineReady ||
-                !isBeforeEngineReady ||
-                (!isAfterEngineComplete &&
-                  !topMoves.some((line) => line.multipv === 1))
-              }
-              className="group flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-gold/30 bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground shadow-[0_4px_20px_rgba(250,204,21,0.08)] transition-all duration-200 hover:border-gold/60 hover:shadow-[0_4px_24px_rgba(250,204,21,0.16)] disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
-            >
-              {explaining ? (
-                <>
-                  <LoaderCircle size={16} className="animate-spin" />
-                  Analyzing position...
-                </>
-              ) : (
-                <>
-                  Explain Selected Move
-                  <ArrowRight
-                    size={14}
-                    className="ml-auto opacity-60 transition-transform group-hover:translate-x-1"
-                  />
-                </>
-              )}
-            </button>
-
-            {!currentNode.move && (
-              <p className="text-center text-[11px] text-muted">
-                Select a move from Game History first.
-              </p>
-            )}
-          </div>
-
-          {explanationError && (
-            <div className="flex gap-2.5 rounded-lg border border-red-400/20 bg-red-400/5 p-3">
-              <AlertCircle
-                size={15}
-                className="mt-0.5 shrink-0 text-red-400"
-              />
-
-              <p className="text-xs leading-relaxed text-red-300">
-                {explanationError}
-              </p>
-            </div>
+        <CoachNotes
+          move={lastMove}
+          opening={opening?.name}
+          classification={chessMoveAccuracy}
+          explanation={explanation}
+          error={explanationError}
+          explaining={explaining}
+          ready={Boolean(
+            parentNode && lastMove && moveAccuracy &&
+            isAfterEngineReady && isBeforeEngineReady &&
+            (isAfterEngineComplete || topMoves.some(line => line.multipv === 1))
           )}
-
-          {explanation && (
-            <div className="space-y-5 border-t border-border pt-5">
-              <section className="relative overflow-hidden rounded-xl border border-gold bg-linear-to-br from-gold/10 via-surface to-surface p-3.5">
-                <div className="mb-2 flex items-center gap-2">
-                  <Sparkles size={13} className="text-gold" />
-
-                  <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-gold">
-                    Move insight
-                  </p>
-                </div>
-
-                <p className="text-[13px] font-medium leading-relaxed text-foreground">
-                  {explanation.verdict}
-                </p>
-              </section>
-
-              <section>
-                <div className="mb-3 flex items-center justify-between">
-                  <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-purple">
-                    Key learning points
-                  </p>
-
-                  <span className="text-[10px] text-muted">
-                    {explanation.points.length} insights
-                  </span>
-                </div>
-
-                <ol className="space-y-2.5">
-                  {explanation.points.map((point, index) => (
-                    <li
-                      key={`${point.category}-${index}`}
-                      className="group flex gap-3 rounded-lg border border-border/70 bg-surface/70 p-3 transition-colors hover:border-purple/25 hover:bg-surface-elevated/70"
-                    >
-                      <span className="flex size-6 shrink-0 items-center justify-center rounded-md border border-gold/20 bg-gold/10 text-[11px] font-bold text-gold">
-                        0{index + 1}
-                      </span>
-
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs font-semibold text-foreground">
-                          {point.title}
-                        </p>
-
-                        <p className="mt-1.5 text-xs leading-[1.7] text-muted">
-                          {point.explanation}
-                        </p>
-                      </div>
-                    </li>
-                  ))}
-                </ol>
-              </section>
-
-              <details className="group overflow-hidden rounded-xl border border-border bg-surface/60">
-                <summary className="flex cursor-pointer list-none items-center justify-between p-3.5 text-xs font-semibold text-muted transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
-                  <span className="flex items-center gap-2">
-                    <BookOpen size={14} className="text-purple" />
-                    More position details
-                  </span>
-
-                  <ChevronDown
-                    size={15}
-                    className="transition-transform duration-200 group-open:rotate-180"
-                  />
-                </summary>
-
-                <div className="space-y-4 border-t border-border/70 px-3.5 py-4">
-                  <div>
-                    <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-purple">
-                      Long-term impact
-                    </p>
-
-                    <p className="text-xs leading-[1.7] text-muted">
-                      {explanation.longTermImpact}
-                    </p>
-                  </div>
-
-                  <div>
-                    <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-blue">
-                      Opponent&apos;s response
-                    </p>
-
-                    <p className="text-xs leading-[1.7] text-muted">
-                      {explanation.opponentResponse}
-                    </p>
-                  </div>
-
-                  <div className="rounded-lg border border-gold/15 bg-gold/5 p-3">
-                    <p className="mb-1 flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-gold">
-                      <Lightbulb size={13} />
-                      Learning takeaway
-                    </p>
-
-                    <p className="text-xs leading-[1.7] text-foreground/90">
-                      {explanation.takeaway}
-                    </p>
-                  </div>
-                </div>
-              </details>
-
-              <button
-                type="button"
-                onClick={handleRegenerateExplanation}
-                disabled={explaining}
-                className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-border bg-surface/50 px-3 py-2.5 text-xs font-medium text-muted transition-all hover:border-purple/30 hover:bg-surface-elevated hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                <RefreshCw
-                  size={13}
-                  className={explaining ? "animate-spin" : ""}
-                />
-                Regenerate explanation
-              </button>
-            </div>
-          )}
-        </div>
+          onExplain={handleExplainMove}
+          onRegenerate={handleRegenerateExplanation}
+        />
       )}
 
       {/* EXPLORE TAB */}
