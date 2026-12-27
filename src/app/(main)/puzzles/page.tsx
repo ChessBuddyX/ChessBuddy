@@ -1333,6 +1333,7 @@ function PuzzlesPageContent() {
                           key={puzzle.id}
                           position={position}
                           bestMove={revealedArrow}
+                          enableToT
                           moveAccuracy={moveAccuracy}
                           lastMove={lastMove}
                           hintSquares={hintSquares}

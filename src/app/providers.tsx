@@ -1,10 +1,12 @@
 
 "use client";
 
-import type { ReactNode } from "react";
+import { Suspense, useState, type ReactNode } from "react";
 import { ReviewManagerProvider } from "@/app/providers/ReviewManagerProvider";
-import DotChat from "./components/DotChat";
 import { useTheme } from "./useTheme";
+import { ToTReactionContext } from "./components/useToTReaction";
+import type { MascotMood } from "./components/ToTMascot";
+import ToTChat from "./components/ToTChat";
 
 export default function Providers({
   children,
@@ -12,10 +14,15 @@ export default function Providers({
   children: ReactNode;
 }) {
   useTheme();
+  const [mood, setMood] = useState<MascotMood>("idle");
   return (
     <ReviewManagerProvider>
-      {children}
-      <DotChat />
+      <ToTReactionContext.Provider value={setMood}>
+        {children}
+      </ToTReactionContext.Provider>
+      <Suspense fallback={null}>
+        <ToTChat mood={mood} />
+      </Suspense>
     </ReviewManagerProvider>
   );
 }

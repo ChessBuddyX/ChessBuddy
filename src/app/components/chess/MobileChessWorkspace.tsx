@@ -98,20 +98,22 @@ export default function MobileChessWorkspace({
   const [open, setOpen] = useState<SidebarTab | "moves" | null>(
     activeTab === "review" ? "review" : null,
   );
+  const [expanded, setExpanded] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const turn = game.turn === "w" ? "White" : "Black";
   const status = game.isCheckmate ? "Checkmate" : game.isDraw ? "Draw" :
     game.isCheck ? `${turn} in check` : `${turn} to move`;
 
   function toggle(tab: NonNullable<typeof open>) {
-    if (tab !== "moves") selectTab(tab);
+    setExpanded(false);
+    if (tab !== "moves") selectTab(open === tab ? "analysis" : tab);
     setOpen(open === tab ? null : tab);
     if (panel.current) panel.current.scrollTop = 0;
   }
 
   return (
     <section className={`cb-work ${styles.viewport}`} data-focus={focus}>
-      <div className={styles.workspace} data-open={!!open} data-error={saveError}>
+      <div className={styles.workspace} data-open={!!open} data-review={open === "review"} data-expanded={expanded} data-error={saveError}>
         <header className={styles.header}>
           <div className={styles.title}>
             <h1 title={title}>{title}</h1>
@@ -147,6 +149,7 @@ export default function MobileChessWorkspace({
             {avatarToggle}
             {avatar}
           </div>
+          {open === "review" && <button className={styles.expand} onClick={() => setExpanded(!expanded)}>{expanded ? "Show board" : "Expand review"}</button>}
           {open === "moves" ? history : open === activeTab && children}
         </div>
         <nav className={styles.tools} aria-label="Board tools">

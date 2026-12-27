@@ -123,6 +123,9 @@ export async function getGameReview(
         // Move information for the evaluation graph.
         "moves.nodeId": 1,
         "moves.ply": 1,
+        "moves.bestMoveUci": 1,
+        "moves.expectedPointsLoss": 1,
+        "moves.mistakeExplanation": 1,
         "moves.classification": 1,
         "moves.evaluationBeforeWhiteCp": 1,
         "moves.evaluationAfterWhiteCp": 1,
@@ -242,6 +245,9 @@ export async function getGameReview(
         moves: review.moves.map((move) => ({
           nodeId: move.nodeId,
           ply: move.ply,
+          bestMoveUci: move.bestMoveUci,
+          expectedPointsLoss: move.expectedPointsLoss,
+          mistakeExplanation: move.mistakeExplanation,
           classification: move.classification,
 
           evaluationBeforeWhiteCp: move.evaluationBeforeWhiteCp,

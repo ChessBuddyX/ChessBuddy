@@ -1,0 +1,108 @@
+﻿.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 15px;
+  border-radius: 20px;
+  background: var(--neo-base);
+  box-shadow: var(--neo-raised);
+  color: var(--foreground);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.explorer { box-shadow: none; }
+.panel :is(button,select) {
+  background: var(--neo-base);
+  border-radius: 12px;
+  box-shadow: var(--neo-small);
+  cursor: pointer;
+  font-weight: 600;
+  min-height: 36px;
+}
+.panel :is(button,select):focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.panel button:disabled { opacity: .45; cursor: default; }
+.panel :is(b,button:enabled:hover) { color: var(--primary); }
+.panel p, .panel small { color: var(--muted); line-height: 1.6; }
+.panel small { font-size: 12px; }
+.panel h3 { font-weight: 700; font-size: 15px; }
+.stack, .well { display: grid; gap: 8px; }
+.row, .legend, .pager, .switch, .practice { display: flex; align-items: center; gap: 9px; }
+.row, .legend { justify-content: space-between; }
+.panel select { max-width: 48%; padding: 0 7px; font-size: 12px; }
+.pager { white-space: nowrap; font-size: 12px; }
+.pager button { display: grid; place-items: center; width: 36px; border-radius: 50%; }
+.board { width: min(100%, 226px); margin-inline: auto; box-shadow: var(--neo-small); }
+.practice { justify-content: center; color: var(--primary); padding: 11px; }
+.well, .switch { box-shadow: var(--neo-inset); border-radius: 15px; padding: 13px; }
+.panel code { color: var(--purple); line-height: 1.7; }
+.switch { padding: 6px; }
+.switch button { flex: 1; color: var(--muted); box-shadow: none; }
+.switch button[aria-pressed=true] { color: var(--primary); box-shadow: var(--neo-small); }
+.tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.tiles button { display: grid; justify-items: center; gap: 3px; padding: 12px 4px; }
+.tiles b { font: bold 20px monospace; color: inherit; }
+.panel button:enabled:active, .tiles button[data-active=true] { box-shadow: var(--neo-inset); color: var(--primary); }
+.legend { font-size: 11px; gap: 3px; }
+.legend span:nth-child(2) { color: var(--muted); }
+.legend span:last-child { color: var(--purple); }
+.bar { display: flex; margin-top: 6px; height: 8px; border-radius: 8px; overflow: hidden; box-shadow: var(--neo-inset); }
+.bar span:first-child { background: light-dark(#bd955b, #f5e9d1); }
+.bar span:nth-child(2) { background: color-mix(in srgb,var(--muted) 55%, transparent); }
+.bar span:last-child { background: var(--purple); }
+
+/* Ranked continuations, trap queue and guided review. */
+.panel :is(strong,b) svg { display: inline; vertical-align: -2px; margin-right: 3px; }
+.panel :is(.scanner,.actions,.tags,.segments,.task,.back,.actions button,.arrow) {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.panel :is(.scanner,.tags) { flex-wrap: wrap; }
+.panel .scanner {
+  justify-content: space-between;
+  padding: 14px;
+  border-radius: 16px;
+  box-shadow: var(--neo-inset);
+}
+.scanner small, .disclosure small { display: block; }
+.scanner button, .panel .back, .actions button { padding: 9px 12px; color: var(--primary); }
+.panel .back { align-self: flex-start; }
+.panel .arrow { justify-content: center; width: 40px; flex: none; }
+.panel .ranked {
+  display: grid;
+  gap: 5px;
+  width: 100%;
+  padding: 11px 13px;
+  text-align: left;
+}
+.panel .ranked[aria-pressed=true] { box-shadow: var(--neo-inset); }
+.ranked b { font-size: 14px; }
+.results { display: grid; gap: 6px; }
+.results .bar { margin-top: 0; }
+.results .legend { color: var(--muted); font-weight: 500; }
+.grade { font-size: 12px; color: var(--green); }
+.grade[data-warning=true], .warning { color: var(--purple); }
+.disclosure summary {
+  cursor: pointer;
+  list-style-position: inside;
+  border-radius: 13px;
+  box-shadow: var(--neo-small);
+  padding: 12px;
+  font-weight: 620;
+}
+.disclosure summary::marker, .disclosure summary:hover { color: var(--primary); }
+.disclosure summary:focus-visible, .task input:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.disclosure > :not(summary) { margin-top: 13px; }
+.disclosure > :is(button,code) { display: flex; width: 100%; }
+.actions button { flex: 1; justify-content: center; }
+.segments span { height: 9px; flex: 1; border-radius: 7px; box-shadow: var(--neo-inset); }
+.segments span[data-done=true] { background: var(--green); box-shadow: var(--neo-small); }
+.tags span { padding: 6px 10px; font-size: 11px; border-radius: 16px; color: var(--purple); box-shadow: var(--neo-inset); }
+.engine { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: center; }
+.engine b { border-radius: 9px; padding: 6px 9px; box-shadow: var(--neo-small); }
+.panel .engine code { font-size: 12px; color: var(--foreground); }
+.engine summary { cursor: pointer; list-style-position: inside; color: var(--primary); }
+.engine summary code { display: inline; }
+.task { cursor: pointer; padding: 5px; }
+.task input { width: 16px; height: 16px; flex: none; accent-color: var(--primary); }

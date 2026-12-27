@@ -108,12 +108,83 @@
   --purple: #975086;
 }
 
+[data-theme="Kintsugi Gold"] {
+  --background: #14100b;
+  --surface: #201a12;
+  --surface-elevated: #2e2519;
+  --foreground: #f4ece1;
+  --muted: #c8b8a2;
+  --primary: #f0b949;
+  --purple: #c89b66;
+}
+
+[data-theme="Staunton Ebony"] {
+  --background: #17120e;
+  --surface: #241c16;
+  --surface-elevated: #33271e;
+  --foreground: #f5efe2;
+  --muted: #c9bea8;
+  --primary: #efe4ce;
+  --purple: #d49b42;
+}
+
+[data-theme="Lapis & Sunstone"] {
+  --background: #0b1834;
+  --surface: #132752;
+  --surface-elevated: #1c3870;
+  --foreground: #eef4ff;
+  --muted: #a6bede;
+  --primary: #f5c451;
+  --purple: #8bb4eb;
+}
+
+[data-theme="Copper & Verdigris"] {
+  --background: #0a1b19;
+  --surface: #122c28;
+  --surface-elevated: #1b3f39;
+  --foreground: #edf8f5;
+  --muted: #a4c3bc;
+  --primary: #48c9b0;
+  --purple: #df8b5c;
+}
+
+[data-theme="Terracotta"] {
+  --background: #1c0c09;
+  --surface: #2d1410;
+  --surface-elevated: #421f18;
+  --foreground: #fdf2e9;
+  --muted: #dab5a6;
+  --primary: #f2cfa0;
+  --purple: #e67e56;
+}
+
+[data-theme="Chiaroscuro Silver"] {
+  --background: #101318;
+  --surface: #1a1f27;
+  --surface-elevated: #262d38;
+  --foreground: #f4f7fb;
+  --muted: #aab5c4;
+  --primary: #e2e8f0;
+  --purple: #94a3b8;
+}
+
 [data-theme]:not([data-theme="OG Purple"], [data-theme="Royal Gold"]) {
   --primary-foreground: var(--background);
   --border: color-mix(in srgb, var(--foreground) 15%, transparent);
   --cream: var(--foreground);
   --gold: var(--primary);
   --gold-soft: color-mix(in srgb, var(--primary) 75%, var(--foreground));
+}
+
+[data-theme]:not([data-theme="OG Purple"], [data-theme="Royal Gold"], [data-theme="Royal Red"]) {
+  --color-purple-200: color-mix(in srgb, var(--purple) 65%, var(--foreground));
+  --color-purple-300: var(--purple);
+  --color-purple-500: color-mix(in srgb, var(--purple) 70%, var(--background));
+  --board-dark: color-mix(in srgb, var(--purple) 52%, var(--surface-elevated));
+  --board-light: color-mix(in srgb, var(--foreground) 86%, var(--surface));
+  --piece-black: color-mix(in srgb, var(--background) 62%, var(--surface-elevated));
+  --piece-shadow: color-mix(in srgb, var(--purple) 45%, var(--background));
+  --feature-glow: color-mix(in srgb, var(--purple) 14%, transparent);
 }
 
 :root:is([data-theme="Matcha"], [data-theme="Lavender"]) {
@@ -398,6 +469,11 @@ body {
 
   transition: opacity 0.15s linear;
   will-change: opacity;
+}
+
+:root:not([data-theme="OG Purple"], [data-theme="Matcha"], [data-theme="Lavender"]) .chess-scene-background {
+  filter: saturate(0.22) brightness(0.85);
+  opacity: 0.42 !important;
 }
 
 :root:is([data-theme="Matcha"], [data-theme="Lavender"]) .chess-scene-background {
@@ -2883,19 +2959,6 @@ body {
   min-height: 40px;
   min-width: 40px;
 }
-.cb-grid aside > div:first-child button {
-  font-size: 0.75rem;
-  line-height: 1.2;
-}
-.cb-grid aside > div:first-child {
-  padding-inline: 0.125rem;
-}
-.cb-grid aside > div:first-child button:focus-visible {
-  outline-offset: -3px;
-}
-.cb-grid aside > div:nth-child(2) {
-  scrollbar-gutter: stable;
-}
 .cb-report :is(section, article, nav, div) {
   min-width: 0;
 }
@@ -3044,3 +3107,70 @@ body:has(.cb-work[data-focus="true"]) main {
     scroll-behavior: auto !important;
   }
 }
+
+/* Shared, theme-aware performance and review colors. */
+:root {
+  --quality-brilliant: #51e3d5;
+  --quality-great: #76bcff;
+  --quality-good: #c0cb84;
+  --quality-mistake: #ffa870;
+  --negative: #ff91a3;
+}
+:root:is([data-theme="Matcha"],[data-theme="Lavender"]) {
+  --quality-brilliant: #006864;
+  --quality-great: #1959a7;
+  --quality-good: #516518;
+  --quality-mistake: #974300;
+  --negative: #aa2443;
+}
+:is(.dashboard,.review-panel) {
+  font-size: .875rem;
+  line-height: 1.5;
+  --color-rose-300: var(--negative);
+  --color-red-300: var(--negative);
+  --color-red-400: var(--negative);
+}
+:is(.dashboard,.review-panel) :is(button,summary,select) { cursor: pointer; }
+:is(.dashboard,.review-panel) :is(button,select):disabled { cursor: default; }
+:is(.dashboard,.review-panel) :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+:is(.dashboard,.review-panel) select {
+  min-height: 40px;
+  padding-inline: .65rem;
+  max-width: 100%;
+  background-color: var(--surface-elevated);
+  border: 1px solid var(--border);
+  border-radius: .6rem;
+  color: var(--foreground);
+  font-size: .875rem;
+}
+.dashboard h2:not(.metric-label) { font-size: 1rem; line-height: 1.4; }
+.dashboard :is(section,details) { scroll-margin-top: 9rem; }
+.dashboard :is(button,summary) { min-height: 40px; }
+.dashboard .calendar-day { min-height: 0; }
+.review-panel { overflow-wrap: anywhere; }
+.review-panel [data-section] { scroll-margin-top: 9rem; }
+.review-panel :is(button,summary) { min-height: 42px; }
+.review-panel > .sticky { container-type: inline-size; }
+@container (width < 315px) {
+  .review-panel nav { gap: .5rem; }
+  .review-panel nav a { padding-inline: .45rem; }
+}
+@media (max-height: 720px) {
+  .review-panel > .sticky { position: static; }
+  .review-panel [data-section] { scroll-margin-top: 3rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.review-panel,.dashboard) * { transition: none; animation: none; }
+}
+
+@media (width < 64rem) {
+  .dashboard :is(section,details) { scroll-margin-top: 15rem; }
+  .review-panel > .sticky { position: static; }
+  .review-panel [data-section] { scroll-margin-top: 3rem; }
+}
+@media (height < 540px) {
+  .dashboard .dashboard-nav { position: static; }
+}
+.dashboard .metric-label { overflow-wrap: anywhere; }
+.dashboard .text-xs, .review-panel .text-xs { font-size: .8125rem; line-height: 1.45; }
+.dashboard .calendar-day:hover { outline: 2px solid var(--foreground); }

@@ -7,8 +7,8 @@ import User from "@/backend/models/User";
 // Normalize for matching only. Keep the original question for chess notation and other languages.
 export function normalizeQuestion(question: string) {
   return question.toLowerCase().replace(/['’]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim()
-    .replace(/^dot\b\s*|\s+dot$/g, "")
-    .replace(/^(?:hi+|hey+|hello+|yo|good morning|good afternoon|good evening)\b(?: (?:there|dot))?\s*/, "")
+    .replace(/^tot\b\s*|\s+tot$/g, "")
+    .replace(/^(?:hi+|hey+|hello+|yo|good morning|good afternoon|good evening)\b(?: (?:there|tot))?\s*/, "")
     .replace(/^(?:please|pls|plz) | (?:please|pls|plz|thanks|only)$/g, "");
 }
 
@@ -17,7 +17,7 @@ export function conversationReply(text: string) {
   if (/^(?:how (?:are|r) (?:you|u)(?: doing)?(?: today)?|hows it going|how do you do)$/.test(text))
     return "I’m doing well, thanks! How are you?";
   if (/^(?:who are you|what(?:s| is) (?:your|ur) name|(?:your|ur) name|what are you)$/.test(text))
-    return "I’m Dot, your ChessBuddy coach.";
+    return "I’m ToT, your ChessBuddy coach.";
   if (/^(?:what(?:s| is) )?(?:your|ur) (?:puzzle )?rating$/.test(text)) return "I don’t have a rating of my own.";
   if (/^(?:thanks|thank you|thank you so much|thx|ty|thanks a lot)$/.test(text)) return "You’re welcome!";
   if (/^(?:bye|goodbye|see you|good night)$/.test(text)) return "See you next time!";

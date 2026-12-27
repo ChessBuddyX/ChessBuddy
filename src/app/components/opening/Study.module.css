@@ -11,29 +11,13 @@
 }
 .cards {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr));
-  gap: 1.125rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
+  gap: 1.5rem;
   margin-top: 1rem;
 }
-.cards > * { min-width: 0; container-type: inline-size; overflow-wrap: anywhere; }
-.cards > a { background-image: radial-gradient(ellipse at top right, color-mix(in srgb, var(--purple) 8%, transparent), transparent 55%); }
-.cards > a[data-side="white"] { background-image: radial-gradient(ellipse at top right, color-mix(in srgb, var(--gold) 6%, transparent), transparent 55%); }
-.cards > a[data-side="white"]:hover { border-color: color-mix(in srgb, var(--gold) 44%, transparent); }
-.profile {
-  display: flex;
-  align-items: center;
-  margin-top: auto;
-  gap: 1rem;
-  padding-top: 1rem;
-  border-top: 1px solid var(--border);
-}
-@container (max-width: 22rem) {
-  .profile > :first-child { display: none; }
-}
-@container (max-width: 16rem) {
-  .cards > * > div:first-of-type { flex-direction: column; }
-  .profile > :first-child { display: block; }
-}
+.cards > div { min-width: 0; container-type: inline-size; }
+.cards > div > article { height: 100%; }
+.cards > div > article > a { margin-top: auto; }
 .trainer { padding: .875rem; min-height: 100dvh; }
 .stage {container-type:size;--capture-height:36px}
 .stage [role=meter] {margin-block:var(--capture-height)}
@@ -50,7 +34,10 @@
   flex-shrink:0;
 }
 .tabs button { padding-inline:0; font-size:.75rem; line-height:1.3; }
-.tabs button[aria-pressed=true] {background:linear-gradient(0deg,color-mix(in srgb, var(--gold) 8%, transparent),transparent); }
+.tabs button[aria-pressed=true] {
+  background: linear-gradient(0deg,color-mix(in srgb, var(--gold) 8%, transparent),transparent);
+  box-shadow: var(--neo-inset);
+}
 .tabs button:focus-visible {outline-offset:-3px!important}
 @container (max-width: 21rem) {
   .tabs {grid-template-columns: 1fr 1.35fr 1fr 1fr 1.15fr}
@@ -88,7 +75,6 @@
 }
 @media (prefers-reduced-motion:reduce) {
   :is(.catalog,.trainer) * {transition:none!important;animation:none!important}
-  .cards > a:hover {translate:none}
 }
 
 @media (width < 64rem) {
@@ -97,7 +83,7 @@
     min-height:0;
     padding:0 0 env(safe-area-inset-bottom);
     container-type:size;
-    background:linear-gradient(#171122,#0f0c17);
+    background:linear-gradient(var(--surface),var(--background));
   }
   .trainer > div {height:100%;gap:0}
   .trainer header {
@@ -166,7 +152,7 @@
     background-color:#ffffff0d;
     color:var(--cream);
   }
-  .actions [role=group] button {background:#33264a}
+  .actions [role=group] button {background:var(--surface-elevated)}
   .actions [role=group] svg {width:20px;height:20px}
   .actions button:disabled {opacity:.4}
   .trapActions {display:flex;gap:5px;align-items:center;padding:6px}
@@ -175,7 +161,7 @@
   .workspace > aside > .content {display:none;min-height:0;overflow:auto;overscroll-behavior:contain}
   .trainer[data-open=true] .content {display:block;flex:1}
   .content > div {overflow:visible}
-  .tabs {order:1;height:var(--tools);border-top:1px solid var(--border);background:#1b1428}
+  .tabs {order:1;height:var(--tools);border-top:1px solid var(--border);background:var(--surface)}
   .tabs button {padding:0;gap:3px;border:0}
   .tabs button[aria-expanded=true] {box-shadow:inset 0 2px var(--gold)}
 }

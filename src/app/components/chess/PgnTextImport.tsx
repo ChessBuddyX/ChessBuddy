@@ -72,12 +72,12 @@ export default function PgnTextImport() {
                 <textarea id="pgn-input" spellCheck={false}
                     value={pgn} onChange={(event) => setPgn(event.target.value)}
                     placeholder="Paste PGN here…" rows={8} disabled={loading}
-                    className="mt-2 w-full resize-y rounded-xl border border-border bg-background p-3 font-mono text-sm text-foreground outline-none placeholder:text-muted focus:border-purple disabled:opacity-60" />
-                {error && <p role="alert" className="text-sm text-rose-300">{error}</p>}
+                    className="mt-2 w-full resize-y rounded-md border border-border bg-background p-3 font-mono text-sm text-foreground outline-none placeholder:text-muted focus:border-primary disabled:opacity-60" />
+                {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
                 <div className="flex justify-end">
                     <button type="button" onClick={() => void handleImport()}
                         disabled={loading || !pgn.trim()}
-                        className="min-h-10 cursor-pointer rounded-xl bg-gold px-4 py-2 text-sm font-semibold text-primary-foreground hover:bg-gold-soft disabled:cursor-not-allowed disabled:opacity-50">
+                        className="min-h-10 cursor-pointer rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50">
                         {loading ? "Importing…" : "Import PGN"}
                     </button>
                 </div>

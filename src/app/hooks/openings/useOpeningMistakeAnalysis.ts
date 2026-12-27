@@ -42,7 +42,7 @@ interface SingleEvalResult {
   }[];
 }
 
-function uciLineToSan(fen: string, uciMoves: string[]): string[] {
+export function uciLineToSan(fen: string, uciMoves: string[]): string[] {
   const chess = new Chess(fen);
   const sans: string[] = [];
 
@@ -178,6 +178,17 @@ export function useOpeningMistakeAnalysis() {
     }
     setScanning(false);
   }, []);
+
+  const resetScan = useCallback(() => {
+    cancelScan();
+    setScannedFen(null);
+    setResults([]);
+    setError(null);
+    setProgress({ done: 0, total: 0 });
+    setBaseBestMoveSan(null);
+    setBaseBestMoveUci(null);
+    setBaseEval(0);
+  }, [cancelScan]);
 
   useEffect(() => {
     return () => {
@@ -338,5 +349,6 @@ export function useOpeningMistakeAnalysis() {
     error,
     runScan,
     cancelScan,
+    resetScan,
   };
 }

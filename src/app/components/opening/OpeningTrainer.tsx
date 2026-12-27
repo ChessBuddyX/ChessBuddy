@@ -10,7 +10,6 @@ import {
   BarChart3,
   BookOpen,
   Brain,
-  CheckCircle2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -20,7 +19,6 @@ import {
   Lightbulb,
   Play,
   RotateCcw,
-  Search,
   ShieldAlert,
   Shuffle,
   Swords,
@@ -51,6 +49,7 @@ import type {
 import type { BestAgainstRecommendation } from "@/backend/lib/openings/openingInsights";
 import type { OpeningTrap } from "@/backend/lib/openings/openingTraps";
 import type { OpeningExplorerSource } from "@/types/opening-explorer";
+import OpeningLinesPanel, { type LineFilters } from "./OpeningLinesPanel";
 import OpeningBestAgainstPanel from "./OpeningBestAgainstPanel";
 import OpeningStatsAndMistakesPanel from "./OpeningStatsAndMistakesPanel";
 import OpeningTraitBars from "./OpeningTraitBars";
@@ -73,7 +72,7 @@ const ACCURACY_LABELS: Record<Classification, MoveAccuracy> = {
 type TrainerTab = "lines" | "best-against" | "stats" | "traps" | "ai";
 type TrainerMode = "learn" | "test" | "random-test";
 type HintLevel = "none" | "piece" | "move";
-type PlyFilter = "all" | "short" | "deep";
+
 
 interface LineStep {
   captured?: string;
@@ -262,10 +261,7 @@ export default function OpeningTrainer({
   const [isComplete, setIsComplete] = useState(initialSession.isComplete);
   const [lineStatus, setLineStatus] = useState(initialSession.status);
 
-  const [searchQuery, setSearchQuery] = useState("");
-  const [plyFilter, setPlyFilter] = useState<PlyFilter>("all");
-  const [selectedTag, setSelectedTag] = useState<string>("all");
-  const [showTagPicker, setShowTagPicker] = useState(false);
+  const [filters, setFilters] = useState<LineFilters>({ query: "", tag: "all", depth: "all" });
   const [showOverview, setShowOverview] = useState(false);
   const [expandedTags, setExpandedTags] = useState<Record<string, boolean>>(
     () => (initialLine ? { [initialLine.variationTag]: true } : {}),
@@ -282,10 +278,11 @@ export default function OpeningTrainer({
     }
   }, []);
 
-  const tagPickerContainerRef = useRef<HTMLDivElement | null>(null);
   const overviewContainerRef = useRef<HTMLDivElement | null>(null);
 
-  const [masteredLineIds, setMasteredLineIds] = useState<string[]>([]);
+  const [lineStats, setLineStats] = useState<Record<string, { attempts: number; correct: number }>>({});
+  const masteredCount = opening.lines.filter(line => lineStats[line.id]?.attempts > 0).length;
+  const recordedRef = useRef(false);
   const [randomStats, setRandomStats] = useState({
     tested: 0,
     clean: 0,
@@ -335,6 +332,7 @@ export default function OpeningTrainer({
   const [explorerSource, setExplorerSource] =
     useState<OpeningExplorerSource>("lichess");
   const [statsPreview, setStatsPreview] = useState<{
+    uci: string;
     fen: string;
     lastMove: { from: string; to: string } | null;
     accuracy?: MoveAccuracy;
@@ -400,32 +398,6 @@ export default function OpeningTrainer({
       trapTimerRef.current = null;
     }
   }, []);
-
-  useEffect(() => {
-    if (!showTagPicker) return;
-
-    function handleMouseDown(event: MouseEvent) {
-      if (
-        tagPickerContainerRef.current &&
-        !tagPickerContainerRef.current.contains(event.target as Node)
-      ) {
-        setShowTagPicker(false);
-      }
-    }
-
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setShowTagPicker(false);
-      }
-    }
-
-    document.addEventListener("mousedown", handleMouseDown);
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", handleMouseDown);
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [showTagPicker]);
 
   useEffect(() => {
     if (!showOverview) return;
@@ -498,7 +470,7 @@ export default function OpeningTrainer({
     if (mistakeAnalysis.scannedFen === studyFen) {
       for (const m of mistakeAnalysis.results) {
         if (m.evalLoss >= 1.0 && m.punishmentUci.length > 0) {
-          const dynamicId = `detected-${m.uci}`;
+          const dynamicId = `detected-${m.afterFen}-${m.uci}`;
           if (!existingIds.has(dynamicId)) {
             existingIds.add(dynamicId);
             merged.unshift({
@@ -527,7 +499,7 @@ export default function OpeningTrainer({
     for (const custom of customDetectedTraps) {
       if (!existingIds.has(custom.id)) {
         existingIds.add(custom.id);
-        merged.unshift({ ...custom, matchesVariation: true });
+        merged.unshift({ ...custom, matchesVariation: custom.setupPgn === studyPgn });
       }
     }
 
@@ -567,6 +539,7 @@ export default function OpeningTrainer({
       setActiveTrap(null);
       setTrapOutcome("idle");
       hadMistakeRef.current = false;
+      recordedRef.current = false;
       setExpandedTags((previous) =>
         previous[line.variationTag]
           ? previous
@@ -661,10 +634,10 @@ export default function OpeningTrainer({
   );
 
   const handleModeChange = useCallback(
-    (nextMode: TrainerMode) => {
+    (nextMode: TrainerMode, candidates = opening.lines) => {
       if (nextMode === "random-test") {
         const minPlies = userSide === "white" ? 1 : 2;
-        const eligible = opening.lines.filter(
+        const eligible = candidates.filter(
           (line) => line.plyCount >= minPlies,
         );
         const withoutCurrent = eligible.filter(
@@ -836,11 +809,36 @@ export default function OpeningTrainer({
     );
   }, [hintLevel, isAutoPlaying, isComplete, steps]);
 
-  const markLineMastered = useCallback((lineId: string) => {
-    setMasteredLineIds((previous) =>
-      previous.includes(lineId) ? previous : [...previous, lineId],
-    );
-  }, []);
+  const finishLine = useCallback(() => {
+    setIsComplete(true);
+    if (mode === "learn") {
+      setLineStatus("Line learned! Start Test mode to play it from memory.");
+      return;
+    }
+    // Reviewing the last move again is still the same test.
+    if (recordedRef.current) {
+      setLineStatus("Line complete! Reset to test again.");
+      return;
+    }
+    recordedRef.current = true;
+    const clean = !hadMistakeRef.current;
+    const id = selectedLine.id;
+    setLineStats(previous => {
+      const last = previous[id] ?? { attempts: 0, correct: 0 };
+      return { ...previous, [id]: {
+        attempts: last.attempts + 1,
+        correct: last.correct + Number(clean),
+      } };
+    });
+    if (mode === "random-test") {
+      setRandomStats(prev => ({
+        tested: prev.tested + 1,
+        clean: prev.clean + Number(clean),
+        streak: clean ? prev.streak + 1 : 0,
+      }));
+    }
+    setLineStatus(clean ? "Line mastered!" : "Line mastered! Try again without hints or mistakes for a clean test.");
+  }, [mode, selectedLine.id]);
 
   const handleLinePieceDrop = useCallback(
     (from: string, to: string, promotion: PromotionPiece = "q"): boolean => {
@@ -897,28 +895,7 @@ export default function OpeningTrainer({
       setHintLevel("none");
 
       if (nextIndex >= steps.length) {
-        setIsComplete(true);
-
-        if (mode === "learn") {
-          setLineStatus(
-            "Line learned! Start Test mode to play it from memory.",
-          );
-        } else {
-          markLineMastered(selectedLine.id);
-          if (mode === "random-test") {
-            setRandomStats((prev) => ({
-              tested: prev.tested + 1,
-              clean: prev.clean + (hadMistakeRef.current ? 0 : 1),
-              streak: hadMistakeRef.current ? 0 : prev.streak + 1,
-            }));
-          }
-          setLineStatus(
-            mode === "random-test"
-              ? "Line mastered! Try another randomized line."
-              : "Line mastered!",
-          );
-        }
-
+        finishLine();
         return true;
       }
 
@@ -943,26 +920,7 @@ export default function OpeningTrainer({
           setIsAutoPlaying(false);
 
           if (finished) {
-            setIsComplete(true);
-            if (mode === "learn") {
-              setLineStatus(
-                "Line learned! Start Test mode to play it from memory.",
-              );
-            } else {
-              markLineMastered(selectedLine.id);
-              if (mode === "random-test") {
-                setRandomStats((prev) => ({
-                  tested: prev.tested + 1,
-                  clean: prev.clean + (hadMistakeRef.current ? 0 : 1),
-                  streak: hadMistakeRef.current ? 0 : prev.streak + 1,
-                }));
-              }
-              setLineStatus(
-                mode === "random-test"
-                  ? "Line mastered! Try another randomized line."
-                  : "Line mastered!",
-              );
-            }
+            finishLine();
           } else {
             const nextUserStep = steps[afterOppIndex];
             if (mode === "learn" && nextUserStep) {
@@ -984,9 +942,8 @@ export default function OpeningTrainer({
       hasWrongMove,
       isAutoPlaying,
       isComplete,
-      markLineMastered,
+      finishLine,
       mode,
-      selectedLine.id,
       stepIndex,
       steps,
       userSide,
@@ -1019,6 +976,10 @@ export default function OpeningTrainer({
   // --- Stats Preview Handler ---
   const handlePreviewExplorerMove = useCallback(
     (uci: string, accuracy?: MoveAccuracy, bestArrow?: string) => {
+      if (statsPreview?.uci === uci) {
+        setStatsPreview(null);
+        return;
+      }
       const chess = new Chess(studyFen);
       try {
         chess.move({
@@ -1031,6 +992,7 @@ export default function OpeningTrainer({
       }
 
       setStatsPreview({
+        uci,
         fen: chess.fen(),
         lastMove: { from: uci.slice(0, 2), to: uci.slice(2, 4) },
         accuracy,
@@ -1038,7 +1000,7 @@ export default function OpeningTrainer({
       });
       showStudyBoard();
     },
-    [studyFen, showStudyBoard],
+    [studyFen, showStudyBoard, statsPreview?.uci],
   );
 
   // --- Trap Training Handlers ---
@@ -1084,7 +1046,7 @@ export default function OpeningTrainer({
   const handleTrainDetectedTrap = useCallback(
     (move: AnalyzedPopularMove) => {
       const trap: ActiveTrapItem = {
-        id: `detected-${move.uci}`,
+        id: `detected-${move.afterFen}-${move.uci}`,
         openingSlug: opening.slug,
         title: `Punish Mistake: ${move.san}`,
         motifs: ["Stockfish Detected", `-${move.evalLoss.toFixed(2)} eval`],
@@ -1284,80 +1246,6 @@ export default function OpeningTrainer({
     },
     [activeTrap, trapHasWrong, trapOutcome, trapWaitingOpp],
   );
-
-  // --- Variation Tag Grouping ---
-  const allTagCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-
-    for (const line of opening.lines) {
-      counts.set(line.variationTag, (counts.get(line.variationTag) ?? 0) + 1);
-    }
-
-    return Array.from(counts.entries())
-      .map(([tag, count]) => ({ tag, count }))
-      .sort((a, b) => {
-        if (a.tag === "Main Line") return -1;
-        if (b.tag === "Main Line") return 1;
-        if (b.count !== a.count) return b.count - a.count;
-        return a.tag.localeCompare(b.tag);
-      });
-  }, [opening.lines]);
-
-  const filteredLines = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-
-    return opening.lines.filter((line) => {
-      if (selectedTag !== "all" && line.variationTag !== selectedTag) {
-        return false;
-      }
-      if (plyFilter === "short" && line.plyCount > 6) return false;
-      if (plyFilter === "deep" && line.plyCount <= 6) return false;
-
-      if (!q) return true;
-
-      return (
-        line.variationName.toLowerCase().includes(q) ||
-        line.variationTag.toLowerCase().includes(q) ||
-        line.eco.toLowerCase().includes(q) ||
-        line.pgn.toLowerCase().includes(q)
-      );
-    });
-  }, [opening.lines, plyFilter, searchQuery, selectedTag]);
-
-  const groupedLines = useMemo(() => {
-    const groups = new Map<
-      string,
-      { tag: string; lines: OpeningLineSummary[]; masteredCount: number }
-    >();
-
-    for (const line of filteredLines) {
-      let group = groups.get(line.variationTag);
-      if (!group) {
-        group = { tag: line.variationTag, lines: [], masteredCount: 0 };
-        groups.set(line.variationTag, group);
-      }
-      group.lines.push(line);
-      if (masteredLineIds.includes(line.id)) {
-        group.masteredCount += 1;
-      }
-    }
-
-    return Array.from(groups.values()).sort((a, b) => {
-      if (a.tag === "Main Line") return -1;
-      if (b.tag === "Main Line") return 1;
-      if (b.lines.length !== a.lines.length) {
-        return b.lines.length - a.lines.length;
-      }
-      return a.tag.localeCompare(b.tag);
-    });
-  }, [filteredLines, masteredLineIds]);
-
-  const toggleTagGroup = useCallback((tag: string) => {
-    setExpandedTags((previous) => ({
-      ...previous,
-      [tag]: !previous[tag],
-    }));
-  }, []);
 
   const currentStep = steps[stepIndex];
   const isUserTurn =
@@ -1607,7 +1495,7 @@ export default function OpeningTrainer({
               </span>
 
               <span className="hidden shrink-0 rounded-full border border-purple/30 bg-purple/10 px-2.5 py-0.5 text-xs font-medium text-purple xl:inline-flex">
-                {masteredLineIds.length} Mastered
+                {masteredCount} Mastered
               </span>
             </div>
 
@@ -1636,7 +1524,7 @@ export default function OpeningTrainer({
             aria-label="Opening lines mastered"
             aria-valuemin={0}
             aria-valuemax={opening.lineCount || 1}
-            aria-valuenow={Math.min(masteredLineIds.length, opening.lineCount)}
+            aria-valuenow={Math.min(masteredCount, opening.lineCount)}
             className="mt-1.5 h-1 overflow-hidden rounded-full bg-surface-elevated"
           >
             <div
@@ -1645,7 +1533,7 @@ export default function OpeningTrainer({
                 width:
                   Math.min(
                     100,
-                    (100 * masteredLineIds.length) / (opening.lineCount || 1),
+                    (100 * masteredCount) / (opening.lineCount || 1),
                   ) + "%",
               }}
             />
@@ -1666,7 +1554,7 @@ export default function OpeningTrainer({
                       {opening.lineCount} Named Lines
                     </span>
                     <span className="rounded-full border border-purple/30 bg-purple/10 px-2.5 py-0.5 text-xs font-medium text-purple">
-                      {masteredLineIds.length} Mastered
+                      {masteredCount} Mastered
                     </span>
                     <span className="rounded-md border border-border bg-background px-2 py-0.5 font-mono text-[11px] text-cream">
                       {opening.firstMoves}
@@ -1864,6 +1752,7 @@ export default function OpeningTrainer({
                     captureHistory={captureHistory}
                     position={activeBoardProps.position}
                     bestMove={activeBoardProps.bestMove}
+                    enableToT
                     moveAccuracy={activeBoardProps.moveAccuracy}
                     lastMove={activeBoardProps.lastMove}
                     hintSquares={activeBoardProps.hintSquares}
@@ -2131,327 +2020,23 @@ export default function OpeningTrainer({
                   </div>
                 </div>
 
-                {/* Named Lines Filter & Scrollable Accordion */}
-                <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border bg-background/35">
-                  <div className="shrink-0 border-b border-border p-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <h2 className="text-sm font-bold text-foreground">
-                        Named Lines ({opening.lineCount})
-                      </h2>
-
-                      <span className="font-mono text-[11px] text-muted tabular-nums">
-                        {filteredLines.length} matching
-                      </span>
-                    </div>
-
-                    {/* Search & Length Filters + Click-to-Show Variation Tags */}
-                    <div ref={tagPickerContainerRef}>
-                      <div className="mt-2.5 flex flex-col gap-2 sm:flex-row">
-                        <div className="relative flex-1">
-                          <Search
-                            size={14}
-                            className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted"
-                          />
-                          <input
-                            type="search"
-                            value={searchQuery}
-                            onFocus={() => setShowTagPicker(true)}
-                            onClick={() => setShowTagPicker(true)}
-                            onChange={(event) =>
-                              setSearchQuery(event.target.value)
-                            }
-                            placeholder="Filter lines by variation, ECO, or PGN..."
-                            aria-label="Filter opening lines"
-                            className="w-full rounded-xl border border-border bg-background py-1.5 pr-3 pl-8 text-xs text-foreground outline-none placeholder:text-muted focus:border-purple/60"
-                          />
-                        </div>
-
-                        <div
-                          role="group"
-                          aria-label="Filter by line depth"
-                          className="inline-flex self-start rounded-xl border border-border bg-background p-0.5"
-                        >
-                          {(
-                            [
-                              { value: "all", label: "All" },
-                              { value: "short", label: "Short" },
-                              { value: "deep", label: "Deep" },
-                            ] as const
-                          ).map((option) => (
-                            <button
-                              key={option.value}
-                              type="button"
-                              onClick={() => setPlyFilter(option.value)}
-                              className={`cursor-pointer rounded-lg px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                                plyFilter === option.value
-                                  ? "bg-surface-elevated text-gold"
-                                  : "text-muted hover:text-foreground"
-                              }`}
-                            >
-                              {option.label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-
-                      {!showTagPicker && selectedTag !== "all" && (
-                        <div className="mt-2 flex items-center gap-2">
-                          <span className="inline-flex items-center gap-1.5 rounded-full border border-purple/40 bg-purple/15 px-2.5 py-0.5 text-[11px] font-semibold text-purple">
-                            Tag: {selectedTag}
-                            <button
-                              type="button"
-                              onClick={() => setSelectedTag("all")}
-                              aria-label="Clear selected tag"
-                              className="cursor-pointer text-purple/80 hover:text-gold"
-                            >
-                              ×
-                            </button>
-                          </span>
-                        </div>
-                      )}
-
-                      {/* Variation Tag Chips (shown when find input is clicked/focused) */}
-                      {showTagPicker && (
-                        <div className="mt-2.5 border-t border-border/70 pt-2.5">
-                          <div className="mb-1.5 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-muted">
-                            <span>Variation Tags ({allTagCounts.length})</span>
-                            <div className="flex items-center gap-3">
-                              {selectedTag !== "all" && (
-                                <button
-                                  type="button"
-                                  onClick={() => setSelectedTag("all")}
-                                  className="cursor-pointer text-purple hover:text-gold"
-                                >
-                                  Clear tag
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => setShowTagPicker(false)}
-                                className="cursor-pointer text-muted hover:text-foreground"
-                              >
-                                Hide
-                              </button>
-                            </div>
-                          </div>
-
-                          <div className="flex max-h-24 flex-wrap gap-1.5 overflow-y-auto pr-1">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSelectedTag("all");
-                                setShowTagPicker(false);
-                              }}
-                              className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                                selectedTag === "all"
-                                  ? "border-gold/50 bg-primary font-semibold text-primary-foreground"
-                                  : "border-border bg-background text-muted hover:border-purple/40 hover:text-foreground"
-                              }`}
-                            >
-                              All ({opening.lineCount})
-                            </button>
-
-                            {allTagCounts.map(({ tag, count }) => {
-                              const active = selectedTag === tag;
-
-                              return (
-                                <button
-                                  key={tag}
-                                  type="button"
-                                  onClick={() => {
-                                    const next = active ? "all" : tag;
-                                    setSelectedTag(next);
-                                    if (next !== "all") {
-                                      setExpandedTags((prev) => ({
-                                        ...prev,
-                                        [next]: true,
-                                      }));
-                                    }
-                                    setShowTagPicker(false);
-                                  }}
-                                  className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                                    active
-                                      ? "border-purple/60 bg-purple/20 font-semibold text-purple"
-                                      : "border-border bg-background text-muted hover:border-purple/40 hover:text-foreground"
-                                  }`}
-                                >
-                                  {tag}{" "}
-                                  <span className="font-mono text-[10px] opacity-80">
-                                    ({count})
-                                  </span>
-                                </button>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Grouped Scrollable Lines List */}
-                  <div className="min-h-0 flex-1 divide-y divide-border xl:overflow-y-auto xl:min-h-44">
-                    {groupedLines.length === 0 ? (
-                      <div className="p-8 text-center text-xs text-muted">
-                        No lines match your filter.
-                      </div>
-                    ) : (
-                      groupedLines.map((group) => {
-                        const forceOpen =
-                          selectedTag !== "all" ||
-                          searchQuery.trim() !== "" ||
-                          plyFilter !== "all" ||
-                          groupedLines.length <= 4;
-                        const isOpen =
-                          forceOpen || Boolean(expandedTags[group.tag]);
-
-                        return (
-                          <div key={group.tag}>
-                            <button
-                              type="button"
-                              onClick={() => toggleTagGroup(group.tag)}
-                              aria-expanded={isOpen}
-                              className="flex w-full cursor-pointer items-center justify-between gap-3 bg-background/50 px-3.5 py-2 text-left transition-colors hover:bg-surface-elevated/70"
-                            >
-                              <div className="flex min-w-0 items-center gap-2">
-                                {isOpen ? (
-                                  <ChevronDown
-                                    size={14}
-                                    className="shrink-0 text-purple"
-                                  />
-                                ) : (
-                                  <ChevronRight
-                                    size={14}
-                                    className="shrink-0 text-muted"
-                                  />
-                                )}
-
-                                <span className="truncate text-xs font-bold text-cream">
-                                  {group.tag}
-                                </span>
-                              </div>
-
-                              <div className="flex shrink-0 items-center gap-2">
-                                {group.masteredCount > 0 && (
-                                  <span className="font-mono text-[10px] font-semibold text-green tabular-nums">
-                                    {group.masteredCount}/{group.lines.length}
-                                  </span>
-                                )}
-
-                                <span className="rounded-full border border-purple/25 bg-purple/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-purple tabular-nums">
-                                  {group.lines.length}
-                                </span>
-                              </div>
-                            </button>
-
-                            {isOpen && (
-                              <div className="divide-y divide-border/50">
-                                {group.lines.map((line) => {
-                                  const isSelected =
-                                    line.id === selectedLine.id;
-                                  const isMastered = masteredLineIds.includes(
-                                    line.id,
-                                  );
-
-                                  return (
-                                    <button
-                                      key={line.id}
-                                      type="button"
-                                      onClick={() => handleSelectLine(line)}
-                                      className={`flex w-full cursor-pointer items-start justify-between gap-3 py-2 pr-3.5 pl-6.5 text-left transition-colors ${
-                                        isSelected
-                                          ? "bg-surface-elevated/90"
-                                          : "hover:bg-surface-elevated/45"
-                                      }`}
-                                    >
-                                      <div className="min-w-0 flex-1">
-                                        <div className="flex items-center gap-2">
-                                          <span className="shrink-0 rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[10px] text-purple">
-                                            {line.eco}
-                                          </span>
-
-                                          <span
-                                            className={`truncate text-xs font-semibold ${
-                                              isSelected
-                                                ? "text-gold"
-                                                : "text-foreground"
-                                            }`}
-                                          >
-                                            {line.subVariationName}
-                                          </span>
-                                        </div>
-
-                                        <p className="mt-1 truncate font-mono text-[11px] text-muted">
-                                          {line.pgn}
-                                        </p>
-                                      </div>
-
-                                      <div className="flex shrink-0 items-center gap-2 pt-0.5">
-                                        {isMastered && (
-                                          <span
-                                            title="Mastered"
-                                            className="inline-flex items-center gap-1 rounded-full border border-green/30 bg-green/10 px-2 py-0.5 text-[10px] font-semibold text-green"
-                                          >
-                                            <CheckCircle2 size={11} />
-                                            Mastered
-                                          </span>
-                                        )}
-
-                                        <span className="font-mono text-[10px] text-muted tabular-nums">
-                                          {line.plyCount}p
-                                        </span>
-                                      </div>
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })
-                    )}
-                  </div>
-                </div>
-
-                {/* Compact Randomized Test Footer Card */}
-                <div className="shrink-0 rounded-xl border border-gold/30 bg-linear-to-br from-gold/10 via-surface to-surface p-3">
-                  <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <Shuffle size={14} className="shrink-0 text-gold" />
-                        <span className="text-xs font-bold text-foreground">
-                          Randomized Test
-                        </span>
-                        {randomStats.tested > 0 && (
-                          <span className="font-mono text-[10px] text-muted tabular-nums">
-                            {randomStats.clean}/{randomStats.tested} clean ·{" "}
-                            <span className="text-gold">
-                              {randomStats.streak} streak
-                            </span>
-                          </span>
-                        )}
-                      </div>
-
-                      <p className="mt-0.5 truncate text-[11px] text-muted">
-                        Test any random line from all {opening.lineCount}{" "}
-                        variations without guidance.
-                      </p>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        handleModeChange("random-test");
-                        showStudyBoard();
-                      }}
-                      className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
-                    >
-                      <Shuffle size={14} />
-                      {mode === "random-test"
-                        ? "Draw Another"
-                        : "Start Random Test"}
-                    </button>
-                  </div>
-                </div>
+                <OpeningLinesPanel
+                  opening={opening}
+                  selectedId={selectedLine.id}
+                  mastered={masteredCount}
+                  stats={lineStats}
+                  expanded={expandedTags}
+                  setExpanded={setExpandedTags}
+                  filters={filters}
+                  setFilters={setFilters}
+                  select={handleSelectLine}
+                  randomStats={randomStats}
+                  side={userSide}
+                  randomize={filteredLines => {
+                    handleModeChange("random-test", filteredLines);
+                    showStudyBoard();
+                  }}
+                />
               </div>
             )}
 
@@ -2459,6 +2044,8 @@ export default function OpeningTrainer({
             {activeTab === "best-against" && (
               <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
                 <OpeningBestAgainstPanel
+                  key={opening.slug}
+                  orientation={opening.primarySide === "white" ? "black" : "white"}
                   openingName={opening.name}
                   recommendations={recommendations}
                   onPracticeLine={(line) => {
@@ -2477,12 +2064,14 @@ export default function OpeningTrainer({
                   explorerFen={studyFen}
                   source={explorerSource}
                   onSourceChange={(nextSource) => {
+                    mistakeAnalysis.resetScan();
                     setExplorerSource(nextSource);
                     setStatsPreview(null);
                   }}
                   explorerData={explorerData}
                   explorerStatus={explorerStatus}
                   explorerError={explorerError}
+                  previewUci={statsPreview?.uci}
                   onPreviewExplorerMove={handlePreviewExplorerMove}
                   mistakeAnalysis={{
                     ...mistakeAnalysis,
@@ -2506,7 +2095,14 @@ export default function OpeningTrainer({
                 <OpeningTrapsPanel
                   openingName={studyOpeningName}
                   traps={allTraps}
-                  activeTrapId={activeTrap?.id ?? null}
+                  activeTrap={activeTrap}
+                  stepIndex={trapStepIndex}
+                  onCloseTrap={() => {
+                    clearTrapTimer();
+                    setActiveTrap(null);
+                    setTrapWaitingOpp(false);
+                    setTrapOutcome("idle");
+                  }}
                   trapStatus={trapStatus}
                   trapOutcome={trapOutcome}
                   hasWrongMove={trapHasWrong}
@@ -2528,6 +2124,7 @@ export default function OpeningTrainer({
             {activeTab === "ai" && (
               <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
                 <OpeningWeaknessesAIPanel
+                  key={studyFen}
                   openingName={studyOpeningName}
                   ecoRange={selectedLine.eco}
                   primarySide={userSide}

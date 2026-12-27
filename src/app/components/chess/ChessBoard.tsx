@@ -1,5 +1,6 @@
 "use client";
 
+import { useToTReaction } from "../useToTReaction";
 import { useMediaQuery } from "@/app/hooks/useMediaQuery";
 import CapturedPieces, { estimateCaptures, type CaptureMove } from "./CapturedPieces";
 
@@ -102,6 +103,7 @@ interface ChessBoardProps {
     promotion?: PromotionPiece,
   ) => boolean;
   showAccuracy?: boolean;
+  enableToT?: boolean;
   className?: string;
   highlightedSquares?: string[];
   highlightColor?: string;
@@ -199,12 +201,14 @@ export default function ChessBoard({
   onInspectSquare,
   onPieceDrop,
   showAccuracy,
+  enableToT,
   prefs = defaults,
   colors: boardColors = palettes[prefs.palette],
   className = "",
   highlightedSquares,
   highlightColor = "#facc15",
 }: ChessBoardProps) {
+  useToTReaction(enableToT && showAccuracy && lastMove ? moveAccuracy : undefined);
   const { theme, matchBoard } = useTheme();
   const colors = matchBoard ? theme.board : boardColors;
   const touch = useMediaQuery("(pointer: coarse)");
@@ -594,7 +598,7 @@ export default function ChessBoard({
   const board = (
     <div
       data-playable={isDraggable}
-      className={`relative @container mx-auto aspect-square w-full max-w-160 rounded-lg ${className}`}
+      className={`neo-board relative @container mx-auto aspect-square w-full max-w-160 rounded-lg ${className}`}
     >
       <Chessboard options={chessboardOptions} />
 

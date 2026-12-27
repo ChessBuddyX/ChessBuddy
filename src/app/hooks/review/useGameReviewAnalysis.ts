@@ -113,6 +113,7 @@ interface UseGameReviewAnalysisResult {
   progress: ReviewProgress;
   isAnalyzing: boolean;
   isQueued: boolean;
+  queuePosition: number;
   error: string | null;
   job: ReviewJob | undefined;
   startAnalysis: (depth: ReviewDepth, side: ReviewSide) => Promise<void>;
@@ -928,6 +929,7 @@ export function useGameReviewAnalysis({
     progress,
     isAnalyzing,
     isQueued,
+    queuePosition: jobs.filter(item => item.status === "queued").findIndex(item => item.id === job?.id) + 1,
     error: error ?? job?.error ?? null,
     job,
     startAnalysis,

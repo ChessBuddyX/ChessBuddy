@@ -1,6 +1,6 @@
 "use client";
 
-import { SkipBack, SkipForward, ChevronLeft, ChevronRight } from "lucide-react";
+import { SkipBack, SkipForward, ChevronLeft, ChevronRight, ChevronDown, History } from "lucide-react";
 import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 
@@ -233,6 +233,7 @@ export default function MoveHistory({
   const mainLine = getMainLine(
     nodes.root?.mainChildId ?? nodes.root?.childrenIds[0] ?? "",
   );
+  const currentPly = mainLine.findIndex((node) => node.id === currentNodeId) + 1;
 
   const rows = new Map<number, MoveRow>();
 
@@ -313,42 +314,33 @@ export default function MoveHistory({
         isCollapsed ? "h-auto" : "h-full"
       }`}
     >
-      <header className="hidden lg:flex shrink-0 items-center justify-between border-b border-border bg-background/60 px-3 py-2.5">
-        <h3 className="text-sm font-semibold text-cream">Game History</h3>
-
-        <button
-          type="button"
-          onClick={onToggleCollapse}
-          aria-expanded={!isCollapsed}
-          aria-label={
-            isCollapsed ? "Expand move history" : "Collapse move history"
-          }
-          title={isCollapsed ? "Expand history" : "Collapse history"}
-          className="flex size-10 cursor-pointer items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-elevated hover:text-gold"
-        >
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className={`transition-transform duration-200 ${
-              isCollapsed ? "rotate-180" : ""
-            }`}
+      <header className="hidden shrink-0 lg:block">
+        <h3>
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            aria-expanded={!isCollapsed}
+            aria-label={
+              isCollapsed ? "Expand move history" : "Collapse move history"
+            }
+            title={isCollapsed ? "Expand history" : "Collapse history"}
+            className="flex h-11 w-full cursor-pointer items-center gap-2 rounded-lg text-sm font-semibold hover:text-gold"
           >
-            <path d="m18 15-6-6-6 6" />
-          </svg>
-        </button>
+            <History size={17} className="text-primary" aria-hidden />
+            Game History
+            <span className="ml-auto text-xs font-medium text-muted tabular-nums">
+              {currentPly || currentNodeId === "root" ? `${currentPly} / ${mainLine.length}` : "Variation"}
+            </span>
+            <ChevronDown size={16} aria-hidden className={`text-primary transition-transform ${isCollapsed ? "rotate-180" : ""}`} />
+          </button>
+        </h3>
       </header>
 
       {/* Move list - removed when collapsed */}
       {!isCollapsed && (
         <div
           ref={scrollContainerRef}
+          data-move-list
           className="min-h-0 flex-1 overflow-y-auto py-1.5"
         >
           {orderedRows.length === 0 ? (
@@ -369,7 +361,7 @@ export default function MoveHistory({
             orderedRows.map((row) => (
               <div key={row.number}>
                 {/* Main line row */}
-                <div className="grid grid-cols-[44px_minmax(0,1fr)_minmax(0,1fr)] items-center gap-1 px-3 py-1 even:bg-surface-elevated/45">
+                <div data-main-line className="grid grid-cols-[44px_minmax(0,1fr)_minmax(0,1fr)] items-center gap-1 px-3 py-1 even:bg-surface-elevated/45">
                   <span className="font-mono text-xs text-muted tabular-nums">
                     {row.number}.
                   </span>
