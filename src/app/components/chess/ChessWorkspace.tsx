@@ -684,6 +684,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
       colors={mobile ? mobilePalettes[prefs.palette] : undefined}
       position={fen}
       bestMove={showAnalysis ? bestMove : undefined}
+      enableToT
       moveAccuracy={chessMoveAccuracy}
       lastMove={currentNode.move}
       onPieceDrop={handlePieceDrop}

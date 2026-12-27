@@ -1864,6 +1864,7 @@ export default function OpeningTrainer({
                     captureHistory={captureHistory}
                     position={activeBoardProps.position}
                     bestMove={activeBoardProps.bestMove}
+                    enableToT
                     moveAccuracy={activeBoardProps.moveAccuracy}
                     lastMove={activeBoardProps.lastMove}
                     hintSquares={activeBoardProps.hintSquares}

@@ -157,24 +157,22 @@ export default function ReviewResults({ gameId, names, review, moves, current, j
             <caption>Move quality</caption>
             <thead>
               <tr>
-                <th>Jump to first</th>
+                <th aria-label="Move quality" />
                 {sides.map(color => <th key={color}>{color}{review.playerColor === color && " (you)"}</th>)}
               </tr>
             </thead>
             <tbody>
               {categories.map(key => (
                 <tr key={key}>
-                  <th><span style={{ color: palette[key] }}>{key}</span><small>{meanings[key]}</small></th>
+                  <th><span style={{ color: palette[key] }}>{key}</span></th>
                   {sides.map(color => {
                     const count = review[color].counts[key];
-                    const total = moves.filter(move => move.side === color).length;
                     const available = moves.some(move => matchesFilter(move, color, key));
                     return (
                       <td key={color}>
                         <button disabled={!available} aria-label={`Review ${color} ${key} moves, ${count}`}
                           onClick={() => { changeFilter(color, key); setView("Moves"); }}>
                           {count}
-                          {available && <small>{Math.round(count * 100 / total)}%</small>}
                         </button>
                       </td>
                     );

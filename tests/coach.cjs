@@ -54,9 +54,9 @@ test("greetings and fragments never fetch account data or contact Groq, even aft
   const fetch = t.mock.method(global, "fetch");
   assert.equal((await ask(" ")).status, 400);
   assert.equal(await answer("hello", oldChat), "Hey! How can I help?");
-  assert.equal(await answer("Hey Dot, how are you?"), "I’m doing well, thanks! How are you?");
+  assert.equal(await answer("Hey ToT, how are you?"), "I’m doing well, thanks! How are you?");
   assert.equal(await answer("whats p", oldChat), "What do you mean by “p”?");
-  assert.equal(await answer("what's your name?"), "I’m Dot, your ChessBuddy coach.");
+  assert.equal(await answer("what's your name?"), "I’m ToT, your ChessBuddy coach.");
   assert.equal(await answer("thanks!!"), "You’re welcome!");
   assert.deepEqual(calls, []);
   assert.equal(fetch.mock.callCount(), 0);

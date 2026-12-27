@@ -1,0 +1,254 @@
+@media (prefers-reduced-motion: no-preference) {
+  .animIdle {
+    transform-origin: center bottom;
+    animation: gentleFloat 4.2s ease-in-out infinite;
+  }
+
+  .animThinking {
+    transform-origin: center center;
+    animation: curiousTilt 2.2s ease-in-out infinite;
+  }
+
+  .animGreat {
+    transform-origin: center bottom;
+    animation: happyBounce 1.1s ease-in-out infinite;
+  }
+
+  .animBrilliant {
+    transform-origin: center center;
+    animation: heavenAscend 2.8s ease-in-out infinite;
+  }
+
+  .animBlunder {
+    transform-origin: center center;
+    animation: systemGlitch 1.4s steps(2, end) infinite;
+  }
+
+  .glitchSlice {
+    animation: screenJitter 0.9s steps(3, end) infinite;
+  }
+
+  .smokePuff1 {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: smokeRiseLeft 1.9s ease-out infinite;
+  }
+
+  .smokePuff2 {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: smokeRiseCenter 2.2s ease-out 0.45s infinite;
+  }
+
+  .smokePuff3 {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: smokeRiseRight 2s ease-out 0.9s infinite;
+  }
+
+  .haloPulse {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: haloGlow 2.4s ease-in-out infinite;
+  }
+
+  .heavenBeam {
+    animation: beamShimmer 2.8s ease-in-out infinite;
+  }
+
+  .blinkEyes {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: eyeBlink 4.6s ease-in-out infinite;
+  }
+
+  .gazeShift {
+    animation: gazePan 6.4s ease-in-out infinite;
+  }
+
+  .rockerBar {
+    transform-box: fill-box;
+    transform-origin: center center;
+    animation: plungerSeesaw 4.8s ease-in-out infinite;
+  }
+}
+
+@keyframes gentleFloat {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes curiousTilt {
+  0%, 100% {
+    transform: rotate(-4deg) translateY(-1px);
+  }
+  50% {
+    transform: rotate(5deg) translateY(-4px);
+  }
+}
+
+@keyframes happyBounce {
+  0%, 100% {
+    transform: translateY(0px) scale(1, 1);
+  }
+  30% {
+    transform: translateY(-7px) scale(0.97, 1.05);
+  }
+  60% {
+    transform: translateY(0px) scale(1.05, 0.94);
+  }
+}
+
+@keyframes heavenAscend {
+  0% {
+    transform: translateY(2px) scale(1);
+    filter: drop-shadow(0 0 4px rgba(56, 217, 197, 0.35));
+  }
+  50% {
+    transform: translateY(-9px) scale(1.04);
+    filter: drop-shadow(0 8px 14px rgba(56, 217, 197, 0.65));
+  }
+  100% {
+    transform: translateY(2px) scale(1);
+    filter: drop-shadow(0 0 4px rgba(56, 217, 197, 0.35));
+  }
+}
+
+@keyframes systemGlitch {
+  0%, 100% {
+    transform: translate(0, 0) skewX(0deg);
+  }
+  12% {
+    transform: translate(-2px, 0) skewX(-3deg);
+  }
+  18% {
+    transform: translate(2.5px, -1px) skewX(2.5deg);
+  }
+  24% {
+    transform: translate(0, 0) skewX(0deg);
+  }
+  58% {
+    transform: translate(1.5px, 0.5px) skewX(2deg);
+  }
+  64% {
+    transform: translate(-2.5px, -0.5px) skewX(-3.5deg);
+  }
+  70% {
+    transform: translate(0, 0) skewX(0deg);
+  }
+}
+
+@keyframes screenJitter {
+  0%, 100% {
+    transform: translateX(0);
+    opacity: 1;
+  }
+  20% {
+    transform: translateX(-1.8px);
+    opacity: 0.72;
+  }
+  40% {
+    transform: translateX(1.6px);
+    opacity: 1;
+  }
+  65% {
+    transform: translateX(-1px);
+    opacity: 0.8;
+  }
+}
+
+@keyframes smokeRiseLeft {
+  0% {
+    transform: translate(0px, 2px) scale(0.55);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.85;
+  }
+  100% {
+    transform: translate(-7px, -17px) scale(1.45);
+    opacity: 0;
+  }
+}
+
+@keyframes smokeRiseCenter {
+  0% {
+    transform: translate(0px, 2px) scale(0.55);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.8;
+  }
+  100% {
+    transform: translate(2px, -19px) scale(1.55);
+    opacity: 0;
+  }
+}
+
+@keyframes smokeRiseRight {
+  0% {
+    transform: translate(0px, 2px) scale(0.5);
+    opacity: 0;
+  }
+  22% {
+    opacity: 0.8;
+  }
+  100% {
+    transform: translate(8px, -16px) scale(1.35);
+    opacity: 0;
+  }
+}
+
+@keyframes haloGlow {
+  0%, 100% {
+    opacity: 0.72;
+    transform: translateY(0px) scaleX(1);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(-2px) scaleX(1.08);
+  }
+}
+
+@keyframes beamShimmer {
+  0%, 100% {
+    opacity: 0.22;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@keyframes eyeBlink {
+  0%, 45%, 51%, 100% {
+    transform: scaleY(1);
+  }
+  48% {
+    transform: scaleY(0.1);
+  }
+}
+
+@keyframes gazePan {
+  0%, 35%, 65%, 100% {
+    transform: translateX(0);
+  }
+  45%, 55% {
+    transform: translateX(2.4px);
+  }
+  75%, 85% {
+    transform: translateX(-2.4px);
+  }
+}
+
+@keyframes plungerSeesaw {
+  0%, 44%, 100% {
+    transform: rotate(-4deg);
+  }
+  50%, 94% {
+    transform: rotate(4deg);
+  }
+}

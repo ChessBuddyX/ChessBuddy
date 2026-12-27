@@ -14,6 +14,12 @@ export const themes = [
   { name: "Ember", light: false, board: ["#ffe3ca", "#b87560"] },
   { name: "Matcha", light: true, board: palettes.Sage },
   { name: "Lavender", light: true, board: palettes.Violet },
+  { name: "Kintsugi Gold", light: false, board: ["#efe5d5", "#8c6239"] },
+  { name: "Staunton Ebony", light: false, board: palettes.Walnut },
+  { name: "Lapis & Sunstone", light: false, board: ["#e6edf7", "#486b99"] },
+  { name: "Copper & Verdigris", light: false, board: ["#e3ece9", "#488f83"] },
+  { name: "Terracotta", light: false, board: ["#f4e0cc", "#a65442"] },
+  { name: "Chiaroscuro Silver", light: false, board: ["#e6eaef", "#64748b"] },
 ] as const;
 
 export const themeKey = "chessbuddy.theme";

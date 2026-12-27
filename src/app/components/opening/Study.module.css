@@ -102,7 +102,7 @@
     min-height:0;
     padding:0 0 env(safe-area-inset-bottom);
     container-type:size;
-    background:linear-gradient(#171122,#0f0c17);
+    background:linear-gradient(var(--surface),var(--background));
   }
   .trainer > div {height:100%;gap:0}
   .trainer header {
@@ -171,7 +171,7 @@
     background-color:#ffffff0d;
     color:var(--cream);
   }
-  .actions [role=group] button {background:#33264a}
+  .actions [role=group] button {background:var(--surface-elevated)}
   .actions [role=group] svg {width:20px;height:20px}
   .actions button:disabled {opacity:.4}
   .trapActions {display:flex;gap:5px;align-items:center;padding:6px}
@@ -180,7 +180,7 @@
   .workspace > aside > .content {display:none;min-height:0;overflow:auto;overscroll-behavior:contain}
   .trainer[data-open=true] .content {display:block;flex:1}
   .content > div {overflow:visible}
-  .tabs {order:1;height:var(--tools);border-top:1px solid var(--border);background:#1b1428}
+  .tabs {order:1;height:var(--tools);border-top:1px solid var(--border);background:var(--surface)}
   .tabs button {padding:0;gap:3px;border:0}
   .tabs button[aria-expanded=true] {box-shadow:inset 0 2px var(--gold)}
 }

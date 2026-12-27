@@ -1,46 +1,55 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { ArrowUp, LoaderCircle, RotateCcw, X } from "lucide-react";
-import styles from "./DotChat.module.css";
+import { ToTMascot, type DgtPalette, type MascotMood } from "./ToTMascot";
+import styles from "./ToTChat.module.css";
 
 type Message = { role: "assistant" | "user"; content: string };
 
-function Dot() {
-  const cloud = useId();
+const themePalette: DgtPalette = {
+  body: "var(--surface-elevated)",
+  bodyStroke: "var(--purple)",
+  screenTop: "var(--eval-surface, var(--surface))",
+  screenBottom: "var(--eval-black, var(--background))",
+  leftLever: "var(--primary)",
+  rightLever: "var(--purple)",
+  primaryEye: "var(--primary)",
+  goodEye: "var(--green)",
+  divider: "var(--purple)",
+  barOne: "var(--primary)",
+  barTwo: "var(--purple)",
+};
+
+function ToT({ mood }: { mood: MascotMood }) {
+  // Keep the outgoing expression mounted while the idle layer fades in.
+  const [reaction, setReaction] = useState(mood);
+  if (mood !== "idle" && reaction !== mood) setReaction(mood);
+
   return (
-    <svg aria-hidden="true" viewBox="0 0 68 68" className={`size-full ${styles.cloud}`}>
-      <defs>
-        <radialGradient id={cloud} cx="36%" cy="30%" r="73%">
-          <stop stopColor="#fff" />
-          <stop offset=".55" stopColor="#eef1ff" />
-          <stop offset=".9" stopColor="#dbe0f2" />
-          <stop offset="1" stopColor="#bcc4dd" />
-        </radialGradient>
-      </defs>
-      <path fill={`url(#${cloud})`} stroke="#c6cde2" strokeWidth=".8"
-        d="M16 15C18 2 31 -2 41 8C54 5 64 15 61 27C70 36 66 50 54 53C51 66 38 70 28 60C15 64 5 55 8 42C-2 34 1 19 16 15Z" />
-      <path d="M19 14Q23 3 34 6M6 28Q8 20 16 19" fill="none" stroke="white" strokeWidth="3" strokeLinecap="round" opacity=".7" />
-      <g className={styles.gaze}>
-        <g className={styles.eyes} fill="#191921">
-          <ellipse cx="27" cy="28" rx="3.2" ry="5" />
-          <ellipse cx="40" cy="28" rx="3.2" ry="5" />
-        </g>
-      </g>
-    </svg>
+    <span className={styles.mascot}>
+      <span className={styles.layer} data-active={mood === "idle"}>
+        <ToTMascot mood="idle" palette={themePalette} />
+      </span>
+      {reaction !== "idle" && (
+        <span className={styles.layer} data-active={mood !== "idle"}>
+          <ToTMascot mood={reaction} palette={themePalette} />
+        </span>
+      )}
+    </span>
   );
 }
 
-export default function DotChat() {
+export default function ToTChat({ mood }: { mood: MascotMood }) {
   const path = usePathname();
   const guest = path === "/login" || path === "/signup";
-  return <Conversation key={guest ? "guest" : "player"} guest={guest} gameId={path.match(/^\/games\/([a-f0-9]{24})(?:\/|$)/i)?.[1]} />;
+  return <Conversation mood={mood} key={guest ? "guest" : "player"} guest={guest} gameId={path.match(/^\/games\/([a-f0-9]{24})(?:\/|$)/i)?.[1]} />;
 }
 
-function Conversation({ guest, gameId }: { guest: boolean; gameId?: string }) {
+function Conversation({ guest, gameId, mood }: { mood: MascotMood; guest: boolean; gameId?: string }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -94,23 +103,23 @@ function Conversation({ guest, gameId }: { guest: boolean; gameId?: string }) {
 
   const chat = (
     <>
-      <button type="button" aria-label="Chat with Dot, your AI chess coach" popoverTarget="dot-chat"
+      <button type="button" aria-label="Chat with ToT, your AI chess coach" popoverTarget="tot-chat"
         className="fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-2147483647 size-12 cursor-pointer rounded-full drop-shadow-[0_4px_6px_rgba(0,0,0,0.4)] sm:right-6 sm:size-14">
-        <Dot />
+        <ToT mood={busy ? "thinking" : mood} />
       </button>
-      <section popover="auto" id="dot-chat" ref={panel} aria-label="Dot AI chat"
+      <section popover="auto" id="tot-chat" ref={panel} aria-label="ToT AI chat"
         onToggle={e => {
           if (e.currentTarget.matches(":popover-open") && log.current) log.current.scrollTop = log.current.scrollHeight;
         }}
         className="fixed inset-auto right-3 bottom-[max(.75rem,env(safe-area-inset-bottom))] m-0 h-[min(34rem,88dvh)] w-[min(23rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-3xl border border-border bg-surface text-sm text-foreground shadow-2xl shadow-black/50 sm:right-6 [&:popover-open]:flex">
         <header className="flex items-center gap-3 border-b border-border p-4">
-          <span className="size-9"><Dot /></span>
-          <div className="flex-1"><h2 className="font-bold">Dot</h2><p className="text-xs text-muted">AI chess coach</p></div>
+          <span className="size-9"><ToT mood={busy ? "thinking" : mood} /></span>
+          <div className="flex-1"><h2 className="font-bold">ToT</h2><p className="text-xs text-muted">AI chess coach</p></div>
           {!!messages.length && <button disabled={busy} aria-label="Clear chat" className="cursor-pointer p-2 text-muted hover:text-foreground" onClick={() => { setMessages([]); setError(""); setDraft(""); }}><RotateCcw size={16} /></button>}
           <button aria-label="Close chat" className="cursor-pointer p-2" onClick={() => panel.current?.hidePopover()}><X size={19} /></button>
         </header>
         <div role="log" ref={log} className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain bg-background/60 p-4 leading-relaxed">
-          <p className="font-semibold">Hi, I’m Dot!</p>
+          <p className="font-semibold">Hi, I’m ToT!</p>
           {guest ? <p><Link className="text-gold underline" href="/login">Sign in</Link> to ask about your games, tactics and puzzle progress.</p> :
             <p className="text-muted">Ask me about your games, puzzles or how to use ChessBuddy.</p>}
           {!guest && !messages.length && ["What should I improve first?", "Which tactics do I miss?", "What's my puzzle rating?"].map(q =>
@@ -121,7 +130,7 @@ function Conversation({ guest, gameId }: { guest: boolean; gameId?: string }) {
         </div>
         {!guest && <form className="border-t border-border p-3" onSubmit={e => { e.preventDefault(); void ask(draft); }}>
           <div className="flex items-center gap-2 rounded-2xl border border-border bg-background p-1.5 focus-within:border-purple">
-            <input aria-label="Ask Dot" placeholder="Ask Dot…" maxLength={800} readOnly={busy} value={draft} onChange={e => setDraft(e.target.value)} className="min-w-0 flex-1 bg-transparent px-2 text-base focus-visible:outline-none! sm:text-sm" />
+            <input aria-label="Ask ToT" placeholder="Ask ToT…" maxLength={800} readOnly={busy} value={draft} onChange={e => setDraft(e.target.value)} className="min-w-0 flex-1 bg-transparent px-2 text-base focus-visible:outline-none! sm:text-sm" />
             <button aria-label="Send" disabled={busy || !draft.trim()} className="grid size-9 cursor-pointer place-items-center rounded-xl bg-primary text-primary-foreground disabled:opacity-40"><ArrowUp size={18} /></button>
           </div>
           <p className="mt-2 text-center text-[11px] text-muted">Groq processes chat and relevant stats. AI can err.</p>

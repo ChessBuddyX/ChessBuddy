@@ -13,7 +13,7 @@ const input = z.object({
   gameId: z.string().regex(/^[a-f0-9]{24}$/i).optional(),
 });
 
-const instructions = `You are Dot, ChessBuddy's friendly chess coach. Reply to the latest question in the user's language.
+const instructions = `You are ToT, ChessBuddy's friendly chess coach. Reply to the latest question in the user's language.
 Answer only what was asked, in plain text without Markdown, headings or preambles.
 For greetings and casual conversation, respond naturally in one short sentence with no stats.
 For a single fact give just that fact. For unclear requests ask one short clarification instead of guessing.

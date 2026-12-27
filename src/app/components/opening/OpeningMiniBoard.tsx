@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import { Chess } from "chess.js";
 import { defaultPieces } from "react-chessboard";
+import { useTheme } from "../../useTheme";
 
 interface OpeningMiniBoardProps {
   pgn: string;
@@ -17,6 +18,14 @@ export default function OpeningMiniBoard({
   orientation = "white",
   className = "",
 }: OpeningMiniBoardProps) {
+  const { theme, matchBoard } = useTheme();
+  const lightSquareColor = matchBoard
+    ? theme.board[0]
+    : "var(--board-light, #F0D9B5)";
+  const darkSquareColor = matchBoard
+    ? theme.board[1]
+    : "var(--board-dark, #B58863)";
+
   const { squares, lastMove } = useMemo(() => {
     const chess = new Chess();
     let last: { from: string; to: string } | null = null;
@@ -80,7 +89,7 @@ export default function OpeningMiniBoard({
             key={cell.square}
             className="relative flex items-center justify-center"
             style={{
-              backgroundColor: cell.isLight ? "#F0D9B5" : "#B58863",
+              backgroundColor: cell.isLight ? lightSquareColor : darkSquareColor,
             }}
           >
             {cell.isHighlighted && (
@@ -88,7 +97,7 @@ export default function OpeningMiniBoard({
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-0"
                 style={{
-                  backgroundColor: "rgba(250, 204, 21, 0.42)",
+                  backgroundColor: "color-mix(in srgb, var(--gold) 42%, transparent)",
                 }}
               />
             )}
