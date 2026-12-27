@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { ArrowUp, LoaderCircle, RotateCcw, X } from "lucide-react";
 import { ToTMascot, type DgtPalette, type MascotMood } from "./ToTMascot";
+import { useToTPlacement } from "./useToTPlacement";
 import styles from "./ToTChat.module.css";
 
 type Message = { role: "assistant" | "user"; content: string };
@@ -50,6 +51,7 @@ export default function ToTChat({ mood }: { mood: MascotMood }) {
 }
 
 function Conversation({ guest, gameId, mood }: { mood: MascotMood; guest: boolean; gameId?: string }) {
+  const { launcher, style } = useToTPlacement();
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -104,14 +106,17 @@ function Conversation({ guest, gameId, mood }: { mood: MascotMood; guest: boolea
   const chat = (
     <>
       <button type="button" aria-label="Chat with ToT, your AI chess coach" popoverTarget="tot-chat"
-        className="fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-2147483647 size-12 cursor-pointer rounded-full drop-shadow-[0_4px_6px_rgba(0,0,0,0.4)] sm:right-6 sm:size-14">
+        {...launcher} style={style}
+        title="Drag or use arrow keys to move ToT. Press Home to reset."
+        className={`${style ? styles.placed : ""} fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-2147483647 size-12 touch-none cursor-grab select-none rounded-full drop-shadow-[0_4px_6px_rgba(0,0,0,0.4)] active:cursor-grabbing sm:right-6 sm:size-14`}>
         <ToT mood={busy ? "thinking" : mood} />
       </button>
       <section popover="auto" id="tot-chat" ref={panel} aria-label="ToT AI chat"
+        style={style}
         onToggle={e => {
           if (e.currentTarget.matches(":popover-open") && log.current) log.current.scrollTop = log.current.scrollHeight;
         }}
-        className="fixed inset-auto right-3 bottom-[max(.75rem,env(safe-area-inset-bottom))] m-0 h-[min(34rem,88dvh)] w-[min(23rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-3xl border border-border bg-surface text-sm text-foreground shadow-2xl shadow-black/50 sm:right-6 [&:popover-open]:flex">
+        className={`${style ? styles.placed : ""} fixed inset-auto right-3 bottom-[max(.75rem,env(safe-area-inset-bottom))] m-0 h-[min(34rem,88dvh)] w-[min(23rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-3xl border border-border bg-surface text-sm text-foreground shadow-2xl shadow-black/50 sm:right-6 [&:popover-open]:flex`}>
         <header className="flex items-center gap-3 border-b border-border p-4">
           <span className="size-9"><ToT mood={busy ? "thinking" : mood} /></span>
           <div className="flex-1"><h2 className="font-bold">ToT</h2><p className="text-xs text-muted">AI chess coach</p></div>

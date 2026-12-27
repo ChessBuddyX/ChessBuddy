@@ -1,3 +1,12 @@
+.placed {
+  --edge-x: max(var(--tot-margin), env(safe-area-inset-left), env(safe-area-inset-right));
+  --edge-y: max(var(--tot-margin), env(safe-area-inset-top), env(safe-area-inset-bottom));
+  inset: auto;
+  left: calc(var(--edge-x) + (100% - 2 * var(--edge-x)) * var(--tot-x));
+  top: calc(var(--edge-y) + (100% - 2 * var(--edge-y)) * var(--tot-y));
+  translate: calc(-100% * var(--tot-x)) calc(-100% * var(--tot-y));
+}
+
 .mascot {
   display: grid;
   width: 100%;
