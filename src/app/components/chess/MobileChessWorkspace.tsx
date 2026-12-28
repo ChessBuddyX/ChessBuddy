@@ -22,7 +22,7 @@ const tools = [
   { tab: "moves", label: "Moves", icon: History },
 ] as const;
 
-function MoveControls({ game, toggle }: { game: Game; toggle: () => void }) {
+function MoveControls({ game, toggle, next }: { game: Game; toggle: () => void; next: () => void }) {
   const move = game.currentNode.move;
   const label = move ? move.before.split(" ")[5] + (move.color === "w" ? ". " : "… ") + move.san : "Start";
   return (
@@ -30,7 +30,7 @@ function MoveControls({ game, toggle }: { game: Game; toggle: () => void }) {
       <button aria-label="Starting position" disabled={!game.canGoBack} onClick={game.goToFirstMove}><SkipBack/></button>
       <button aria-label="Previous move" disabled={!game.canGoBack} onClick={game.goToPreviousMove}><ChevronLeft/></button>
       <button className={styles.current} aria-label={label + ". Toggle move history"} onClick={toggle}>{label}</button>
-      <button aria-label="Next main-line move" disabled={!game.canGoForward} onClick={() => game.goToNextMove()}><ChevronRight/></button>
+      <button aria-label="Next move" disabled={!game.canGoForward} onClick={next}><ChevronRight/></button>
       <button aria-label="End of main line" disabled={!game.canGoForward} onClick={game.goToLastMove}><SkipForward/></button>
     </div>
   );
@@ -100,6 +100,8 @@ function SplitHandle() {
 
 interface MobileWorkspaceProps {
   game: Game;
+  allowReview: boolean;
+  showAnalysis: boolean;
   title: string;
   focus: boolean;
   onFlip: () => void;
@@ -118,7 +120,7 @@ interface MobileWorkspaceProps {
 
 export default function MobileChessWorkspace({
   game, title, focus, onFlip, headerActions, saveStatus, saveError, board, meter,
-  avatar, avatarToggle, history, activeTab, selectTab, children,
+  avatar, avatarToggle, history, activeTab, selectTab, children, allowReview, showAnalysis,
 }: MobileWorkspaceProps) {
   useBoardViewport();
   const [open, setOpen] = useState<Tool | null>(activeTab);
@@ -155,7 +157,11 @@ export default function MobileChessWorkspace({
       <header className={styles.header}>
         <div className={styles.title}>
           <h1 title={title}>{title}</h1>
-          <p role="status"><i data-turn={game.turn} />{status}</p>
+          <p role="status"><i data-turn={game.turn} />
+            {!allowReview && !game.isGameOver && !game.isCheck
+              ? <>{turn}<span className="max-[399px]:sr-only"> to move</span></>
+              : status}
+          </p>
         </div>
         <button aria-label="Flip board" onClick={onFlip}><ArrowUpDown size={18} /></button>
         {headerActions}
@@ -170,7 +176,11 @@ export default function MobileChessWorkspace({
               {meter}
             </div>
           </div>
-          <MoveControls game={game} toggle={() => toggle("moves")} />
+          <MoveControls game={game} toggle={() => toggle("moves")} next={() => {
+            if (game.availableVariations.length <= 1) game.goToNextMove();
+            else if (open !== "moves") toggle("moves");
+            else panel.current?.querySelector<HTMLButtonElement>("[data-move-choices] button")?.focus();
+          }} />
         </div>
         <SplitHandle/>
         <div className={styles.bar}>
@@ -182,19 +192,19 @@ export default function MobileChessWorkspace({
         </div>
         <div id="mobile-tools" ref={panel} className={styles.panel} hidden={!open}
           data-tool={open} role="region" aria-label={open ?? "Board tools"}>
-          <div hidden={open !== "coach"} className={styles.avatar}>
+          {avatarToggle && <div hidden={open !== "coach"} className={styles.avatar}>
             {avatarToggle}
             {avatar}
-          </div>
+          </div>}
           {open === "moves" ? history : open === activeTab && children}
-          {open === "analysis" && activeTab === open && !meter && (
+          {open === "analysis" && activeTab === open && !showAnalysis && (
             <p className={styles.hint}>Turn on analysis to see the evaluation and suggested moves. Drag the grip to resize the board or tap Analysis to close this panel.</p>
           )}
         </div>
       </div>
 
       <nav className={styles.tools} aria-label="Board tools">
-        {tools.map(({ tab, label, icon: Icon }) => (
+        {tools.filter(tool => allowReview || tool.tab !== "review").map(({ tab, label, icon: Icon }) => (
           <button key={tab} aria-controls="mobile-tools" aria-expanded={tab === open}
             onClick={() => toggle(tab)}>
             <Icon size={19} />

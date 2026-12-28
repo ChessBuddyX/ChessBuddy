@@ -12,7 +12,7 @@ export default function MobileHero() {
           <h1>Lose a queen.<br /><em>Win the game.</em></h1>
         </div>
         <MobileBoardAnimation />
-        <Link className={styles.action} href="/games">
+        <Link className={styles.action} href="/analysis">
           Try the workspace <ArrowRight size={19} />
         </Link>
       </div>

@@ -86,12 +86,14 @@ const symbols = Object.fromEntries(
 
 interface ChessBoardProps {
   playerNames?: import("@/types/chess/game").GameMetadata;
+  onPlayerNameChange?: (side: "white" | "black", name: string) => void;
   // Only alternate capture previews render their own rows.
   captureHistory?: readonly CaptureMove[] | false;
   prefs?: Preferences;
   colors?: readonly string[];
   position?: string;
   bestMove?: string;
+  threatMove?: string;
   moveAccuracy?: MoveAccuracy;
   lastMove?: { from: string; to: string } | null;
   hintSquares?: { from?: string; to?: string } | null;
@@ -192,9 +194,11 @@ const ACCURACY_STYLES: Record<
 
 export default function ChessBoard({
   playerNames,
+  onPlayerNameChange,
   captureHistory,
   position = INITIAL_POSITION,
   bestMove,
+  threatMove,
   moveAccuracy,
   lastMove,
   hintSquares,
@@ -536,15 +540,14 @@ export default function ChessBoard({
       onPieceDrop: handlePieceDrop,
       onSquareClick: handleSquareClick,
 
-      arrows: bestMove
-        ? [
-            {
-              startSquare: bestMove.substring(0, 2) as Square,
-              endSquare: bestMove.substring(2, 4) as Square,
-              color: "var(--blue)",
-            },
-          ]
-        : undefined,
+      arrows: [
+        { move: bestMove, color: "var(--blue)" },
+        { move: threatMove, color: "#ef3038" },
+      ].flatMap(({ move, color }) => move ? [{
+        startSquare: move.slice(0, 2) as Square,
+        endSquare: move.slice(2, 4) as Square,
+        color,
+      }] : []),
 
       squareStyles,
 
@@ -576,6 +579,7 @@ export default function ChessBoard({
       colors,
       prefs,
       bestMove,
+      threatMove,
     ],
   );
 
@@ -682,9 +686,9 @@ export default function ChessBoard({
   const bottom = top === "b" ? "w" : "b";
   return (
     <>
-      <CapturedPieces playerNames={playerNames} moves={captures} estimated={estimated} side={top} active={isDraggable && turn === top} />
+      <CapturedPieces playerNames={playerNames} onPlayerNameChange={onPlayerNameChange} moves={captures} estimated={estimated} side={top} active={isDraggable && turn === top} />
       {board}
-      <CapturedPieces playerNames={playerNames} moves={captures} estimated={estimated} side={bottom} active={isDraggable && turn === bottom} />
+      <CapturedPieces playerNames={playerNames} onPlayerNameChange={onPlayerNameChange} moves={captures} estimated={estimated} side={bottom} active={isDraggable && turn === bottom} />
     </>
   );
 }

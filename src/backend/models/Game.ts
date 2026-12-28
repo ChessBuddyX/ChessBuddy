@@ -35,6 +35,7 @@ const moveSchema = new Schema<ChessMoveData>(
 
 const variationNodeSchema = new Schema<VariationNode>(
     {
+        comment: { type: String, trim: true, maxlength: 4000 },
         id: {
             type: String,
             required: true,
@@ -136,7 +137,7 @@ gameSchema.index({ userId: 1, source: 1, externalGameId: 1 }, {
 
 // -------------------- MODEL --------------------
 
-if (models.Game && !models.Game.schema.path("externalGameId")) mongoose.deleteModel("Game");
+if (models.Game && !models.Game.schema.path("nodes.$*.comment")) mongoose.deleteModel("Game");
 
 const Game =
     (models.Game as mongoose.Model<ChessGame>) ||

@@ -95,6 +95,33 @@
 }
 .tile[data-active=true] strong { color: var(--purple); }
 .identity { min-width: 0; margin-right: auto; line-height: 1.3; }
+.editName {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+  height: 100%;
+  color: var(--purple);
+  cursor: text;
+}
+.editName svg { flex: none; }
+.editName input {
+  min-width: 0;
+  width: 100%;
+  height: 100%;
+  font-size: 16px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  color: var(--foreground);
+  background: transparent;
+}
+.editName input::placeholder { color: var(--muted); font-size: 13px; font-weight: 500; }
+.editName input:focus { outline: none; box-shadow: inset 0 -2px var(--purple); }
+@container player (width < 260px) {
+  .editName input::placeholder { font-size: 11px; }
+  .editName svg { display: none; }
+}
 .identity strong { display: block; font-size: clamp(13px, 4cqw, 16px); font-weight: 680; letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; }
 .identity small, .face output { font-size: 12px; color: var(--muted); }
 .face output { font-weight: 650; }

@@ -6,6 +6,13 @@ import { SlidersHorizontal, X } from "lucide-react";
 import { palettes } from "../../themes";
 import { useTheme } from "../../useTheme";
 
+const analysisOptions = [
+  ["evalBar", "Show evaluation bar"],
+  ["bestArrow", "Show best move arrow"],
+  ["engineLines", "Show engine lines"],
+  ["threatArrow", "Show threat arrow"],
+] as const;
+
 export const defaults = {
   palette: "Walnut" as keyof typeof palettes,
   symbols: false,
@@ -14,20 +21,36 @@ export const defaults = {
   dock: true,
   left: false,
   width: 420,
+  lineCount: 3 as 1 | 3 | 5,
+  evalBar: true,
+  bestArrow: true,
+  engineLines: true,
+  threatArrow: true,
 };
 
 export type Preferences = typeof defaults;
 export const mobileDefaults: Preferences = { ...defaults, palette: "Violet" };
 export const mobilePalettes = { ...palettes, Violet: ["#f3e6d2", "#9576a4"] };
 
+export function withAnalysisDefaults(prefs: Preferences): Preferences {
+  const result = { ...prefs };
+  if (![1, 3, 5].includes(result.lineCount)) result.lineCount = defaults.lineCount;
+  for (const [key] of analysisOptions) {
+    if (typeof result[key] !== "boolean") result[key] = defaults[key];
+  }
+  return result;
+}
+
 export function BoardSettings({
   value,
   update,
   mobile = false,
+  analysis = false,
 }: {
   value: Preferences;
   update: (prefs: Preferences) => void;
   mobile?: boolean;
+  analysis?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const { matchBoard, setMatchBoard } = useTheme();
@@ -51,11 +74,11 @@ export function BoardSettings({
       <dialog
         ref={dialog}
         aria-labelledby="prefs-heading"
-        className="m-auto w-[min(92vw,25rem)] rounded-2xl border border-border bg-surface p-5 text-foreground backdrop:bg-black/65"
+        className="m-auto max-h-[90dvh] w-[min(92vw,25rem)] overflow-y-auto overscroll-contain rounded-2xl border border-border bg-surface p-5 text-foreground backdrop:bg-black/65"
       >
         <div className="mb-5 flex items-center justify-between">
           <h2 id="prefs-heading" className="text-lg font-semibold">
-            Board &amp; workspace
+            Customize
           </h2>
           <button
             type="button"
@@ -66,7 +89,34 @@ export function BoardSettings({
             <X size={16} />
           </button>
         </div>
-        <fieldset className="mb-4 grid grid-cols-2 gap-2">
+        {analysis && (
+          <fieldset className="mb-4 border-b border-border pb-4 text-sm">
+            <legend className="mb-2 font-semibold text-purple">Engine display</legend>
+            <div className="mb-1 flex items-center justify-between">
+              Engine lines
+              <div role="group" aria-label="Number of engine lines" className="flex gap-1">
+                {([1, 3, 5] as const).map(count => (
+                  <button key={count} type="button" aria-pressed={value.lineCount === count}
+                    className="size-10 cursor-pointer rounded-lg border border-border font-semibold aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-primary"
+                    onClick={() => update({ ...value, lineCount: count })}>
+                    {count}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {analysisOptions.map(([key, label]) => (
+              <label key={key} className="flex min-h-10 cursor-pointer items-center justify-between">
+                {label}
+                <input type="checkbox" className="size-5 accent-gold" checked={value[key]}
+                  onChange={() => update({ ...value, [key]: !value[key] })} />
+              </label>
+            ))}
+            <p className="text-xs leading-relaxed text-muted">
+              Blue shows your best move. Red shows the opponent’s best move if you passed. It stays hidden in check.
+            </p>
+          </fieldset>
+        )}
+        {!analysis && <fieldset className="mb-4 grid grid-cols-2 gap-2">
           <legend className="mb-2 text-sm text-muted">Board colours</legend>
           <label className="col-span-2 flex cursor-pointer items-center gap-2 text-sm">
             <input
@@ -97,7 +147,7 @@ export function BoardSettings({
               {name}
             </button>
           ))}
-        </fieldset>
+        </fieldset>}
         {(
           [
             ["symbols", "Use chess symbols for pieces"],
@@ -106,10 +156,10 @@ export function BoardSettings({
             ["dock", "Dock coach below the board"],
             ["left", "Place panel on left (desktop)"],
           ] as const
-        ).map(([key, label]) => (
+        ).filter(([key]) => (!analysis || key === "left") &&
+          (!mobile || (key !== "dock" && key !== "left"))).map(([key, label]) => (
           <label
             key={key}
-            hidden={mobile && (key === "dock" || key === "left")}
             className="flex min-h-11 items-center justify-between text-sm"
           >
             {label}
@@ -138,8 +188,17 @@ export function BoardSettings({
         </label>
         <div className="mt-4 flex justify-between gap-2 text-sm">
           <button type="button" onClick={() => {
-            setMatchBoard(true);
-            update(mobile ? mobileDefaults : defaults);
+            if (!analysis) setMatchBoard(true);
+            const reset = mobile ? mobileDefaults : defaults;
+            const next = { ...value, left: reset.left, width: reset.width };
+            if (analysis) {
+              next.lineCount = reset.lineCount;
+              for (const [key] of analysisOptions) next[key] = reset[key];
+            } else {
+              for (const key of ["symbols", "coordinates", "motion", "dock"] as const) next[key] = reset[key];
+              next.palette = reset.palette;
+            }
+            update(next);
           }}>
             Reset
           </button>

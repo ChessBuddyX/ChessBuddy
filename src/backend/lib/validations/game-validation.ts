@@ -16,6 +16,7 @@ const moveSchema = z.object({
 
 const variationNodeSchema = z.object({
     id: z.string().min(1),
+    comment: z.string().trim().max(4000).optional(),
     parentId: z.string().nullable(),
     move: moveSchema.nullable(),
     fen: z.string().min(1),
@@ -51,6 +52,17 @@ export const updateGameSchema = z.object({
 });
 
 export type UpdateGameData = z.infer<typeof updateGameSchema>;
+
+export const analysisSchema = updateGameSchema.pick({
+    nodes: true,
+    currentNodeId: true,
+    forwardNodeIds: true,
+}).extend({
+    metadata: z.object({
+        white: z.string().trim().max(50).optional(),
+        black: z.string().trim().max(50).optional(),
+    }).optional(),
+});
 
 export function validateVariationTree(
     nodes: UpdateGameData["nodes"],

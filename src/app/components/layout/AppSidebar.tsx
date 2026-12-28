@@ -45,7 +45,7 @@ const navigationGroups: { title: string; items: NavItem[] }[] = [
     items: [
       { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
       { label: "Play Chess", href: "/play", icon: Swords },
-      { label: "Analysis", href: "/#analysis", icon: ScanSearch },
+      { label: "Analysis", href: "/analysis", icon: ScanSearch },
       { label: "Learn", href: "/#learn", icon: GraduationCap },
     ],
   },

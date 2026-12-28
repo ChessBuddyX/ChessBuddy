@@ -1,0 +1,169 @@
+.importButton, .dialog button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.importButton {
+  font-size: 13px;
+  padding: 10px;
+  color: var(--purple);
+}
+.dialog {
+  margin: auto;
+  width: min(94vw, 960px);
+  max-height: none;
+  padding: 18px 22px 0;
+  border-radius: 24px;
+  border: 1px solid var(--border);
+  background: var(--neo-base);
+  color: var(--foreground);
+  font-size: 14px;
+  overflow: visible;
+  overscroll-behavior: contain;
+}
+.dialog::backdrop { background: #070411bc; }
+.dialog header, .dialog footer, .tabs, .row, .tray {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dialog header { justify-content: space-between; }
+.dialog h2 { font-size: 19px; font-weight: 680; }
+.dialog button {
+  min-height: 38px;
+  min-width: 0;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: var(--neo-base);
+  box-shadow: var(--neo-small);
+  font-size: 13px;
+}
+.dialog button:hover { color: var(--primary); }
+.dialog button:is([aria-pressed=true],[aria-expanded=true]) {
+  box-shadow: var(--neo-inset);
+  color: var(--primary);
+}
+.tabs { margin-block: 12px 18px; }
+.tabs button, .row button { flex: 1; white-space: nowrap; padding-inline: 4px; }
+.row button[aria-label] { flex: 0 0 40px; }
+.layout { display: grid; grid-template-columns: minmax(0, 1.28fr) minmax(280px, 1fr); gap: 20px 32px; grid-template-rows: auto auto; align-content: center; }
+.top, .turn, .options { display: flex; align-items: center; gap: 8px; }
+.top { align-self: end; }
+.turn { margin-right: auto; padding: 4px; border-radius: 24px; box-shadow: var(--neo-inset); gap: 0; }
+.top button { border-radius: 22px; }
+.turn button, .options button { box-shadow: none; background: transparent; }
+.turn button[aria-pressed=true] { box-shadow: var(--neo-small); background: var(--neo-base); }
+.turn i { width: 12px; height: 12px; border-radius: 50%; background: white; border: 1px solid #8887; }
+.turn i[data-turn=b] { background: #231f32; }
+.options { justify-content: space-between; font-weight: 600; }
+.options button:last-child { color: var(--primary); }
+.layout .controls { align-self: start; gap: 20px; }
+.layout fieldset { border-block: 1px solid var(--border); padding-block: 8px 18px; }
+.layout textarea { box-shadow: var(--neo-inset); background: transparent; border: none; resize: none; }
+.position [data-drag-piece] { touch-action: none; user-select: none; cursor: grab; -webkit-touch-callout: none; }
+.position { grid-area: 1 / 1 / 3 / 2; width: min(100%, max(295px, 90dvh - 265px)); margin: auto; }
+.tray { justify-content: center; padding-block: 6px; }
+.tray button {
+  padding: 0;
+  width: min(14%, 46px);
+  aspect-ratio: 1;
+  background: transparent;
+  box-shadow: none;
+  cursor: grab;
+}
+.tray svg { filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff); }
+.tray button[aria-pressed=true] { box-shadow: inset 0 -3px var(--primary); }
+.board {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  grid-template-rows: repeat(8, 1fr);
+  aspect-ratio: 1;
+  border-radius: 9px;
+  overflow: hidden;
+}
+.board button {
+  position: relative;
+  box-shadow: none;
+  min-height: 0;
+  padding: 0;
+  border-radius: 0;
+}
+.board button[aria-pressed=true] { box-shadow: inset 0 0 0 3px var(--primary); }
+.board button:hover, .board button:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.board :is(i, b) { position: absolute; font-size: 10px; font-style: normal; }
+.board i { top: 0; left: 2px; }
+.board b { bottom: 0; right: 2px; }
+.board svg, .tray svg { width: 100%; height: 100%; pointer-events: none; }
+.controls { display: grid; align-content: center; gap: 14px; min-width: 0; }
+.controls legend, .controls > label { font-weight: 600; }
+.controls legend { margin-bottom: 6px; }
+.dialog p { color: var(--muted); font-size: 13px; line-height: 1.45; }
+.rights { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; font-size: 13px; }
+.rights label { display: flex; align-items: center; gap: 8px; }
+.rights label:has(:disabled) { opacity: .55; }
+.rights input { accent-color: var(--primary); width: 17px; height: 17px; }
+.controls textarea {
+  display: block;
+  margin-top: 6px;
+  background: var(--background);
+  padding: 10px;
+  border: 1px solid var(--border);
+  font: 13px/1.5 monospace;
+  border-radius: 10px;
+  width: 100%;
+  resize: vertical;
+  overflow-wrap: anywhere;
+}
+.controls input[type=file] { width: 100%; min-width: 0; }
+.controls input::file-selector-button { cursor: pointer; color: var(--purple); margin-right: 8px; }
+.dialog footer {
+  background: var(--neo-base);
+  border-top: 1px solid var(--border);
+  padding-block: 14px;
+  margin-top: 14px;
+  justify-content: flex-end;
+}
+.dialog footer p { margin-right: auto; overflow-wrap: anywhere; }
+.dialog footer [role=alert] { color: var(--negative, #ef6262); }
+.dialog footer button { flex: none; padding-inline: 16px; }
+.dialog footer button:last-child { background: var(--primary); color: var(--primary-foreground); }
+@media (width < 64rem) {
+  .importButton { display: none !important; }
+
+  .dialog { padding: 10px 12px 0; width: min(96vw, 450px); }
+  .layout { grid-template-columns: minmax(0,1fr); gap: 14px; }
+  .layout .controls { gap: 12px; }
+  .top { gap: 5px; }
+  .top button { padding-inline: 8px; }
+  .position { grid-area: auto; width: 100%; display: grid; grid-template-columns: 12% minmax(0,1fr) 12%; gap: 2%; }
+  .tray { flex-direction: column; justify-content: space-evenly; gap: 0; padding: 0; border-radius: 18px; box-shadow: var(--neo-inset); }
+  .tray button { width: 90%; min-height: 0; }
+  .board { width: 100%; }
+  .board :is(i,b) { font-size: 8px; }
+  .row button { font-size: 12px; gap: 3px; }
+  .options { border-top: 1px solid var(--border); }
+  .tabs { margin-block: 8px 14px; }
+  .controls { gap: 10px; }
+  .dialog footer { flex-wrap: wrap; padding-block: 10px; }
+  .dialog footer p { width: 100%; }
+  .controls textarea:not(:read-only) { font-size: 16px; }
+}
+@media (height < 800px) {
+  .dialog { padding-top: 8px; }
+  .tabs { margin-block: 6px 10px; }
+  .dialog footer { margin-top: 8px; padding-block: 8px; }
+  .layout, .layout .controls { row-gap: 8px; }
+  .layout fieldset { padding-block: 2px 8px; }
+  .layout textarea { margin-top: 0; padding: 6px; }
+  .tray { padding-block: 2px; }
+}
+@media (width < 64rem) and (orientation: landscape) and (min-width: 560px) {
+  .dialog { width: min(96vw, 810px); }
+  .layout { grid-template-columns: 1fr 1fr; column-gap: 18px; }
+  .position { grid-area: 1 / 1 / 3 / 2; }
+  .dialog footer { flex-wrap: nowrap; }
+  .dialog footer p { width: auto; }
+}

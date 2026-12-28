@@ -14,6 +14,7 @@ export interface ChessMoveData {
 
 export interface VariationNode {
     id: string;
+    comment?: string;
     parentId: string | null;
     move: ChessMoveData | null;
     fen: string;

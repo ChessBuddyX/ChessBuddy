@@ -3,6 +3,10 @@
 import AIAvatar from "@/app/components/ai/AIAvatar";
 import ChessBoard from "@/app/components/chess/ChessBoard";
 import CoachNotes from "./CoachNotes";
+import SaveAnalysis from "./SaveAnalysis";
+import PositionEditor from "./PositionEditor";
+import { palettes } from "../../themes";
+import { DEFAULT_POSITION } from "chess.js";
 import MoveHistory from "@/app/components/chess/MoveHistory";
 import sidebar from "./WorkspaceSidebar.module.css";
 import frame from "./BoardFrame.module.css";
@@ -22,6 +26,7 @@ import {
 import type { AvatarCommentary } from "@/backend/ai/validation/avatarCommentary-validation";
 
 import useChessEngine from "@/app/hooks/chess/useChessEngine";
+import { useThreatMove } from "@/app/hooks/chess/useThreatMove";
 import { useGameAutosave } from "@/app/hooks/chess/useGameAutosave";
 import { useGameReview } from "@/app/hooks/review/useGameReview";
 import { useGameReviewAnalysis } from "@/app/hooks/review/useGameReviewAnalysis";
@@ -55,7 +60,7 @@ import {
   LoaderCircle,
   X,
 } from "lucide-react";
-import { BoardSettings, defaults, mobileDefaults, mobilePalettes } from "./BoardSettings";
+import { BoardSettings, defaults, mobileDefaults, mobilePalettes, withAnalysisDefaults } from "./BoardSettings";
 import { useSearchParams } from "next/navigation";
 // --------------------------------------------------
 // TYPES
@@ -74,7 +79,7 @@ interface LoadedGame extends SavedGameData {
 }
 
 interface WorkspaceGameProps {
-  game: LoadedGame;
+  game?: LoadedGame;
 }
 
 const ACCURACY_LABELS: Record<
@@ -166,14 +171,17 @@ function SidebarTabButton({
 // WORKSPACE GAME
 // ==================================================
 
-function WorkspaceGame({ game }: WorkspaceGameProps) {
+export function WorkspaceGame({ game }: WorkspaceGameProps) {
+  const isAnalysis = !game;
+  const title = game?.title ?? "Analysis";
+  const [names, setNames] = useState({ white: "", black: "" });
   const [boardOrientation, setBoardOrientation] = useState<"white" | "black">(
-    game.playerColor ?? "white",
+    game?.playerColor ?? "white",
   );
 
   const searchParams = useSearchParams();
   const tab = searchParams.get("tab");
-  const activeTab: SidebarTab = tab === "review" || tab === "coach" || tab === "explore" ? tab : "analysis";
+  const activeTab: SidebarTab = (game && tab === "review") || tab === "coach" || tab === "explore" ? tab : "analysis";
   const panelRef = useRef<HTMLDivElement>(null);
   function setActiveTab(value: SidebarTab) {
     const url = new URL(window.location.href);
@@ -181,7 +189,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
     window.history.replaceState(null, "", url);
     if (panelRef.current) panelRef.current.scrollTop = 0;
   }
-  const [showAnalysis, setShowAnalysis] = useState(false);
+  const [showAnalysis, setShowAnalysis] = useState(isAnalysis);
   const mobile = useMediaQuery("(width < 64rem)");
   const [savedPrefs, setPrefs] = useState<typeof defaults | null>(null);
   const prefs = savedPrefs ?? (mobile ? mobileDefaults : defaults);
@@ -199,7 +207,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
           (key) => typeof parsed[key] === "boolean",
         )
       ) {
-        const frame = requestAnimationFrame(() => setPrefs(parsed));
+        const frame = requestAnimationFrame(() => setPrefs(withAnalysisDefaults(parsed)));
         return () => cancelAnimationFrame(frame);
       }
     } catch {
@@ -246,13 +254,13 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
     goToNode,
     goToFirstMove,
     goToPreviousMove,
-    goToNextMove,
     goToLastMove,
     canGoBack,
     canGoForward,
   } = chess;
 
-  const requestedNodeId = searchParams.get("nodeId");
+  const requestedNodeId = game ? searchParams.get("nodeId") : null;
+  const openingLabel = opening?.name ?? (nodes.root.fen === DEFAULT_POSITION ? "Starting Position" : "Custom position");
 
   const handledNodeRequestRef = useRef<string | null>(null);
 
@@ -270,24 +278,25 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
     goToNode(requestedNodeId);
   }, [requestedNodeId, nodes, goToNode]);
 
-  // Keep the latest selected node available to async callbacks.
-  const currentNodeIdRef = useRef(currentNodeId);
+  // Imported games can reuse node IDs from the previous analysis.
+  const explanationKey = JSON.stringify([currentNodeId, currentNode.move?.before, fen]);
+  const explanationKeyRef = useRef(explanationKey);
 
   useEffect(() => {
-    currentNodeIdRef.current = currentNodeId;
-  }, [currentNodeId]);
+    explanationKeyRef.current = explanationKey;
+  }, [explanationKey]);
 
   // --------------------------------------------------
   // GAME REVIEW
   // --------------------------------------------------
 
   const gameReview = useGameReview({
-    gameId: game._id,
+    gameId: game?._id ?? null,
     nodes,
   });
 
   const reviewAnalysis = useGameReviewAnalysis({
-    gameId: game._id,
+    gameId: game?._id ?? null,
     nodes,
     enabled: gameReview.needsAnalysis || gameReview.isReady,
   });
@@ -334,12 +343,12 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
   // --------------------------------------------------
 
   const { status, saveNow, retrySave, canRetry } = useGameAutosave({
-    gameId: game._id,
-    initialVersion: game.__v,
+    gameId: game?._id ?? null,
+    initialVersion: game?.__v ?? 0,
     nodes,
     currentNodeId,
     forwardNodeIds,
-    title: game.title,
+    title,
     autoSave: false,
   });
 
@@ -357,9 +366,11 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
   } = useChessEngine({
     fen,
     turn,
+    multiPV: isAnalysis ? prefs.lineCount : 5,
   });
 
   const bestMove = topMoves[0]?.move;
+  const threatMove = useThreatMove(fen, isAnalysis && showAnalysis && prefs.threatArrow);
 
   const engineAnalysis = useMemo(
     () => ({
@@ -395,6 +406,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
   const classificationEngine = useChessEngine({
     fen: previousFen ?? fen,
     turn: moverColor ?? turn,
+    enabled: !!previousFen,
   });
 
   const classificationMoves = classificationEngine.topMoves.map((move) => ({
@@ -465,14 +477,14 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
   // First look in the cache.
   // If the move has not been cached, use the current state.
   const explanation =
-    explanationState?.nodeId === currentNodeId
+    explanationState?.nodeId === explanationKey
       ? explanationState.explanation
       : null;
 
   const explanationError =
-    explanationState?.nodeId === currentNodeId ? explanationState.error : null;
+    explanationState?.nodeId === explanationKey ? explanationState.error : null;
 
-  const explaining = explainingNodeId === currentNodeId;
+  const explaining = explainingNodeId === explanationKey;
 
   // --------------------------------------------------
   // AVATAR COMMENTARY
@@ -493,7 +505,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
         return;
       }
 
-      const requestedNodeId = currentNodeId;
+      const requestedNodeId = explanationKey;
 
       // Don't generate another request while one is running.
       if (explanationRequests.current.has(requestedNodeId)) {
@@ -543,7 +555,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
 
         // Only update the visible state if this is still
         // the currently selected move.
-        if (currentNodeIdRef.current === requestedNodeId) {
+        if (explanationKeyRef.current === requestedNodeId) {
           setExplanationState({
             nodeId: requestedNodeId,
             explanation: result,
@@ -551,7 +563,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
           });
         }
       } catch (error) {
-        if (currentNodeIdRef.current === requestedNodeId) {
+        if (explanationKeyRef.current === requestedNodeId) {
           setExplanationState({
             nodeId: requestedNodeId,
             explanation: null,
@@ -569,7 +581,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
         );
       }
     },
-    [currentNodeId, currentNode, parentNode, engineAnalysis, moveAccuracy],
+    [explanationKey, currentNode, parentNode, engineAnalysis, moveAccuracy],
   );
 
   // Manual button handler.
@@ -587,7 +599,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
   // --------------------------------------------------
 
   useEffect(() => {
-    if (!showAnalysis && !showAvatar) return;
+    if (isAnalysis || (!showAvatar && !showAnalysis)) return;
 
     if (!currentNode.move || !parentNode) return;
 
@@ -598,16 +610,17 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
     if (!isBeforeEngineReady) return;
 
     // Don't request if this move already has a cached result.
-    if (explanationCache.current.has(currentNodeId)) return;
+    if (explanationCache.current.has(explanationKey)) return;
 
     // Don't request if the move already has an active request.
-    if (explanationRequests.current.has(currentNodeId)) return;
+    if (explanationRequests.current.has(explanationKey)) return;
 
     void loadMoveExplanation();
   }, [
+    isAnalysis,
     showAnalysis,
     showAvatar,
-    currentNodeId,
+    explanationKey,
     currentNode.move,
     parentNode,
     previousFen,
@@ -621,7 +634,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
   // SAVE STATUS
   // --------------------------------------------------
 
-  const saveStatus = {
+  const saveStatus = isAnalysis ? "Unsaved analysis" : {
     initializing: "Loading game...",
     unsaved: "Unsaved changes",
     saving: "Saving...",
@@ -645,7 +658,9 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
     error: retry ? "Retry" : "Save",
     conflict: "Conflict",
   }[status];
-  const saveButton = (
+  const saveButton = isAnalysis ? (
+    <SaveAnalysis analysis={{ nodes, currentNodeId, forwardNodeIds, metadata: names }} />
+  ) : (
     <button
       type="button"
       aria-label={mobile ? `Save game. ${saveStatus}` : undefined}
@@ -659,7 +674,18 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
   const flipBoard = () => setBoardOrientation((side) => side === "white" ? "black" : "white");
   const boardActions = (
     <>
-      <BoardSettings value={prefs} update={changePrefs} mobile={mobile} />
+      {isAnalysis && (
+        <PositionEditor fen={fen} orientation={boardOrientation}
+          colors={(mobile ? mobilePalettes : palettes)[prefs.palette]}
+          hasMoves={!!nodes.root.childrenIds.length}
+          load={(state, players) => {
+            chess.loadGame(state);
+            if (players) setNames(players);
+            setIsHistoryCollapsed(false);
+          }} />
+      )}
+      <BoardSettings value={prefs} update={changePrefs} mobile={mobile} analysis={isAnalysis} />
+
       <button
         className="cb-tool"
         type="button"
@@ -674,12 +700,14 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
   );
   const board = (
     <ChessBoard
-      playerNames={game.metadata ?? {}}
+      playerNames={game ? game.metadata ?? {} : names}
+      onPlayerNameChange={isAnalysis ? (side, name) => setNames(previous => ({ ...previous, [side]: name })) : undefined}
       captureHistory={chess.history}
       prefs={prefs}
       colors={mobile ? mobilePalettes[prefs.palette] : undefined}
       position={fen}
-      bestMove={showAnalysis ? bestMove : undefined}
+      bestMove={showAnalysis && (!isAnalysis || prefs.bestArrow) ? bestMove : undefined}
+      threatMove={threatMove}
       enableToT
       moveAccuracy={chessMoveAccuracy}
       lastMove={currentNode.move}
@@ -688,7 +716,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
       showAccuracy={showAnalysis}
     />
   );
-  const meter = showAnalysis && (
+  const meter = showAnalysis && (!isAnalysis || prefs.evalBar) && (
     <EvalBar
       evaluation={positionEvaluation}
       mate={possibleMate ? Number(possibleMate) : null}
@@ -696,10 +724,10 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
       orientation={boardOrientation}
     />
   );
-  const avatar = showAvatar && (
+  const avatar = !isAnalysis && showAvatar && (
     <AIAvatar
       docked={!mobile && prefs.dock}
-      moveId={currentNodeId}
+      moveId={explanationKey}
       classification={moveAccuracy}
       commentary={avatarCommentary as AvatarCommentary | null}
       loading={avatarLoading}
@@ -707,7 +735,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
       onClose={() => setShowAvatar(false)}
     />
   );
-  const avatarToggle = (
+  const avatarToggle = !isAnalysis && (
     <button
       type="button"
       onClick={() => setShowAvatar((previous) => !previous)}
@@ -730,11 +758,13 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
   const history = (
     <MoveHistory
       nodes={nodes}
+      actions={isAnalysis ? chess : undefined}
       currentNodeId={currentNodeId}
       goToNode={goToNode}
       goToFirstMove={goToFirstMove}
       goToPreviousMove={goToPreviousMove}
-      goToNextMove={goToNextMove}
+      currentPath={chess.currentPath}
+      goToNextMove={chess.goToNextMove}
       goToLastMove={goToLastMove}
       canGoBack={canGoBack}
       canGoForward={canGoForward}
@@ -768,9 +798,9 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
 
                 <p
                   className="mt-0.5 truncate text-xs font-medium text-purple"
-                  title={opening?.name ?? "Starting Position"}
+                  title={openingLabel}
                 >
-                  {opening?.name ?? "Starting Position"}
+                  {openingLabel}
                 </p>
               </div>
             </div>
@@ -785,10 +815,11 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
             </div>
           </div>
 
-          {showAnalysis && (
+          {showAnalysis && (!isAnalysis || prefs.engineLines) && (
             <EngineLines
+              onPlayLine={isAnalysis ? chess.playLine : undefined}
               isAnalyzing={!isAfterEngineComplete}
-              lines={topMoves}
+              lines={isAnalysis ? topMoves.slice(0, prefs.lineCount) : topMoves}
               className={`${sidebar.engine} bg-transparent max-lg:[&>header]:hidden`}
             />
           )}
@@ -838,7 +869,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
       )}
 
       {/* GAME REVIEW TAB */}
-      {activeTab === "review" && (
+      {game && activeTab === "review" && (
         <div className="review-panel flex min-h-full flex-col gap-4 px-3.5 pb-5">
           {gameReview.isLoading && <div className="space-y-4 pt-3">
             <div role="status" className="flex items-center gap-3 rounded-xl border border-border/80 bg-background/75 p-3.5">
@@ -970,7 +1001,9 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
     return (
       <MobileChessWorkspace
         game={chess}
-        title={game.title}
+        allowReview={!!game}
+        showAnalysis={showAnalysis}
+        title={title}
         focus={focus}
         onFlip={flipBoard}
         headerActions={
@@ -1003,28 +1036,29 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-surface px-4 py-2.5">
         <div className="flex min-w-0 flex-1 items-center gap-3">
           <h1 className="truncate text-base font-bold tracking-tight text-foreground sm:text-lg">
-            {game.title}
+            {title}
           </h1>
         </div>
 
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           {boardActions}
           <div className="flex items-center gap-2 text-xs">
-            <span
-              className={`size-2 rounded-full ${
-                status === "saved"
-                  ? "bg-green-500"
-                  : status === "error" || status === "conflict"
-                    ? "bg-red-500"
-                    : "bg-yellow-500"
-              }`}
-            />
+            {game && (
+              <span
+                className={`size-2 rounded-full ${
+                  status === "saved"
+                    ? "bg-green-500"
+                    : status === "error" || status === "conflict"
+                      ? "bg-red-500"
+                      : "bg-yellow-500"
+                }`}
+              />
+            )}
 
             <span className="text-muted" role="status">
               {saveStatus}
             </span>
           </div>
-
           {saveButton}
         </div>
       </header>
@@ -1089,12 +1123,14 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
               onClick={() => setActiveTab("explore")}
             />
 
-            <SidebarTabButton
-              active={activeTab === "review"}
-              label="Review"
-              icon={<ClipboardCheck size={17} strokeWidth={1.8} />}
-              onClick={() => setActiveTab("review")}
-            />
+            {game && (
+              <SidebarTabButton
+                active={activeTab === "review"}
+                label="Review"
+                icon={<ClipboardCheck size={17} strokeWidth={1.8} />}
+                onClick={() => setActiveTab("review")}
+              />
+            )}
           </div>
 
           {/* Active tab content */}

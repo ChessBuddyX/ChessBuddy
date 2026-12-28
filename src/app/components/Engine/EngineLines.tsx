@@ -16,6 +16,7 @@ interface EngineLinesProps {
   depth?: number;
   isAnalyzing?: boolean;
   onSelectMove?: (line: EngineLine) => void;
+  onPlayLine?: (moves: string[]) => boolean;
   className?: string;
   collapsible?: boolean;
 }
@@ -110,10 +111,12 @@ export default function EngineLines({
   depth,
   isAnalyzing = false,
   onSelectMove,
+  onPlayLine,
   className = "rounded-2xl border border-border bg-surface",
   collapsible = true,
 }: EngineLinesProps) {
   const [collapsed, setCollapsed] = useState(false);
+  const [failedLine, setFailedLine] = useState("");
 
   const sortedLines = (lines ?? [])
     .filter(isValidEngineLine)
@@ -213,7 +216,18 @@ export default function EngineLines({
                     {evalText}
                   </span>
 
-                  {/* Best candidate move */}
+                  {onPlayLine ? (
+                    <div className="flex min-w-0 flex-1 overflow-x-auto font-mono text-xs [scrollbar-width:thin]">
+                      {line.pv.trim().split(/\s+/).map((uci, index, moves) => (
+                        <button type="button" key={index}
+                          title={`Play through ${uci}`}
+                          className={`min-h-8 shrink-0 cursor-pointer rounded px-1 hover:bg-purple/15 hover:text-purple focus-visible:outline-offset-[-2px] ${index ? "text-muted" : "font-bold text-cream"}`}
+                          onClick={() => setFailedLine(onPlayLine(moves.slice(0, index + 1)) ? "" : line.pv)}>
+                          {uci}
+                        </button>
+                      ))}
+                    </div>
+                  ) : <>
                   <span
                     className={`shrink-0 font-mono text-xs font-bold ${
                       isBest ? "text-gold-soft" : "text-cream"
@@ -228,6 +242,7 @@ export default function EngineLines({
                       {continuation}
                     </span>
                   )}
+                  </>}
                 </>
               );
 
@@ -239,7 +254,7 @@ export default function EngineLines({
                   : "hover:bg-surface-elevated/60"
               }`;
 
-              if (onSelectMove) {
+              if (onSelectMove && !onPlayLine) {
                 return (
                   <button
                     key={`${line.multipv}-${line.move}`}
@@ -265,6 +280,9 @@ export default function EngineLines({
             })
           )}
         </div>
+      )}
+      {failedLine && sortedLines.some(line => line.pv === failedLine) && (
+        <p role="alert" className="p-2 text-xs text-muted">This continuation can’t be played from here.</p>
       )}
     </section>
   );

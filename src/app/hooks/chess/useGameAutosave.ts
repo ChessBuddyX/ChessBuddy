@@ -28,7 +28,7 @@ interface ServerGame {
 }
 
 interface UseGameAutosaveOptions {
-    gameId: string;
+    gameId: string | null;
     initialVersion: number;
     nodes: VariationTree;
     currentNodeId: string;
@@ -85,8 +85,8 @@ export function useGameAutosave({
     );
 
     const snapshotString = useMemo(
-        () => JSON.stringify(snapshot),
-        [snapshot]
+        () => gameId ? JSON.stringify(snapshot) : "",
+        [gameId, snapshot]
     );
 
     const latestSnapshotRef = useRef(snapshot);
@@ -122,6 +122,7 @@ export function useGameAutosave({
     );
 
     const flush = useCallback(async () => {
+        if (!gameId) return;
         if (inFlightRef.current) {
             queuedRef.current = true;
             return;

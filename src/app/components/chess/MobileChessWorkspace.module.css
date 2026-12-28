@@ -186,7 +186,8 @@
   flex: none;
   height: var(--tools-height);
   display: grid;
-  grid-template-columns: repeat(5,minmax(0,1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0,1fr);
   padding-right: 48px;
   border-top: 1px solid var(--border);
 }
@@ -221,6 +222,12 @@
 }
 
 @media (width < 360px) {
+  .header:has([aria-label="Edit board"]) > button:not([aria-label="Save to My Games"]) {
+    min-width: 35px;
+    width: 35px;
+  }
+  .header:has([aria-label="Edit board"]) .title h1 { font-size: 13px; }
+  .header:has([aria-label="Edit board"]) > button[aria-label="Save to My Games"] { padding-inline: 5px; font-size: 11px; }
   .title p { font-size: 11px; }
   .header > button:last-child { padding-inline: 5px; }
   .header > button { min-width: 40px; }

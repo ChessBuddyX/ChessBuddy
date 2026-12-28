@@ -1,7 +1,7 @@
 "use client";
 
 import { Chess } from "chess.js";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import Engine from "../../stockfish/engine";
 
@@ -14,30 +14,32 @@ import {
 export default function useChessEngine({
   fen,
   turn,
+  multiPV = 5,
+  enabled = true,
+  maxDepth = 24,
 }: UseChessEngineProps) {
-  const engine = useMemo(() => new Engine(), []);
+  const worker = useRef<Engine | null>(null);
 
   const [analysis, setAnalysis] =
     useState<EngineAnalysisState | null>(null);
 
-  const [completedFen, setCompletedFen] = useState<string | null>(null);
-
-  const topMovesDepth = useRef(0);
-  const fallbackRef = useRef<EngineAnalysisState | null>(null);
+  const [completedSearch, setCompletedSearch] = useState<string | null>(null);
+  const search = `${fen}:${multiPV}:${maxDepth}`;
 
   useEffect(() => {
-    const handlePageHide = () => engine.terminate();
-
-    window.addEventListener("pagehide", handlePageHide);
-
+    if (!enabled) return;
+    const engine = new Engine();
+    worker.current = engine;
     return () => {
-      window.removeEventListener("pagehide", handlePageHide);
+      worker.current = null;
+      engine.terminate();
     };
-  }, [engine]);
+  }, [enabled]);
 
   useEffect(() => {
-    topMovesDepth.current = 0;
-    fallbackRef.current = null;
+    const engine = worker.current;
+    if (!enabled || !engine) return;
+    let buffered: EngineAnalysisState | null = null;
 
     const unsubscribe = engine.onMessage(
       ({
@@ -50,16 +52,10 @@ export default function useChessEngine({
       }) => {
         // The current search has finished.
         if (bestMove) {
-          setCompletedFen(fen);
+          setCompletedSearch(search);
 
           setAnalysis((previous) => {
-            if (previous?.fen === fen) {
-              return previous;
-            }
-
-            if (fallbackRef.current?.fen === fen) {
-              return fallbackRef.current;
-            }
+            if (buffered) return buffered;
 
             // Terminal position (e.g. immediate checkmate / stalemate) where Stockfish emits bestmove (none) without PV lines.
             try {
@@ -114,13 +110,8 @@ export default function useChessEngine({
           mate,
         };
 
-        if (depth < topMovesDepth.current) return;
-
-        const isNewDepth = depth > topMovesDepth.current;
-
-        if (isNewDepth) {
-          topMovesDepth.current = depth;
-        }
+        if (buffered && depth < buffered.depth) return;
+        const isNewDepth = depth !== buffered?.depth;
 
         const buildNextState = (
           current: EngineAnalysisState | null,
@@ -153,31 +144,32 @@ export default function useChessEngine({
         };
 
         // Always keep the shallow depth buffered in case search finishes early on a forced mate.
-        fallbackRef.current = buildNextState(fallbackRef.current);
+        buffered = buildNextState(buffered);
 
         // Publish immediately at depth >= 10, or earlier as soon as a forced mate is detected.
         const hasMate =
           possibleMate !== undefined ||
-          fallbackRef.current.topMoves.some((line) => line.mate !== null);
+          buffered.topMoves.some((line) => line.mate !== null);
 
         if (depth >= 10 || hasMate) {
-          setAnalysis((previous) => buildNextState(previous));
+          setCompletedSearch(null);
+          setAnalysis(buffered);
         }
       },
     );
 
-    engine.evaluatePosition(fen, 24);
+    engine.evaluatePosition(fen, maxDepth, multiPV);
 
     return () => {
       unsubscribe();
       engine.stop();
     };
-  }, [fen, turn, engine]);
+  }, [fen, turn, enabled, multiPV, maxDepth, search]);
 
   const currentAnalysis =
-    analysis?.fen === fen ? analysis : null;
+    enabled && analysis?.fen === fen ? analysis : null;
 
-  const isAnalyzing = completedFen !== fen;
+  const isAnalyzing = enabled && completedSearch !== search;
 
   return {
     positionEvaluation:

@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { connectDB } from "@/backend/lib/mongodb";
 import Game from "@/backend/models/Game";
+import { analysisSchema, validateVariationTree } from "@/backend/lib/validations/game-validation";
 
 import type { VariationNode } from "@/types/chess/game";
 
@@ -17,8 +18,6 @@ export async function createGame(
     request: NextRequest,
     user: AuthUser
 ) {
-    await connectDB();
-
     let body: unknown;
 
     try {
@@ -47,7 +46,7 @@ export async function createGame(
         );
     }
 
-    const { title } = body as Record<string, unknown>;
+    const { title, analysis } = body as Record<string, unknown>;
 
     let gameTitle = "Untitled game";
 
@@ -85,14 +84,26 @@ export async function createGame(
         lastVisitedChildId: null,
     };
 
+    const parsed = analysisSchema.safeParse(analysis === undefined ? {
+        nodes: { root: rootNode },
+        currentNodeId: "root",
+        forwardNodeIds: [],
+    } : analysis);
+
+    if (!parsed.success || !validateVariationTree(
+        parsed.data.nodes, parsed.data.currentNodeId, parsed.data.forwardNodeIds
+    )) {
+        return NextResponse.json(
+            { success: false, message: "Invalid analysis or variation tree" },
+            { status: 400 }
+        );
+    }
+
+    await connectDB();
     const game = await Game.create({
         userId: user.userId,
         title: gameTitle,
-        nodes: {
-            root: rootNode,
-        },
-        currentNodeId: "root",
-        forwardNodeIds: [],
+        ...parsed.data,
         schemaVersion: 1,
     });
 

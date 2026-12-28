@@ -238,6 +238,7 @@ export function buildVariationTreeFromPgn(
 
         const node: VariationNode = {
             id: nodeId,
+            ...(notation.comment && { comment: notation.comment.trim().slice(0, 4000) }),
             parentId,
             move: moveData,
             fen: after,

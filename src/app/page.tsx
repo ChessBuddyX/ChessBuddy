@@ -20,7 +20,7 @@ const features = [
   {
     icon: "♟",
     title: "Analysis Board",
-    href: "/games",
+    href: "/analysis",
     description:
       "Play chess on an interactive board with legal move validation and upcoming multiplayer modes.",
     detail:
@@ -34,7 +34,7 @@ const features = [
   {
     icon: "♞",
     title: "Stockfish Analysis",
-    href: "/games",
+    href: "/analysis",
     description:
       "Real-time multi-PV engine evaluation bars, move classification badges, and full variation trees.",
     detail:
@@ -76,7 +76,7 @@ const features = [
   {
     icon: "♛",
     title: "AI Move Coach",
-    href: "/#analysis",
+    href: "/analysis?tab=coach",
     description:
       "Understand why moves succeed or fail with natural-language strategic plans and concrete refutations.",
     detail:

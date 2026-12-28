@@ -8,7 +8,7 @@ import { useState } from "react";
 const navigation = [
   { label: "Play", href: "/#play" },
   { label: "Learn", href: "/#learn" },
-  { label: "Analysis", href: "/#analysis" },
+  { label: "Analysis", href: "/analysis" },
 ];
 
 export default function AppHeader() {

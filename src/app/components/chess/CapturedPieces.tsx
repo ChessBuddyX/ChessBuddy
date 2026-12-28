@@ -1,4 +1,5 @@
 import { defaultPieces } from "react-chessboard";
+import { Pencil } from "lucide-react";
 import styles from "./CapturedPieces.module.css";
 
 export const pieceValues = [
@@ -42,13 +43,14 @@ export function summarizeCaptures(moves: readonly CaptureMove[], side: CaptureMo
 
 type Props = {
   playerNames?: import("@/types/chess/game").GameMetadata;
+  onPlayerNameChange?: (side: "white" | "black", name: string) => void;
   moves: readonly CaptureMove[];
   side: CaptureMove["color"];
   active: boolean;
   estimated: boolean;
 };
 
-export default function CapturedPieces({ playerNames, moves, side, active, estimated }: Props) {
+export default function CapturedPieces({ playerNames, onPlayerNameChange, moves, side, active, estimated }: Props) {
   const color = side === "w" ? "White" : "Black";
   const player = side === "w" ? playerNames?.white : playerNames?.black;
   const name = player && player !== "?" ? player : undefined;
@@ -83,10 +85,22 @@ export default function CapturedPieces({ playerNames, moves, side, active, estim
       <section className={styles.tile} aria-label={label} data-player={name} data-active={active}>
         <div className={styles.face}>
           <span className={styles.king} aria-hidden><King svgStyle={{ width: "74%", height: "74%" }} /></span>
-          <div className={styles.identity} title={label}>
-            <strong>{name ?? color}</strong>
-            {(name || rating) && <small>{name && color}{name && rating && " · "}{rating && <span>({rating})</span>}</small>}
-          </div>
+          {onPlayerNameChange ? (
+            <label className={styles.editName} title={`Edit ${color} name`}>
+              <Pencil size={13} aria-hidden />
+              <input type="text" aria-label={`${color} player name`} placeholder={`Add ${color} name`}
+                maxLength={50} value={player ?? ""} autoComplete="off"
+                onChange={event => onPlayerNameChange(side === "w" ? "white" : "black", event.target.value)}
+                onKeyDown={event => {
+                  if (event.key === "Enter") event.currentTarget.blur();
+                }} />
+            </label>
+          ) : (
+            <div className={styles.identity} title={label}>
+              <strong>{name ?? color}</strong>
+              {(name || rating) && <small>{name && color}{name && rating && " · "}{rating && <span>({rating})</span>}</small>}
+            </div>
+          )}
           {captures}
         </div>
       </section>

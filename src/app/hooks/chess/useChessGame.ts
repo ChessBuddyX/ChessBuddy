@@ -1,34 +1,10 @@
 "use client";
 
 import { useCallback, useMemo, useRef, useState } from "react";
-import { Chess, type Square } from "chess.js";
+import { Chess, DEFAULT_POSITION } from "chess.js";
 import { identifyOpening } from "@/backend/lib/openings/identifyOpening";
-const INITIAL_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-
-export interface ChessMoveData {
-  color: "w" | "b";
-  from: string;
-  to: string;
-  piece: string;
-  captured?: string;
-  promotion?: string;
-  flags: string;
-  san: string;
-  lan: string;
-  before: string;
-  after: string;
-}
-export interface VariationNode {
-  id: string;
-  parentId: string | null;
-  move: ChessMoveData | null;
-  fen: string;
-  childrenIds: string[];
-  mainChildId: string | null;
-  lastVisitedChildId: string | null;
-}
-
-export type VariationTree = Record<string, VariationNode>;
+import type { ChessMoveData, VariationNode, VariationTree } from "@/types/chess/game";
+export type { ChessMoveData, VariationNode, VariationTree } from "@/types/chess/game";
 
 interface ChessGameState {
   nodes: VariationTree;
@@ -42,31 +18,69 @@ export interface SavedGameData {
   forwardNodeIds?: string[];
 }
 
-/**
- * Creates the starting position node.
- */
-function createRootNode(): VariationNode {
-  return {
-    id: "root",
-    parentId: null,
-    move: null,
-    fen: INITIAL_FEN,
-    childrenIds: [],
-    mainChildId: null,
-    lastVisitedChildId: null,
-  };
-}
-
-/**
- * Creates an empty chess game.
- */
-function createInitialState(): ChessGameState {
+export function createInitialState(fen = DEFAULT_POSITION): ChessGameState {
   return {
     nodes: {
-      root: createRootNode(),
+      root: {
+        id: "root", parentId: null, move: null, fen,
+        childrenIds: [], mainChildId: null, lastVisitedChildId: null,
+      },
     },
     currentNodeId: "root",
     forwardNodeIds: [],
+  };
+}
+
+// Validate a whole engine continuation before committing any changes.
+export function appendLine(state: ChessGameState, moves: string[], nextId: number) {
+  if (!moves.length) return null;
+  const nodes = { ...state.nodes };
+  let parent = nodes[state.currentNodeId];
+  const game = new Chess(parent.fen);
+  for (const uci of moves) {
+    if (!/^[a-h][1-8][a-h][1-8][qrbn]?$/.test(uci) || game.isGameOver()) return null;
+    const move = game.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+    const existing = parent.childrenIds.find(id => nodes[id].move?.lan === move.lan);
+    const id = existing ?? `node-${nextId++}`;
+    if (!existing) {
+      nodes[id] = {
+        id, parentId: parent.id, move, fen: game.fen(),
+        childrenIds: [], mainChildId: null, lastVisitedChildId: null,
+      };
+    }
+    nodes[parent.id] = {
+      ...parent,
+      childrenIds: existing ? parent.childrenIds : [...parent.childrenIds, id],
+      mainChildId: parent.mainChildId ?? id,
+      lastVisitedChildId: id,
+    };
+    parent = nodes[id];
+  }
+  return { nextId, state: { nodes, currentNodeId: parent.id, forwardNodeIds: [] } };
+}
+
+export function removeBranch(state: ChessGameState, id: string): ChessGameState {
+  const target = state.nodes[id];
+  if (!target?.parentId) return state;
+  const nodes = { ...state.nodes };
+  const parent = nodes[target.parentId];
+  const pending = [id];
+  while (pending.length) {
+    const key = pending.pop()!;
+    if (!nodes[key]) continue;
+    pending.push(...nodes[key].childrenIds);
+    delete nodes[key];
+  }
+  const childrenIds = parent.childrenIds.filter(child => child !== id);
+  const mainChildId = parent.mainChildId === id ? childrenIds[0] ?? null : parent.mainChildId;
+  nodes[parent.id] = {
+    ...parent, childrenIds, mainChildId,
+    lastVisitedChildId: parent.lastVisitedChildId === id ? mainChildId : parent.lastVisitedChildId,
+  };
+  return {
+    nodes,
+    currentNodeId: nodes[state.currentNodeId] ? state.currentNodeId : parent.id,
+    forwardNodeIds: state.forwardNodeIds.filter(key => !!nodes[key]),
   };
 }
 
@@ -119,7 +133,7 @@ function getNodePath(nodes: VariationTree, nodeId: string): VariationNode[] {
  * Used when a complete move sequence is required, such as PGN.
  */
 function createGameFromPath(path: VariationNode[]): Chess {
-  const startingFen = path[0]?.fen ?? INITIAL_FEN;
+  const startingFen = path[0]?.fen ?? DEFAULT_POSITION;
   const game = new Chess(startingFen);
 
   for (const node of path) {
@@ -215,106 +229,36 @@ export function useChessGame(initialGame?: SavedGameData) {
     });
   }, []);
 
-  /**
-   * Play a move from the current position.
-   * Existing variations are preserved.
-   */
-  const handlePieceDrop = useCallback(
-    (
-  sourceSquare: string,
-  targetSquare: string,
-  promotion: "q" | "r" | "b" | "n" = "q",
-): boolean => {
-      try {
-        const game = new Chess(currentNode.fen);
+  const playLine = useCallback((moves: string[]) => {
+    try {
+      const result = appendLine(gameState, moves, nextNodeId.current);
+      if (!result) return false;
+      nextNodeId.current = result.nextId;
+      setGameState(result.state);
+      return true;
+    } catch {
+      return false;
+    }
+  }, [gameState]);
 
-        if (game.isGameOver()) {
-          return false;
-        }
+  const handlePieceDrop = useCallback((
+    from: string, to: string, promotion: "q" | "r" | "b" | "n" = "q",
+  ) => playLine([from + to + promotion]), [playLine]);
 
-        const move = game.move({
-          from: sourceSquare as Square,
-          to: targetSquare as Square,
-          promotion
-        });
+  const deleteVariation = useCallback((id: string) => {
+    setGameState(previous => removeBranch(previous, id));
+  }, []);
 
-        // Check whether this move already exists.
-        const existingChild = currentNode.childrenIds
-          .map((id) => nodes[id])
-          .find(
-            (child) =>
-              child?.move?.from === move.from &&
-              child?.move?.to === move.to &&
-              child?.move?.promotion === move.promotion,
-          );
-
-        // Reuse an existing variation.
-        if (existingChild) {
-          setGameState((previous) => {
-            const parent = previous.nodes[currentNodeId];
-
-            if (!parent) return previous;
-
-            return {
-              ...previous,
-              currentNodeId: existingChild.id,
-              forwardNodeIds: [],
-              nodes: {
-                ...previous.nodes,
-                [parent.id]: {
-                  ...parent,
-                  lastVisitedChildId: existingChild.id,
-                },
-              },
-            };
-          });
-
-          return true;
-        }
-
-        // Create a new variation node.
-        const newNodeId = `node-${nextNodeId.current++}`;
-
-        const newNode: VariationNode = {
-          id: newNodeId,
-          parentId: currentNodeId,
-          move,
-          fen: game.fen(),
-          childrenIds: [],
-          mainChildId: null,
-          lastVisitedChildId: null,
-        };
-
-        setGameState((previous) => {
-          const parent = previous.nodes[currentNodeId];
-
-          if (!parent) {
-            return previous;
-          }
-
-          return {
-            nodes: {
-              ...previous.nodes,
-              [currentNodeId]: {
-                ...parent,
-                childrenIds: [...parent.childrenIds, newNodeId],
-                mainChildId: parent.mainChildId ?? newNodeId,
-                lastVisitedChildId: newNodeId,
-              },
-              [newNodeId]: newNode,
-            },
-            currentNodeId: newNodeId,
-            forwardNodeIds: [],
-          };
-        });
-
-        return true;
-      } catch {
-        return false;
-      }
-    },
-    [currentNode, nodes, currentNodeId],
-  );
+  const annotateMove = useCallback((id: string, comment: string) => {
+    setGameState(previous => {
+      const node = previous.nodes[id];
+      if (!node?.move) return previous;
+      return {
+        ...previous,
+        nodes: { ...previous.nodes, [id]: { ...node, comment: comment.trim() || undefined } },
+      };
+    });
+  }, []);
 
   /**
    * Navigate directly to any existing node.
@@ -586,6 +530,9 @@ const opening = useMemo(
 
     // Actions
     handlePieceDrop,
+    playLine,
+    deleteVariation,
+    annotateMove,
     loadGame,
     goToNode,
     goToPreviousMove,
