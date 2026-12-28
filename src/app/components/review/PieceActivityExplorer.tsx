@@ -6,7 +6,7 @@ import { Chess, SQUARES, type PieceSymbol, type Square } from "chess.js";
 import { defaultPieces } from "react-chessboard";
 import { ChevronLeft, ChevronRight, ExternalLink } from "lucide-react";
 import ChessBoard from "@/app/components/chess/ChessBoard";
-import { chapterPieces } from "../chess/ChapterPieces";
+import { piecesFor } from "../chess/ChapterPieces";
 import { useTheme } from "@/app/useTheme";
 import ExplorerSection from "./ExplorerSection";
 import type { PieceActivityAnalysis, ReviewPosition } from "@/types/game-review";
@@ -29,7 +29,7 @@ type View = keyof typeof views;
 
 export default function PieceActivityExplorer({ activity, color, positions, gameId }: Props) {
   const { pieceTheme } = useTheme();
-  const pieces = pieceTheme ? chapterPieces[pieceTheme.chapter] : defaultPieces;
+  const pieces = pieceTheme ? piecesFor(pieceTheme) : defaultPieces;
   const side = color === "white" ? "w" : "b";
   const history = useMemo(() => pieceTurns(positions, side), [positions, side]);
   const [type, setType] = useState<PieceSymbol>(() =>

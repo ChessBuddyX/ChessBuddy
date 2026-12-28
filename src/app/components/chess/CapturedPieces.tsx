@@ -88,7 +88,7 @@ export default function CapturedPieces({ pieces, playerNames, onPlayerNameChange
           <span className={styles.king} aria-hidden><King svgStyle={{ width: "74%", height: "74%" }} /></span>
           {onPlayerNameChange ? (
             <label className={styles.editName} title={`Edit ${color} name`}>
-              <Pencil size={13} aria-hidden />
+              {!player && <Pencil size={13} aria-hidden />}
               <input type="text" aria-label={`${color} player name`} placeholder={`Add ${color} name`}
                 maxLength={50} value={player ?? ""} autoComplete="off"
                 onChange={event => onPlayerNameChange(side === "w" ? "white" : "black", event.target.value)}

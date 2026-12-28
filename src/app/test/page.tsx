@@ -6,7 +6,8 @@ import { useTheme } from "../useTheme";
 import { palettes, themes } from "../themes";
 import { mobilePalettes } from "../components/chess/BoardSettings";
 import { useMediaQuery } from "../hooks/useMediaQuery";
-import EditorPreviews, { useDraft } from "./EditorPreviews";
+import ChatLab from "./ChatLab";
+import PieceGallery from "./PieceGallery";
 import Experiments from "./Experiments";
 import s from "./page.module.css";
 
@@ -25,7 +26,6 @@ function subscribePalette(notify: () => void) {
 }
 
 export default function TestPage() {
-  const model = useDraft();
   const { theme, matchBoard } = useTheme();
   const [alternate, setAlternate] = useState(false);
   const preview = alternate ? themes.find(option => option.light !== theme.light) : undefined;
@@ -35,7 +35,7 @@ export default function TestPage() {
   const board = matchBoard ? active.board :
     mobile ? mobilePalettes[palette ?? "Violet"] : palettes[palette ?? "Walnut"];
   return (
-    <main id="editors" className={s.page} data-theme={preview?.name}
+    <main id="experiments" className={s.page} data-theme={preview?.name}
       style={{ "--board-a": board[0], "--board-b": board[1] } as CSSProperties}>
       <div className={s.wrap}>
         <header className={s.mast}>
@@ -49,35 +49,35 @@ export default function TestPage() {
             {active.light ? <Moon /> : <Sun />}
           </button>
         </header>
-        <section aria-labelledby="editor-title">
+        <section aria-labelledby="experiments-title">
           <div className={s.heading}>
             <div>
-              <h1 id="editor-title"><span>01</span> Mobile editor</h1>
-              <p>Drag a piece or tap it and then a square. All layouts share one position.</p>
+              <h1 id="experiments-title"><span>01</span> Experiments</h1>
+              <p>Load an endgame or move pieces on the attack map to compare positions.</p>
             </div>
-            <a href="#desktop">Desktop <ArrowDown /></a>
+            <a href="#buddies">Chatboxes <ArrowDown /></a>
           </div>
-          <EditorPreviews model={model} />
+          <Experiments />
         </section>
-        <section id="desktop" aria-labelledby="desktop-title">
+        <section id="buddies" aria-labelledby="buddies-title">
           <div className={s.heading}>
             <div>
-              <h2 id="desktop-title"><span>02</span> Desktop editor</h2>
-              <p>Switch trays and try the tools alongside the board.</p>
+              <h2 id="buddies-title"><span>02</span> Buddy chatboxes</h2>
+              <p>Drag a header to move the chat. Pull the bottom corner to resize. Try a sample conversation with any warrior.</p>
             </div>
-            <a href="#experiments">Experiments <ArrowDown /></a>
+            <a href="#pieces">Pieces <ArrowDown /></a>
           </div>
-          <EditorPreviews model={model} desktop />
+          <ChatLab />
         </section>
-        <section id="experiments" aria-labelledby="experiments-title">
+        <section id="pieces" aria-labelledby="pieces-title">
           <div className={s.heading}>
             <div>
-              <h2 id="experiments-title"><span>03</span> Experiments</h2>
-              <p>Try these ideas on the preview position. Snapshots last until you leave this page.</p>
+              <h2 id="pieces-title"><span>03</span> Chess pieces</h2>
+              <p>Select a set or use the arrows above the board to compare the same position.</p>
             </div>
-            <a href="#editors">Mobile <ArrowUp /></a>
+            <a href="#experiments">Back up <ArrowUp /></a>
           </div>
-          <Experiments model={model} />
+          <PieceGallery />
         </section>
         <footer className={s.foot}>These previews are local to this page. Your analysis and saved games stay unchanged.</footer>
       </div>

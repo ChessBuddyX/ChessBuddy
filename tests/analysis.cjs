@@ -35,6 +35,14 @@ test("editing preserves FEN fields until placement or turn changes", () => {
   assert.equal(validatePosition("8/p7/8/4k3/8/2K5/8/8 b - -"), "8/p7/8/4k3/8/2K5/8/8 b - - 0 1");
 });
 
+test("custom positions allow extra material and require the checked side to move", () => {
+  const crowded = "4k3/8/8/8/8/PPPPPPPP/PPPPPPPP/R3K2R w - - 0 1";
+  assert.equal(validatePosition(crowded), crowded);
+  const check = "4k3/8/8/8/8/8/4R3/K7";
+  assert.throws(() => validatePosition(check + " w - - 0 1"), /side in check/);
+  assert.equal(validatePosition(check + " b - - 0 1"), check + " b - - 0 1");
+});
+
 test("engine continuations share prefixes, preserve notes and play promotions", () => {
   const start = createInitialState();
   const first = appendLine(start, ["e2e4", "e7e5"], 1);

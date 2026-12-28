@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { SQUARES, type Square } from "chess.js";
 import { defaultPieces } from "react-chessboard";
+import { piecesFor } from "./ChapterPieces";
 import DragStage from "./DragStage";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { ArrowUpDown, Clipboard, ChevronDown, Trash2, SlidersHorizontal, Eraser, Import, MousePointer2, PencilRuler, RotateCcw, X } from "lucide-react";
@@ -28,7 +29,9 @@ const side = (piece: string) => piece === piece.toUpperCase() ? "white" : "black
 const label = (piece: string) => side(piece) + " " + pieces[piece.toUpperCase()];
 
 function Piece({ symbol }: { symbol: string }) {
-  const Icon = defaultPieces[side(symbol)[0] + symbol.toUpperCase()];
+  const { pieceTheme } = useTheme();
+  const army = pieceTheme ? piecesFor(pieceTheme) : defaultPieces;
+  const Icon = army[side(symbol)[0] + symbol.toUpperCase()];
   return <Icon />;
 }
 
@@ -41,12 +44,12 @@ export default function PositionEditor(props: Props) {
   }
   return (
     <>
-      <button type="button" aria-label="Import FEN or PGN" title="Import FEN or PGN"
-        className={styles.importButton} onClick={() => open("import")}>
-        <Import size={16} /> Import
-      </button>
       <button type="button" aria-label="Edit board" title="Edit board" className="cb-tool"
         onClick={() => open("edit")}><PencilRuler size={17} /></button>
+      <button type="button" aria-label="Import FEN or PGN" title="Import FEN or PGN"
+        className={styles.importButton} onClick={() => open("import")}>
+        <Import size={17} />
+      </button>
       <dialog ref={dialog} className={styles.dialog} aria-labelledby="position-title"
         onClose={() => setMode(null)}>
         {mode && <Editor {...props} initialMode={mode} close={() => dialog.current?.close()} />}

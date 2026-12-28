@@ -34,6 +34,21 @@
 .controls {min-height:0;min-width:0;overflow-wrap:anywhere}
 .controls button {min-height:44px;font-size:.8125rem}
 .controls summary {min-height:1.5rem}
+.puzzleHeading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.controls:not(.console) .puzzleHeading { margin-bottom: 14px; }
+.puzzleHeading a {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding-inline: 14px;
+  border-radius: 12px;
+  box-shadow: var(--neo-small);
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--primary);
+}
+.puzzleHeading a:active { box-shadow: var(--neo-inset); }
 .loading {width:min(80%,45dvh,25rem);margin:2rem auto}
 .loading span {background:conic-gradient(var(--surface) 25%,var(--surface-elevated) 0 50%,var(--surface) 0 75%,var(--surface-elevated) 0) 0 0 / 25% 25%}
 @media (min-width:1024px) {

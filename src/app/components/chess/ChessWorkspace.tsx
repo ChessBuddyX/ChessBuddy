@@ -19,6 +19,8 @@ import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
+  appendLine,
+  createInitialState,
   useChessGame,
   type SavedGameData,
 } from "@/app/hooks/chess/useChessGame";
@@ -80,6 +82,9 @@ interface LoadedGame extends SavedGameData {
 
 interface WorkspaceGameProps {
   game?: LoadedGame;
+  initialFen?: string;
+  setupMove?: string;
+  orientation?: "white" | "black";
 }
 
 const ACCURACY_LABELS: Record<
@@ -171,12 +176,12 @@ function SidebarTabButton({
 // WORKSPACE GAME
 // ==================================================
 
-export function WorkspaceGame({ game }: WorkspaceGameProps) {
+export function WorkspaceGame({ game, initialFen, setupMove, orientation }: WorkspaceGameProps) {
   const isAnalysis = !game;
   const title = game?.title ?? "Analysis";
   const [names, setNames] = useState({ white: "", black: "" });
   const [boardOrientation, setBoardOrientation] = useState<"white" | "black">(
-    game?.playerColor ?? "white",
+    game?.playerColor ?? orientation ?? "white",
   );
 
   const searchParams = useSearchParams();
@@ -241,7 +246,19 @@ export function WorkspaceGame({ game }: WorkspaceGameProps) {
   // CHESS GAME
   // --------------------------------------------------
 
-  const chess = useChessGame(game);
+  const [initialAnalysis] = useState(() => {
+    if (!initialFen) return;
+    const root = createInitialState(initialFen);
+    if (!setupMove) return root;
+    try {
+      const line = appendLine(root, [setupMove], 1);
+      if (line) return { ...line.state, currentNodeId: "root" };
+    } catch {
+      // A malformed move in a shared URL should not discard a valid position.
+    }
+    return root;
+  });
+  const chess = useChessGame(game ?? initialAnalysis);
   const {
     fen,
     turn,
@@ -634,7 +651,7 @@ export function WorkspaceGame({ game }: WorkspaceGameProps) {
   // SAVE STATUS
   // --------------------------------------------------
 
-  const saveStatus = isAnalysis ? "Unsaved analysis" : {
+  const saveStatus = isAnalysis ? "" : {
     initializing: "Loading game...",
     unsaved: "Unsaved changes",
     saving: "Saving...",
@@ -849,6 +866,7 @@ export function WorkspaceGame({ game }: WorkspaceGameProps) {
       {activeTab === "explore" && (
         <div className="min-h-full min-w-0">
           <OpeningExplorer
+            moveList={isAnalysis}
             fen={fen}
             className={`${sidebar.explorer} min-h-full`}
             onPlayMove={(uci) => {
@@ -1041,9 +1059,9 @@ export function WorkspaceGame({ game }: WorkspaceGameProps) {
         </div>
 
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          {boardActions}
-          <div className="flex items-center gap-2 text-xs">
-            {game && (
+          {game && boardActions}
+          {game && (
+            <div className="flex items-center gap-2 text-xs">
               <span
                 className={`size-2 rounded-full ${
                   status === "saved"
@@ -1053,12 +1071,11 @@ export function WorkspaceGame({ game }: WorkspaceGameProps) {
                       : "bg-yellow-500"
                 }`}
               />
-            )}
-
-            <span className="text-muted" role="status">
-              {saveStatus}
-            </span>
-          </div>
+              <span className="text-muted" role="status">
+                {saveStatus}
+              </span>
+            </div>
+          )}
           {saveButton}
         </div>
       </header>
@@ -1069,7 +1086,7 @@ export function WorkspaceGame({ game }: WorkspaceGameProps) {
         style={{ "--panel-width": prefs.width + "px" } as React.CSSProperties}
         className="cb-grid grid min-h-0 flex-1 grid-cols-1 gap-4 xl:grid-rows-1 xl:items-stretch"
       >
-        <div className={frame.panel}>
+        <div className={frame.panel} data-analysis={isAnalysis}>
           <div className={frame.toolbar}>
             <span className={frame.turn}>
               <i data-side={turn} aria-hidden />
@@ -1086,6 +1103,7 @@ export function WorkspaceGame({ game }: WorkspaceGameProps) {
               >
                 <ArrowUpDown size={17} />
               </button>
+              {isAnalysis && boardActions}
             </div>
           </div>
 

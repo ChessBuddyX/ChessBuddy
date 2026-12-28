@@ -7,7 +7,7 @@ import CapturedPieces, { estimateCaptures, type CaptureMove } from "./CapturedPi
 import { defaults, type Preferences } from "./BoardSettings";
 import { palettes } from "../../themes";
 import { useTheme } from "../../useTheme";
-import { chapterPieces } from "./ChapterPieces";
+import { piecesFor } from "./ChapterPieces";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { Chess, type Square } from "chess.js";
@@ -221,7 +221,7 @@ export default function ChessBoard({
     enableToT && lastMove ? position : undefined, enableToT && solved);
   const { theme, matchBoard, chapterTheme, pieceTheme } = useTheme();
   const colors = matchBoard ? theme.board : boardColors;
-  const pieces = pieceTheme ? chapterPieces[pieceTheme.chapter] : defaultPieces;
+  const pieces = pieceTheme ? piecesFor(pieceTheme) : defaultPieces;
   const touch = useMediaQuery("(pointer: coarse)");
   const [selection, setSelection] = useState<{ position: string; square: Square } | null>(null);
   const selectedSquare = selection?.position === position ? selection.square : null;

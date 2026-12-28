@@ -61,12 +61,6 @@ export function validatePosition(text: string) {
       throw new Error("Check the en passant square in this FEN.");
     }
   }
-  for (const side of ["w", "b"] as const) {
-    const pieces = game.board().flat().filter(piece => piece?.color === side);
-    if (pieces.length > 16 || pieces.filter(piece => piece?.type === "p").length > 8) {
-      throw new Error("Each side can have up to 16 pieces, including up to 8 pawns.");
-    }
-  }
   const otherKing = game.findPiece({ type: "k", color: turn === "w" ? "b" : "w" })[0];
   if (game.isAttacked(otherKing, turn)) {
     throw new Error("The side in check must be the one to move. Check both kings and the turn.");

@@ -12,26 +12,27 @@ function games(result: Results) {
   return result.white + result.draws + result.black;
 }
 
-function ResultsBar({ result }: { result: Results }) {
+function ResultsBar({ result, compact = false }: { result: Results; compact?: boolean }) {
   const total = games(result);
   const values = [result.white, result.draws, result.black].map(n => total ? n * 100 / total : 0);
-  return <div>
-    <div className={css.legend}>
-      {["White", "Draw", "Black"].map((label, i) => <span key={label}>{label} {values[i].toFixed(1)}%</span>)}
-    </div>
-    <div className={css.bar}>
+  return <span className={compact ? css.moveResults : undefined}>
+    <span className={css.legend}>
+      {["White", "Draw", "Black"].map((label, i) => <span key={label}>{label} {values[i].toFixed(compact ? 0 : 1)}%</span>)}
+    </span>
+    <span className={css.bar}>
       {values.map((value, i) => <span key={i} style={{ width: value + "%" }} />)}
-    </div>
-  </div>;
+    </span>
+  </span>;
 }
 
 interface OpeningExplorerProps {
   fen: string;
   onPlayMove: (uci: string) => void;
   className?: string;
+  moveList?: boolean;
 }
 
-export default function OpeningExplorer({ fen, onPlayMove, className = "" }: OpeningExplorerProps) {
+export default function OpeningExplorer({ fen, onPlayMove, className = "", moveList }: OpeningExplorerProps) {
   const [source, setSource] = useState<OpeningExplorerSource>("lichess");
   const { data, status, error } = useOpeningExplorer(fen, source);
   const [, side, , , , number] = fen.split(" ");
@@ -48,7 +49,7 @@ export default function OpeningExplorer({ fen, onPlayMove, className = "" }: Ope
       {status === "loading" && <p role="status">Loading opening statistics…</p>}
       {status === "error" && <p role="alert">{error}</p>}
       {data && status === "success" && (
-        <Continuations key={source + fen} data={data} onPlayMove={onPlayMove}
+        <Continuations key={source + fen} data={data} onPlayMove={onPlayMove} moveList={moveList}
           prefix={number + (side === "b" ? "…" : ".")} side={side === "b" ? "Black" : "White"} />
       )}
       <small>Statistics from Lichess Opening Explorer</small>
@@ -56,7 +57,8 @@ export default function OpeningExplorer({ fen, onPlayMove, className = "" }: Ope
   );
 }
 
-function Continuations({ data, side, prefix, onPlayMove }: {
+function Continuations({ data, side, prefix, onPlayMove, moveList }: {
+  moveList?: boolean;
   data: OpeningExplorerData;
   side: string;
   prefix: string;
@@ -65,6 +67,27 @@ function Continuations({ data, side, prefix, onPlayMove }: {
   const [index, select] = useState(0);
   const current = data.moves[index];
   const total = games(data);
+  if (moveList) return <>
+    <div className={css.row}><strong>{prefix} {side} to move</strong><small>{counts.format(total)} games</small></div>
+    {current ? <>
+      <div className={css.moveList} role="group" aria-label="Popular moves">
+        {data.moves.map((move, i) => (
+          <button key={move.uci} type="button" data-active={index === i}
+            title={`Play ${prefix} ${move.san}`}
+            onMouseEnter={() => select(i)} onFocus={() => select(i)}
+            onClick={() => onPlayMove(move.uci)}>
+            <b>{move.san}</b>
+            <small>{counts.format(games(move))} · {total ? Math.round(games(move) * 100 / total) : 0}%</small>
+            <ResultsBar result={move} compact />
+          </button>
+        ))}
+      </div>
+      <div aria-live="polite">
+        <strong>{current.opening?.name ?? data.opening?.name ?? current.san}</strong>
+        <small className="block">{counts.format(games(current))} games · Avg. rating {current.averageRating || "—"}</small>
+      </div>
+    </> : <p>No opening statistics available for further moves.</p>}
+  </>;
   return <>
     <div className={css.stack}>
       <div className={css.row}><strong>{side} to move</strong><small>{counts.format(total)} games</small></div>

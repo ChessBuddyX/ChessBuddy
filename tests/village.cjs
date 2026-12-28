@@ -13,7 +13,8 @@ const { PuzzleHouseArt, states } = require("../src/app/components/puzzles/Puzzle
 const LevelUnlock = require("../src/app/components/puzzles/LevelUnlock.tsx").default;
 const Achievements = require("../src/app/(main)/dashboard/Achievements.tsx").default;
 const { chapterThemes } = require("../src/app/themes.ts");
-const { chapterPieces } = require("../src/app/components/chess/ChapterPieces.tsx");
+const { chapterPieces, piecesFor } = require("../src/app/components/chess/ChapterPieces.tsx");
+const { sets } = require("../src/app/components/chess/PieceArt.tsx");
 const { ChapterReward } = require("../src/app/components/chess/ChapterReward.tsx");
 const { PawnJourney } = require("../src/app/components/puzzles/EternalPawn.tsx");
 const { boardReaction } = require("../src/app/components/useToTReaction.ts");
@@ -74,6 +75,22 @@ test("the traveling pawn changes at each chapter entrance and promotes only afte
     assert.equal(html.includes('data-stage="queen"'), completed === 26);
     assert.equal(html.split('disabled=""').length - 1, chapters.filter(c => c.first > completed + 1).length);
     assert.ok(html.includes(active ? active.story : "Promoted queen"));
+  }
+});
+
+test("all fourteen selectable piece sets render both colors without chapter rewards", () => {
+  const names = new Set(sets.map(set => set.name));
+  assert.equal(names.size, 14);
+  assert.ok(!names.has("Cathedral") && !names.has("Nordic"));
+  for (const set of sets) {
+    const pieces = piecesFor(set);
+    for (const color of ["w", "b"]) {
+      for (const kind of "PNBRQK") {
+        const html = renderToStaticMarkup(createElement(pieces[color + kind]));
+        assert.ok(html.includes('data-art="' + set.name + '"'));
+        assert.doesNotMatch(html, /undefined|NaN/);
+      }
+    }
   }
 });
 

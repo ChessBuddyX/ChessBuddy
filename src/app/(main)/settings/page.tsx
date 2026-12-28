@@ -1,37 +1,89 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { themes, chapterThemes } from "@/app/themes";
 import { chapters } from "@/app/components/puzzles/village";
 import { ChapterReward } from "@/app/components/chess/ChapterReward";
 import { useTheme } from "@/app/useTheme";
+import { sets, kinds, Piece } from "@/app/components/chess/PieceArt";
+import { availableBuddy, selectBuddy, useBuddy, useBuddyProgress } from "@/app/components/useBuddy";
+import { heroes } from "@/app/test/WarriorArt";
+import { Buddy } from "@/app/components/ToTChat";
+import { setToTSize, useToTSize } from "@/app/components/useToTSize";
+import buddy from "@/app/components/ToTChat.module.css";
 
 const panel = "min-w-0 rounded-xl bg-surface p-4 sm:p-5 xl:p-6";
 
 export default function SettingsPage() {
-  const [completed, setCompleted] = useState<number>();
-  const [failed, setFailed] = useState(false);
-  const [retry, setRetry] = useState(0);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    fetch("/api/puzzles/progress?view=themes", { signal: controller.signal })
-      .then(response => {
-        if (!response.ok) throw new Error("Unable to load progress");
-        return response.json();
-      })
-      .then(data => { if (!controller.signal.aborted) setCompleted(data.completedLevels); })
-      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
-    return () => controller.abort();
-  }, [retry]);
+  const [tab, setTab] = useState("Themes");
+  const { completed, failed, retry } = useBuddyProgress(true);
 
   return (
     <div className="mx-auto max-w-6xl space-y-5 px-4 py-6 text-sm sm:px-8">
       <h1 className="text-xl font-bold sm:text-2xl">Settings</h1>
-      {failed ? <p role="alert">Couldn’t load your themes. <button className="text-gold underline"
-        onClick={() => { setFailed(false); setRetry(value => value + 1); }}>Try again</button></p>
+      <div className="flex max-w-sm rounded-2xl p-1.5 shadow-(--neo-inset)" role="group" aria-label="Settings sections">
+        {["Themes", "Buddies"].map(name => (
+          <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}
+            className="min-h-11 flex-1 cursor-pointer rounded-xl font-semibold text-muted aria-pressed:bg-(--neo-base) aria-pressed:text-primary aria-pressed:shadow-(--neo-small)">
+            {name}
+          </button>
+        ))}
+      </div>
+      {tab === "Buddies" ? <BuddySettings completed={completed} failed={failed} retry={retry} /> : failed ? <p role="alert">Couldn’t load your themes. <button className="text-gold underline"
+        onClick={retry}>Try again</button></p>
         : completed === undefined ? <p role="status">Loading settings…</p> : <ThemeSettings completed={completed} />}
     </div>
+  );
+}
+
+const buddies = [
+  { name: "ToT", story: "Your original chess clock companion, ready to think through every move with you." },
+  ...heroes,
+];
+
+function BuddySettings({ completed, failed, retry }: ReturnType<typeof useBuddyProgress>) {
+  const saved = useBuddy();
+  const active = availableBuddy(buddies.find(b => b.name === saved)?.name ?? "ToT", completed);
+  const size = useToTSize();
+  return (
+    <>
+    <section className={panel + " grid max-w-2xl items-center gap-6 sm:grid-cols-[9rem_1fr]"} aria-label="Buddy preview">
+      <div className="grid h-36 place-items-center rounded-2xl shadow-(--neo-inset)">
+        <div className={buddy.preview}><Buddy name={active} mood="idle" /></div>
+      </div>
+      <div>
+        <div className="flex justify-between font-semibold">
+          <label htmlFor="tot-size">Buddy size</label>
+          <output htmlFor="tot-size" className="text-primary">{size}%</output>
+        </div>
+        <input id="tot-size" type="range" min="75" max="150" step="5" value={size}
+          aria-valuetext={size + "%"} onChange={event => setToTSize(event.target.valueAsNumber)}
+          className="h-11 w-full cursor-pointer accent-primary" />
+        <p className="text-muted">Adjust the floating chess coach on this device.</p>
+        <button onClick={() => setToTSize(100)} disabled={size === 100}
+          className="mt-2 min-h-10 cursor-pointer font-semibold text-primary disabled:opacity-50">Reset to 100%</button>
+      </div>
+    </section>
+    <h2 className="text-lg font-semibold">Choose your buddy</h2>
+    {failed && <p role="alert">Couldn’t check achievements. <button className="text-gold underline" onClick={retry}>Try again</button></p>}
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {buddies.map(({ name, story }) => {
+        const locked = availableBuddy(name, completed) !== name;
+        return <button key={name} disabled={locked} aria-label={name} aria-pressed={active === name}
+          aria-describedby={name.replaceAll(" ", "-")} onClick={() => selectBuddy(name)}
+          className={panel + " flex cursor-pointer flex-col items-center gap-2 text-center shadow-(--neo-small) aria-pressed:ring-2 aria-pressed:ring-primary disabled:cursor-not-allowed"}>
+          <span className={"grid size-32 place-items-center " + (locked ? "grayscale" : "")}><Buddy name={name} mood="idle" /></span>
+          <strong className="text-base">{name}</strong>
+          <span id={name.replaceAll(" ", "-")} className="flex flex-1 flex-col gap-3">
+            <span className="text-muted">{story}</span>
+            <span className="mt-auto font-semibold text-primary">{locked
+              ? completed === undefined && !failed ? "Checking achievement…" : "Locked · Earn The Eternal Pawn achievement"
+              : active === name ? "Selected" : "Select"}</span>
+          </span>
+        </button>;
+      })}
+    </div>
+    </>
   );
 }
 
@@ -67,11 +119,23 @@ function ThemeSettings({ completed }: { completed: number }) {
         <label className="grid gap-2 font-semibold">
           Chess pieces
           <select className="w-full min-w-0" value={pieceTheme?.name ?? ""}
-            onChange={event => setPieceTheme(unlocked(event.target.value))}>
+            onChange={event => setPieceTheme(sets.find(set => set.name === event.target.value) ?? unlocked(event.target.value))}>
             <option value="">Standard pieces</option>
-            {options}
+            <optgroup label="Piece sets">
+              {sets.map(set => <option key={set.name} value={set.name}>{set.name}</option>)}
+            </optgroup>
+            <optgroup label="Chapter pieces">{options}</optgroup>
           </select>
         </label>
+        {pieceTheme && "Art" in pieceTheme && (
+          <div className="grid grid-cols-6 overflow-hidden rounded-xl sm:col-span-2 sm:mx-auto sm:w-96" role="img" aria-label={pieceTheme.name + " pieces"}>
+            {[...kinds, ...kinds.map(kind => kind.toLowerCase())].map((code, i) => (
+              <span key={code} className="aspect-square" style={{ backgroundColor: theme.board[(i + Math.floor(i / kinds.length)) % 2] }}>
+                <Piece set={pieceTheme} code={code} />
+              </span>
+            ))}
+          </div>
+        )}
       </section>
       <section className={panel} aria-labelledby="chapter-themes">
         <h2 id="chapter-themes" className="font-semibold">Chapter themes &amp; pieces</h2>

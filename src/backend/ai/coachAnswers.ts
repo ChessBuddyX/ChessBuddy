@@ -3,6 +3,7 @@ import { connectDB } from "@/backend/lib/mongodb";
 import Game from "@/backend/models/Game";
 import Progress from "@/backend/models/UserPuzzleProgress";
 import User from "@/backend/models/User";
+import { buddyExamples, greetings, type BuddyName } from "@/app/buddyChat";
 
 // Normalize for matching only. Keep the original question for chess notation and other languages.
 export function normalizeQuestion(question: string) {
@@ -12,18 +13,47 @@ export function normalizeQuestion(question: string) {
     .replace(/^(?:please|pls|plz) | (?:please|pls|plz|thanks|only)$/g, "");
 }
 
-export function conversationReply(text: string) {
-  if (!text || /^(?:hiya|howdy|sup|whats up|wassup|whats good)$/.test(text)) return "Hey! How can I help?";
+const casualLines = {
+  ToT: ["I’m doing well, thanks! How are you?", "You’re welcome!", "See you next time!"],
+  "The Eternal Pawn": ["Ready for the toughest challenge. How are you?", "Glad to stand beside you.", "Play boldly, my friend!"],
+  "Ember Fox": ["Already plotting my next trick. You?", "Our little secret.", "Keep them guessing!"],
+  Frostwing: ["I’m glad you’re here. How are you feeling?", "Anytime. I’m glad I could help.", "Take care of yourself."],
+  "Iron Rook": ["I’m SO happy you asked! How are you?", "Oh wow, I helped! You’re welcome!", "I’ll miss you! Come back soon!"],
+  "Jade Ronin": ["At peace. You?", "Of course.", "Go well."],
+  "War Fan": ["Restless. Let’s get to the board.", "Good. Now put it to use.", "Fine. Stay sharp."],
+};
+
+export function conversationReply(text: string, buddy: BuddyName = "ToT") {
+  const [status, thanks, bye] = casualLines[buddy];
+  if (buddy !== "ToT") {
+    const example = buddyExamples[buddy];
+    if (/^i (?:just )?(?:hung|lost|blundered) my queen(?: again)?$/.test(text)) return example.loss;
+    if (/^i (?:just )?won(?: (?:my|the|a) game)?$/.test(text)) return example.win;
+    if (/^(?:ok|okay|cool|great|got it|nice)$/.test(text)) return {
+      "The Eternal Pawn": "Onward, then!", "Ember Fox": "Now you’re in on it.",
+      Frostwing: "Glad that clicked for you.", "Iron Rook": "YES! You got it!",
+      "Jade Ronin": "Good.", "War Fan": "Right. Let’s move.",
+    }[buddy];
+  }
+  if (!text || /^(?:hiya|howdy|sup|whats up|wassup|whats good)$/.test(text)) return buddy === "ToT" ? "Hey! How can I help?" : greetings[buddy];
   if (/^(?:how (?:are|r) (?:you|u)(?: doing)?(?: today)?|hows it going|how do you do)$/.test(text))
-    return "I’m doing well, thanks! How are you?";
+    return status;
   if (/^(?:who are you|what(?:s| is) (?:your|ur) name|(?:your|ur) name|what are you)$/.test(text))
-    return "I’m ToT, your ChessBuddy coach.";
+    return `I’m ${buddy}, your ChessBuddy coach.`;
   if (/^(?:what(?:s| is) )?(?:your|ur) (?:puzzle )?rating$/.test(text)) return "I don’t have a rating of my own.";
-  if (/^(?:thanks|thank you|thank you so much|thx|ty|thanks a lot)$/.test(text)) return "You’re welcome!";
-  if (/^(?:bye|goodbye|see you|good night)$/.test(text)) return "See you next time!";
+  if (/^(?:thanks|thank you|thank you so much|thx|ty|thanks a lot)$/.test(text)) return thanks;
+  if (/^(?:bye|goodbye|see you|good night)$/.test(text)) return bye;
   if (/^(?:ok|okay|cool|great|got it|nice)$/.test(text)) return "👍";
   if (/^(?:help|what can you do|can you help me)$/.test(text))
-    return "I can explain chess, check your stats, or help you decide what to practice.";
+    return {
+      ToT: "I can explain chess, check your stats, or help you decide what to practice.",
+      "The Eternal Pawn": "Bring me your toughest position. We’ll break it down move by move until you can explain the plan yourself.",
+      "Ember Fox": "Let’s hunt for a trick. Show me a position or ask which tactics slip past you.",
+      Frostwing: "Of course. Tell me where you feel stuck and we’ll work through it together.",
+      "Iron Rook": "Oh, pick me! I can explain moves, check your stats and help you train!",
+      "Jade Ronin": "Moves, patterns, practice. Choose one.",
+      "War Fan": "Give me the move that’s driving you mad. Let’s find the flaw.",
+    }[buddy];
   const fragment = text.match(/^(?:what(?:s| is) |what do you mean by )?(?:my )?([a-z])$/);
   if (fragment) return `What do you mean by “${fragment[1]}”?`;
 }

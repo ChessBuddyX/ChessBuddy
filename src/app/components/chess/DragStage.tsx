@@ -2,6 +2,8 @@ import { useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import type { Square } from "chess.js";
 import { defaultPieces } from "react-chessboard";
+import { useTheme } from "../../useTheme";
+import { piecesFor } from "./ChapterPieces";
 import s from "./DragStage.module.css";
 
 type Drag = {
@@ -62,7 +64,9 @@ export default function DragStage({ children, drop, className }: {
     if (to && to !== drag.from) drop(to, drag.code, drag.from);
   }
 
-  const Icon = ghost && defaultPieces[(ghost.code === ghost.code.toUpperCase() ? "w" : "b") + ghost.code.toUpperCase()];
+  const { pieceTheme } = useTheme();
+  const army = pieceTheme ? piecesFor(pieceTheme) : defaultPieces;
+  const Icon = ghost && army[(ghost.code === ghost.code.toUpperCase() ? "w" : "b") + ghost.code.toUpperCase()];
   return (
     <div className={className} onPointerDown={start} onPointerMove={move} onPointerUp={finish}
       onPointerCancel={finish} onLostPointerCapture={finish}

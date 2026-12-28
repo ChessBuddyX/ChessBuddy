@@ -12,6 +12,30 @@
   overflow-wrap: anywhere;
 }
 .explorer { box-shadow: none; }
+.moveList { display: grid; gap: 12px; container-type: inline-size; }
+.moveList button {
+  display: grid;
+  grid-template-columns: 26% minmax(0, 1fr);
+  gap: 3px 8px;
+  padding: 8px 3cqw;
+  text-align: left;
+}
+.moveList button b { font: bold 16px monospace; color: inherit; }
+.moveList button small { font-size: 10px; }
+.moveList button[data-active=true] {
+  box-shadow: var(--neo-inset);
+  background: color-mix(in srgb, var(--primary) 8%, var(--neo-base));
+  color: var(--primary);
+}
+.moveResults {
+  grid-area: 1 / 2 / 3 / 3;
+  align-self: center;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 6px;
+}
+.moveResults .bar { margin: 0; }
+.moveResults .legend span { color: var(--foreground); font-size: clamp(10px, 3.2cqw, 12px); }
 .panel :is(button,select) {
   background: var(--neo-base);
   border-radius: 12px;
@@ -45,11 +69,18 @@
 .panel button:enabled:active, .tiles button[data-active=true] { box-shadow: var(--neo-inset); color: var(--primary); }
 .legend { font-size: 11px; gap: 3px; }
 .legend span:nth-child(2) { color: var(--muted); }
-.legend span:last-child { color: var(--purple); }
-.bar { display: flex; margin-top: 6px; height: 8px; border-radius: 8px; overflow: hidden; box-shadow: var(--neo-inset); }
-.bar span:first-child { background: light-dark(#bd955b, #f5e9d1); }
-.bar span:nth-child(2) { background: color-mix(in srgb,var(--muted) 55%, transparent); }
-.bar span:last-child { background: var(--purple); }
+.bar {
+  display: flex;
+  margin-top: 6px;
+  height: 24px;
+  padding: 5px;
+  border-radius: 20px;
+  box-shadow: var(--neo-inset);
+  background: var(--neo-base);
+}
+.bar span { background: #888; box-shadow: inset 0 2px 3px #ffffff50, inset 0 -2px 3px #0004; }
+.bar span:first-child { background: white; border-radius: 14px 0 0 14px; }
+.bar span:last-child { background: black; border-radius: 0 14px 14px 0; }
 
 /* Ranked continuations, trap queue and guided review. */
 .panel :is(strong,b) svg { display: inline; vertical-align: -2px; margin-right: 3px; }

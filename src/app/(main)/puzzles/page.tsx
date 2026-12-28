@@ -3,7 +3,7 @@
 import styles from "./Puzzles.module.css";
 import axios from "axios";
 import Link from "next/link";
-import { Chess } from "chess.js";
+import { Chess, type Square } from "chess.js";
 import {
   ArrowRight,
   ChevronDown,
@@ -16,6 +16,7 @@ import {
   LoaderCircle,
   Play,
   RotateCcw,
+  ScanSearch,
 } from "lucide-react";
 
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
@@ -60,6 +61,17 @@ type LevelCelebration = {
   attempts?: number;
   hints?: number;
 };
+
+function analysisQuery(puzzle: PuzzleData, side: "white" | "black") {
+  const fen = puzzle.initialFen || puzzle.fen;
+  if (fen === puzzle.fen || !puzzle.lastMove) return { fen, side };
+
+  const { from, to } = puzzle.lastMove;
+  // Puzzle records keep only the two squares, so recover any promotion from the resulting board.
+  const promotion = /[18]$/.test(to) && new Chess(fen).get(from as Square)?.type === "p"
+    ? new Chess(puzzle.fen).get(to as Square)?.type ?? "q" : "";
+  return { fen, side, move: from + to + promotion };
+}
 
 function PuzzlesPageContent() {
   const searchParams = useSearchParams();
@@ -1360,6 +1372,13 @@ function PuzzlesPageContent() {
                     className={isPracticePuzzle ? `${styles.controls} ${styles.console}` : styles.controls}
                   >
                     <div className={isPracticePuzzle ? styles.consoleGroup : "shrink-0 border-b border-border p-4"}>
+                      <div className={styles.puzzleHeading}>
+                        <strong>{isDailyPuzzle ? "Daily puzzle" : "Practice puzzle"}</strong>
+                        <Link href={{ pathname: "/analysis", query: analysisQuery(puzzle, orientation) }}
+                          prefetch={false} title="Open puzzle in analysis">
+                          <ScanSearch size={16} aria-hidden /> Analysis
+                        </Link>
+                      </div>
                       {puzzle.reviewDay && <p className="mb-2 text-xs font-semibold text-gold">Spaced review · Day {puzzle.reviewDay}</p>}
                       {isPracticeBoard && currentPracticeIndex >= 0 && (
                         <p className={styles.location}>

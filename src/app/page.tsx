@@ -8,7 +8,7 @@ import Link from "next/link";
 import type { CSSProperties, PointerEvent } from "react";
 import { useEffect, useRef, useState } from "react";
 import { useTheme } from "./useTheme";
-import { chapterPieces } from "./components/chess/ChapterPieces";
+import { piecesFor } from "./components/chess/ChapterPieces";
 import MobileHero from "@/app/components/home/MobileHero";
 import { useMediaQuery } from "@/app/hooks/useMediaQuery";
 import HomeDiscoveryLab from "@/app/components/home/HomeDiscoveryLab";
@@ -847,7 +847,7 @@ export default function Home() {
                   const row = Math.floor(index / 8);
                   const col = index % 8;
                   const isWhite = piece === piece.toUpperCase();
-                  const Piece = pieceTheme && chapterPieces[pieceTheme.chapter][(isWhite ? "w" : "b") + piece.toUpperCase()];
+                  const Piece = pieceTheme && piecesFor(pieceTheme)[(isWhite ? "w" : "b") + piece.toUpperCase()];
                   const destination = squareFor(index);
                   const isMoving =
                     currentState.to === destination && currentPly > 0;

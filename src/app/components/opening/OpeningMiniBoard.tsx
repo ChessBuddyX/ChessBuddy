@@ -4,7 +4,7 @@ import { useMemo } from "react";
 import { Chess } from "chess.js";
 import { defaultPieces } from "react-chessboard";
 import { useTheme } from "../../useTheme";
-import { chapterPieces } from "../chess/ChapterPieces";
+import { piecesFor } from "../chess/ChapterPieces";
 
 interface OpeningMiniBoardProps {
   pgn: string;
@@ -20,7 +20,7 @@ export default function OpeningMiniBoard({
   className = "",
 }: OpeningMiniBoardProps) {
   const { theme, matchBoard, chapterTheme, pieceTheme } = useTheme();
-  const pieces = pieceTheme ? chapterPieces[pieceTheme.chapter] : defaultPieces;
+  const pieces = pieceTheme ? piecesFor(pieceTheme) : defaultPieces;
   const lightSquareColor = matchBoard
     ? theme.board[0]
     : "var(--board-light, #F0D9B5)";

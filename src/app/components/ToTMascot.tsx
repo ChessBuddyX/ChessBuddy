@@ -23,7 +23,7 @@ export interface DgtPalette {
   barTwo: string;
 }
 
-function getMoodClass(mood: MascotMood): string {
+export function getMoodClass(mood: MascotMood): string {
   switch (mood) {
     case "thinking":
       return css.animThinking;

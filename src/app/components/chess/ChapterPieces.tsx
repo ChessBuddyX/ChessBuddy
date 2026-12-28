@@ -1,6 +1,8 @@
 import { useId, type CSSProperties } from "react";
 import type { PieceRenderObject } from "react-chessboard";
 import { chapterThemes, type ChapterTheme } from "@/app/themes";
+import type { PieceTheme } from "@/app/useTheme";
+import { Piece, sets } from "./PieceArt";
 
 const kinds = ["P", "N", "B", "R", "Q", "K"] as const;
 type Kind = (typeof kinds)[number];
@@ -199,13 +201,14 @@ export function ChapterPiece({ theme, white, kind, style }: {
   );
 }
 
-function createArmy(theme: ChapterTheme): PieceRenderObject {
+function createArmy(theme: PieceTheme): PieceRenderObject {
   const pieces: PieceRenderObject = {};
   for (const side of ["w", "b"]) {
     for (const kind of kinds) {
-      pieces[side + kind] = props => (
-        <ChapterPiece theme={theme} white={side === "w"} kind={kind} style={props?.svgStyle} />
-      );
+      const code = side === "w" ? kind : kind.toLowerCase();
+      pieces[side + kind] = props => "chapter" in theme
+        ? <ChapterPiece theme={theme} white={side === "w"} kind={kind} style={props?.svgStyle} />
+        : <Piece set={theme} code={code} style={props?.svgStyle} />;
     }
   }
   return pieces;
@@ -214,3 +217,9 @@ function createArmy(theme: ChapterTheme): PieceRenderObject {
 export const chapterPieces = Object.fromEntries(
   chapterThemes.map(theme => [theme.chapter, createArmy(theme)]),
 ) as Record<Chapter, PieceRenderObject>;
+
+const standardPieces = Object.fromEntries(sets.map(set => [set.name, createArmy(set)]));
+
+export function piecesFor(theme: PieceTheme) {
+  return "chapter" in theme ? chapterPieces[theme.chapter] : standardPieces[theme.name];
+}

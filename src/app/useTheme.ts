@@ -4,9 +4,11 @@ import { useEffect, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import { chapterThemes, themeKey, themes, type ChapterTheme } from "./themes";
 import { chapters } from "./components/puzzles/village";
+import { sets, type PieceSet } from "./components/chess/PieceArt";
 
 type Theme = (typeof themes)[number];
-type Settings = { theme: Theme; matchBoard: boolean; chapterTheme?: ChapterTheme; pieceTheme?: ChapterTheme };
+export type PieceTheme = ChapterTheme | PieceSet;
+type Settings = { theme: Theme; matchBoard: boolean; chapterTheme?: ChapterTheme; pieceTheme?: PieceTheme };
 
 const defaults: Settings = { theme: themes[0], matchBoard: true };
 let current = defaults;
@@ -30,7 +32,8 @@ async function restore(authPage: boolean) {
     const theme = themes.find((item) => item.name === saved?.name);
     // Legacy settings stored matchBoard=false even when no palette was chosen.
     const standard = theme ? { theme, matchBoard: saved.boardMode !== "manual" } : defaults;
-    apply(standard);
+    const freeSet = sets.find(item => item.name === saved?.pieces);
+    apply({ ...standard, pieceTheme: freeSet });
     const chapterTheme = chapterThemes.find(item => item.chapter === saved?.chapter);
     // Older saves paired the pieces with the board. An explicit null now means standard pieces.
     const pieceTheme = saved?.pieces === undefined ? chapterTheme
@@ -44,7 +47,7 @@ async function restore(authPage: boolean) {
     const earned = (item?: ChapterTheme) =>
       chapters.some(c => c.number === item?.chapter && completedLevels >= c.last) ? item : undefined;
     if (!controller.signal.aborted) {
-      apply({ ...standard, chapterTheme: earned(chapterTheme), pieceTheme: earned(pieceTheme) });
+      apply({ ...standard, chapterTheme: earned(chapterTheme), pieceTheme: freeSet ?? earned(pieceTheme) });
     }
   } catch {
     // An offline device can continue using the standard palette.
@@ -83,7 +86,8 @@ function save(settings: Settings) {
       name: settings.theme.name,
       boardMode: settings.matchBoard ? "theme" : "manual",
       chapter: settings.chapterTheme?.chapter,
-      pieces: settings.pieceTheme?.chapter ?? null,
+      pieces: settings.pieceTheme && "chapter" in settings.pieceTheme
+        ? settings.pieceTheme.chapter : settings.pieceTheme?.name ?? null,
       matchBoard: settings.matchBoard,
     }));
   } catch {
@@ -100,7 +104,7 @@ export function useTheme() {
     standardMatch: settings.matchBoard,
     matchBoard: !!settings.chapterTheme || settings.matchBoard,
     setChapterTheme: (chapterTheme?: ChapterTheme) => save({ ...current, chapterTheme }),
-    setPieceTheme: (pieceTheme?: ChapterTheme) => save({ ...current, pieceTheme }),
+    setPieceTheme: (pieceTheme?: PieceTheme) => save({ ...current, pieceTheme }),
     setTheme: (theme: Theme) => save({ ...current, theme, chapterTheme: undefined }),
     setMatchBoard: (matchBoard: boolean) => save({ ...current, matchBoard }),
   };

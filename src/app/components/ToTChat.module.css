@@ -1,3 +1,76 @@
+.journal {
+  position: fixed;
+  inset: auto 12px 12px auto;
+  margin: 0;
+  width: 23rem;
+  height: 34rem;
+  max-width: calc(100% - 24px);
+  max-height: calc(100dvh - 24px);
+  background: transparent;
+  color: var(--foreground);
+  padding: 44px 22px 14px;
+  border: 0;
+  overflow: visible;
+  flex-direction: column;
+  font: 500 14px/1.5 var(--font-geist-sans), sans-serif;
+  isolation: isolate;
+}
+.journal:popover-open { display: flex; }
+.journal::before {
+  content: "";
+  position: absolute;
+  inset: 44px 0 0;
+  z-index: -1;
+  border-radius: 55px 55px 24px 24px;
+  background: var(--neo-base);
+  box-shadow: var(--neo-raised), var(--neo-inset);
+}
+.journal button { display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.journal button:disabled { opacity: .45; cursor: default; }
+.handle, .resize { display: flex; align-items: center; color: var(--muted); touch-action: none; user-select: none; }
+.handle { flex: none; height: 62px; justify-content: space-between; cursor: grab; }
+.handle:active { cursor: grabbing; }
+.handle button { width: 31px; height: 36px; }
+.handle button:hover { color: var(--foreground); }
+.portrait { position: absolute; top: 0; left: 50%; translate: -50%; width: 100px; height: 100px; }
+.person { display: flex; gap: 16px; align-items: center; justify-content: center; margin-bottom: 14px; }
+.person h2 { font-weight: 700; font-size: 17px; letter-spacing: -.035em; }
+.person button, .compose button {
+  color: var(--primary);
+  background: var(--neo-base);
+  box-shadow: var(--neo-small);
+  border-radius: 50%;
+  padding: 7px;
+}
+.person button:active { box-shadow: var(--neo-inset); }
+.log { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 12px 8px; }
+.question, .reply { border-left: 3px solid var(--border); padding-left: 14px; margin-bottom: 16px; }
+.reply { border-color: var(--primary); }
+.log small { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; font-weight: 650; }
+.log p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.reply p { font: 17px/1.45 Georgia, serif; }
+.log button { color: var(--primary); text-align: left; padding: 7px 0; font-size: 13px; }
+.log button:hover { text-decoration: underline; }
+.compose { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--border); padding: 10px 0; margin-top: 10px; }
+.compose input { flex: 1; min-width: 0; font-size: 16px; background: transparent; }
+.compose input:focus-visible { outline: none; }
+.compose input:focus::placeholder { color: var(--foreground); }
+.compose button { padding: 10px; color: var(--primary-foreground); background: var(--primary); }
+.resize { position: absolute; right: 1px; bottom: 0; width: 28px; height: 28px; justify-content: center; cursor: nwse-resize; }
+@media (max-height: 450px) {
+  .handle { height: 32px; }
+  .portrait { width: 70px; height: 70px; }
+  .person { margin-bottom: 3px; }
+  .compose { padding: 4px 0; margin-top: 2px; }
+}
+.launcher, .preview {
+  width: calc(3rem * var(--tot-scale, 1));
+  aspect-ratio: 1;
+}
+@media (min-width: 40rem) {
+  .launcher, .preview { width: calc(3.5rem * var(--tot-scale, 1)); }
+}
+
 .placed {
   --edge-x: max(var(--tot-margin), env(safe-area-inset-left), env(safe-area-inset-right));
   --edge-y: max(var(--tot-margin), env(safe-area-inset-top), env(safe-area-inset-bottom));

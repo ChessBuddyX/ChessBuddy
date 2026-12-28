@@ -3,7 +3,8 @@
   .mobileGame {
     --game-top: max(0px, env(safe-area-inset-top));
     --game-bottom: env(safe-area-inset-bottom);
-    --tools-height: 56px;
+    --buddy-size: calc(44px * var(--tot-scale, 1));
+    --tools-height: max(56px, var(--buddy-size) + 4px);
   }
   .mobileGame main:has(.viewport) { padding-top: 0; }
   .mobileGame header:global(.cb-nav) {
@@ -22,9 +23,9 @@
   /* Keep a manually dragged launcher at the user's chosen position. */
   .mobileGame button[popovertarget="tot-chat"]:not([style*="--tot-x"]) {
     right: calc(2px + env(safe-area-inset-right));
-    bottom: calc(var(--game-bottom) + (var(--tools-height) - 44px) / 2);
-    width: 44px;
-    height: 44px;
+    bottom: calc(var(--game-bottom) + (var(--tools-height) - var(--buddy-size)) / 2);
+    width: var(--buddy-size);
+    height: var(--buddy-size);
     z-index: 50;
   }
 }
@@ -188,7 +189,7 @@
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0,1fr);
-  padding-right: 48px;
+  padding-right: calc(var(--buddy-size) + 4px);
   border-top: 1px solid var(--border);
 }
 .tools button {
