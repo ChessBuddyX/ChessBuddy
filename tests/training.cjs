@@ -354,12 +354,14 @@ test("daily training rotates actual missed positions, skips opponents and study 
   assert.notDeepEqual(tasks.map(t=>t.name).sort(),tomorrow.map(t=>t.name).sort());
   const { Plan } = require("../src/app/(main)/dashboard/Overview.tsx");
   const html = require("react-dom/server").renderToStaticMarkup(require("react").createElement(Plan, {data:{
-    activity:[{date:"2026-12-26", daily:true, practice:2, personal:1, games:1}], training:tasks, due:2,
+    activity:[{date:"2026-12-26", daily:true, practice:2, personal:1, games:1}],
+    training:tasks.map((task,slot) => ({ ...task, slot, done:false })), due:2,
   }}));
   assert.match(html, /Solve the daily puzzle/);
   assert.match(html, /Complete 3 houses · 3\/3/);
   assert.match(html, /Revisit 2 due puzzles/);
   assert.match(html, /2 of 5/);
+  assert.doesNotMatch(html, /Mark complete|Tick the square/);
   assert.doesNotMatch(html, /Review one of your games/);
 });
 
@@ -397,6 +399,10 @@ test("dashboard only includes the owner's available games and keeps raw engine l
   require("../src/backend/lib/mongodb.ts").connectDB = async () => {};
   require("../src/backend/lib/auth/withAuth.ts").withAuth = (handler) => handler;
   const { GET } = require("../src/app/api/dashboard/route.ts");
+  const TrainingDay = require("../src/backend/models/TrainingDay.ts").default;
+  TrainingDay.findOne = () => ({ lean: async () => null });
+  TrainingDay.findOneAndUpdate = (_, update) => ({ lean: async () => update.$setOnInsert });
+  Game.findOne = () => ({ select() { return this; }, lean: async () => null });
   const { review } = fixture();
   review.reviewedAt = new Date();
   const query = (data) => ({ lean: async () => data, select() { return this; }, sort() { return this; } });
@@ -408,6 +414,7 @@ test("dashboard only includes the owner's available games and keeps raw engine l
   Review.find = owned([review, { ...review, gameId: String(new Types.ObjectId()) }]);
   const today = review.reviewedAt.toISOString().slice(0,10);
   Progress.findOne = owned({ puzzleRating: 700, personalSolves: [],
+    practiceQueue: { rated: true, batchNumber: 5, completedPuzzleIds: ["a", "b"] },
     practiceDays: { [today]: 2 }, recallDays: new Map([[today, 1]]), dailyCompletions: [{dateKey:today}] });
   User.findById = () => query({ username: "Sam" });
   Puzzle.find = owned([{ availableHouse: 44, rating: 740 }]);
@@ -415,6 +422,7 @@ test("dashboard only includes the owner's available games and keeps raw engine l
   const data = await response.json();
   assert.equal(data.windows[9].games, 1);
   assert.equal(data.training.length, 2);
+  assert.ok(data.training.every(item => item.fen && !item.done && !("answer" in item)));
   assert.equal(data.windows[90].games, 1);
   assert.equal(data.activity.length, 90);
   assert.deepEqual(data.activity.at(-1), {date:today, practice:2, games:1, daily:true, personal:0, recalls:1});
@@ -422,5 +430,74 @@ test("dashboard only includes the owner's available games and keeps raw engine l
   assert.equal(data.recent.length, 1);
   assert.equal(data.nextHouse, 44);
   assert.equal(data.rating, 700);
+  assert.equal(data.completedLevels, 4);
   assert.doesNotMatch(JSON.stringify(data), /bestLineUci|solutionMoves|evaluationBeforeWhiteCp|clocks/);
+});
+
+test("training verifies moves per owner and UTC day, persists both checks and ignores repeats", async () => {
+  const TrainingDay = require("../src/backend/models/TrainingDay.ts").default;
+  const { assignedTraining } = require("../src/backend/lib/training/assignedTraining.ts");
+  const { POST } = require("../src/app/api/dashboard/route.ts");
+  const now = new Date();
+  const day = now.toISOString().slice(0,10);
+  let saved;
+  TrainingDay.findOne = key => ({ lean: async () => saved?.userId === key.userId ? saved : null });
+  TrainingDay.findOneAndUpdate = (key, update) => ({
+    lean: async () => saved = { ...key, ...update.$setOnInsert },
+  });
+  const match = query => {
+    if (query.userId !== saved.userId || query.day !== saved.day) return;
+    return saved.exercises.find((item,i) => query["exercises." + i + ".answer"] === item.answer);
+  };
+  TrainingDay.updateOne = async (query, update) => {
+    const item = match(query);
+    if (!item || item.completedAt) return { modifiedCount: 0 };
+    const path = "exercises." + saved.exercises.indexOf(item) + ".completedAt";
+    assert.equal(query[path], null);
+    item.completedAt = update.$set[path];
+    return { modifiedCount: 1 };
+  };
+  TrainingDay.exists = async query => !!match(query);
+  const initial = await assignedTraining(userId, now, dailyTraining([],buildInsights([],[],90,now),now), []);
+  assert.equal(initial.length, 2);
+  assert.notEqual(initial[0].fen, initial[1].fen);
+  const submit = (slot, move, owner = userId, date = day) =>
+    POST({ json: async () => ({ day: date, slot, move }) }, { userId: owner });
+  assert.equal((await submit(0, "a1a1", userId, "2000-01-01")).status, 409);
+  assert.equal((await submit(2, "a1a1")).status, 400);
+  assert.deepEqual(await (await submit(0, "a1a1")).json(), { solved: false });
+  assert.deepEqual(await (await submit(0, saved.exercises[0].answer, "other")).json(), { solved: false });
+  for (const slot of [0,1]) {
+    const answer = saved.exercises[slot].answer;
+    assert.deepEqual(await (await submit(slot, answer)).json(), { solved: true });
+    const timestamp = saved.exercises[slot].completedAt;
+    assert.ok(timestamp instanceof Date);
+    assert.deepEqual(await (await submit(slot, answer)).json(), { solved: true });
+    assert.equal(saved.exercises[slot].completedAt, timestamp);
+    const refreshed = await assignedTraining(userId, now, [], []);
+    assert.deepEqual(refreshed.map(item => item.done), [true, slot === 1]);
+    assert.ok(!JSON.stringify(refreshed).includes(answer));
+  }
+});
+
+test("a personal exercise uses the owner's reviewed position and keeps the answer private", async () => {
+  const Game = require("../src/backend/models/Game.ts").default;
+  const TrainingDay = require("../src/backend/models/TrainingDay.ts").default;
+  const { assignedTraining } = require("../src/backend/lib/training/assignedTraining.ts");
+  const fen = new Chess().fen();
+  Game.findOne = query => {
+    assert.deepEqual(query, { userId, _id: gameId });
+    return { select: () => ({ lean: async () => ({ nodes: { root: { fen } } }) }) };
+  };
+  TrainingDay.findOne = () => ({ lean: async () => null });
+  TrainingDay.findOneAndUpdate = (_, update) => ({ lean: async () => {
+    assert.equal(update.$setOnInsert.exercises[0].answer, "e2e4");
+    return update.$setOnInsert;
+  } });
+  const review = { gameId, playerColor: "white", moves: [{ ply: 1, bestMoveUci: "e2e4" }] };
+  const drill = { name: "Opening", reason: "Improve", href: "/games/" + gameId + "?nodeId=root" };
+  const [item] = await assignedTraining(userId, new Date(), [drill], [review]);
+  assert.equal(item.fen, fen);
+  assert.equal(item.done, false);
+  assert.ok(!("answer" in item));
 });

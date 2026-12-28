@@ -4,10 +4,13 @@ import {
     createContext,
     useCallback,
     useContext,
+    useEffect,
     useMemo,
     useSyncExternalStore,
     type ReactNode,
 } from "react";
+import Link from "next/link";
+import toast, { Toaster } from "react-hot-toast";
 
 import {
     reviewManager,
@@ -32,7 +35,7 @@ interface ReviewManagerContextValue {
 
     enqueueReview: (
         input: EnqueueReviewInput,
-    ) => ReviewJob;
+    ) => ReviewJob | undefined;
 
     cancelReview: (
         jobId: string,
@@ -93,12 +96,44 @@ export function ReviewManagerProvider({
         getServerSnapshot,
     );
 
+    useEffect(() => {
+        let previous = getSnapshot();
+        return subscribe(() => {
+            const current = getSnapshot();
+            for (const job of current) {
+                if (job.status !== "completed" || previous.includes(job)) continue;
+                toast.success(notification => (
+                    <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                        Game review complete
+                        <Link href={`/games/${encodeURIComponent(job.gameId)}/review`}
+                            onClick={() => toast.dismiss(notification.id)}
+                            className="font-semibold text-purple underline underline-offset-2">
+                            See game review
+                        </Link>
+                    </span>
+                ), { duration: 3000 });
+            }
+            previous = current;
+        });
+    }, []);
+
     // ----------------------------------------------
     // ENQUEUE
     // ----------------------------------------------
 
     const enqueueReview = useCallback(
         (input: EnqueueReviewInput) => {
+            // Read the live snapshot so rapid clicks cannot queue a third review.
+            const active = getSnapshot().filter(job => job.status === "running" || job.status === "queued");
+            const existing = active.find(job => job.gameId === input.gameId &&
+                job.mainlineSignature === input.mainlineSignature);
+            if (existing) return existing;
+            if (active.length >= 2) {
+                toast.error("Two reviews are processing. Start another when one finishes.", {
+                    id: "review-limit", duration: 3000,
+                });
+                return;
+            }
             return reviewManager.enqueue({
                 gameId: input.gameId,
                 depth: input.depth,
@@ -174,6 +209,9 @@ export function ReviewManagerProvider({
     return (
         <ReviewManagerContext.Provider value={value}>
             {children}
+            <Toaster position="top-center" toastOptions={{
+                style: { background: "var(--surface)", color: "var(--foreground)", border: "1px solid var(--border)" },
+            }} />
         </ReviewManagerContext.Provider>
     );
 }

@@ -168,6 +168,52 @@
   --purple: #94a3b8;
 }
 
+[data-theme="Hearthwood"] {
+  --background: #0d1918;
+  --surface: #152723;
+  --surface-elevated: #203832;
+  --foreground: #fff6df;
+  --muted: #b1c9bd;
+  --primary: #ffd483;
+  --purple: #96e1aa;
+}
+[data-theme="Dragonstone"] {
+  --background: #160f20;
+  --surface: #251735;
+  --surface-elevated: #392343;
+  --foreground: #fff4eb;
+  --muted: #d2bcd9;
+  --primary: #ffac70;
+  --purple: #dfa3ff;
+}
+[data-theme="Clockwork Foundry"] {
+  --background: #10181f;
+  --surface: #1b2832;
+  --surface-elevated: #253843;
+  --foreground: #fff5e7;
+  --muted: #b9c6ca;
+  --primary: #ffb176;
+  --purple: #79e1e1;
+}
+[data-theme="Astral Glass"] {
+  --background: #0c1124;
+  --surface: #151d39;
+  --surface-elevated: #222c52;
+  --foreground: #f4fbff;
+  --muted: #b5c6e4;
+  --primary: #94eaff;
+  --purple: #cbb0ff;
+}
+[data-theme="Eternal Crown"] {
+  --background: #190f21;
+  --surface: #2a1830;
+  --surface-elevated: #3d2441;
+  --foreground: #fff8e6;
+  --muted: #dcc6d4;
+  --primary: #ffdb81;
+  --purple: #f7ace0;
+}
+
 [data-theme]:not([data-theme="OG Purple"], [data-theme="Royal Gold"]) {
   --primary-foreground: var(--background);
   --border: color-mix(in srgb, var(--foreground) 15%, transparent);

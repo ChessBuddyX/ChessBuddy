@@ -1,4 +1,4 @@
-import { defaultPieces } from "react-chessboard";
+import type { PieceRenderObject } from "react-chessboard";
 import styles from "./CapturedPieces.module.css";
 
 export const pieceValues = [
@@ -41,13 +41,14 @@ export function summarizeCaptures(moves: readonly CaptureMove[], side: CaptureMo
 }
 
 type Props = {
+  pieces: PieceRenderObject;
   moves: readonly CaptureMove[];
   side: CaptureMove["color"];
   active: boolean;
   estimated: boolean;
 };
 
-export default function CapturedPieces({ moves, side, active, estimated }: Props) {
+export default function CapturedPieces({ pieces, moves, side, active, estimated }: Props) {
   const name = side === "w" ? "White" : "Black";
   const { groups, points } = summarizeCaptures(moves, side);
   return (
@@ -57,7 +58,7 @@ export default function CapturedPieces({ moves, side, active, estimated }: Props
         {!points && <span>No captures</span>}
         {groups.map(({ type, label, count, value }) => {
           if (!count) return null;
-          const Piece = defaultPieces[(side === "w" ? "b" : "w") + type.toUpperCase()];
+          const Piece = pieces[(side === "w" ? "b" : "w") + type.toUpperCase()];
           const description = `${label} × ${count} = ${count * value} points`;
           return (
             <span key={type} role="img" aria-label={description} title={description}>

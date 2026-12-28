@@ -1,0 +1,162 @@
+.token { display: block; width: 100%; aspect-ratio: 1; filter: drop-shadow(0 3px 3px #08021a66); }
+.token[data-stage="I"] { filter: sepia(.55) saturate(2) brightness(.86); }
+.token[data-stage="II"] { filter: drop-shadow(0 0 5px #f67346); }
+.token[data-stage="IV"] { filter: drop-shadow(0 0 6px #92efff); }
+.token:is([data-stage="V"], [data-stage="queen"]) { filter: sepia(.35) saturate(2.25) drop-shadow(0 0 7px #ffb35182); }
+
+.traveler {
+  width: clamp(4.4rem, 22vw, 6.25rem);
+  position: absolute;
+  top: 20%;
+  cursor: pointer;
+  color: #fff0b4;
+  text-shadow: 0 1px 4px #08021a;
+  font-size: .72rem;
+  line-height: 1.2;
+  font-weight: 600;
+  text-wrap: balance;
+}
+.traveler[data-left="true"] { left: calc(100% + clamp(.35rem, 3vw, 1rem)); }
+.traveler[data-left="false"] { right: calc(100% + clamp(.35rem, 3vw, 1rem)); }
+.traveler .token:not([data-stage="queen"]) {
+  scale: .7;
+  transform-origin: bottom center;
+}
+.traveler .token {
+  margin: 0 auto .36rem;
+  width: 70%;
+  background: radial-gradient(#ffe3a752, #241336bb 70%);
+  border-radius: 50%;
+  outline: 1px solid #ffe1a77a;
+  outline-offset: 2px;
+}
+.traveler:is(:hover,:focus-visible) .token { outline-color: #fff; }
+.journey { display: grid; gap: 1rem; text-align: center; width: 100%; }
+.journey strong { color: var(--gold); font-size: .95rem; }
+.journey p { font-size: .86rem; line-height: 1.45; color: var(--muted); text-wrap: pretty; margin-top: .3rem; }
+.steps {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: clamp(.35rem, 1.6vw, 1.5rem);
+  max-width: 36rem;
+  width: 100%;
+  justify-self: center;
+}
+.steps button {
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  gap: .45rem;
+  font-size: .73rem;
+  font-weight: 600;
+}
+.steps button > :last-child { display: flex; align-items: center; gap: .2rem; }
+.steps .token { border-radius: 50%; background: #292037; border: 1px solid #a787714f; padding: 5%; max-width: 5rem; }
+.steps button[aria-pressed=true] { color: var(--gold); }
+.steps button[aria-pressed=true] .token, .steps button:enabled:hover .token {
+  border-color: #fbd083;
+  box-shadow: inset 0 0 1rem #ffd9993d, 0 0 0 3px #d7963922;
+}
+.steps button:disabled { cursor: default; color: var(--muted); }
+.steps button:disabled .token { filter: grayscale(1); opacity: .38; }
+
+.mythic {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: 100%;
+  min-height: 100%;
+  overflow: hidden;
+  position: relative;
+  isolation: isolate;
+  border-radius: 1.15rem;
+  border: 3px solid transparent;
+  background: radial-gradient(ellipse at 50% 33%, #9f4f81, #382355 42%, #130d2b 80%) padding-box,
+    linear-gradient(145deg, #ffdead, #9d60ea, #ffbb65, #ffedb8, #9755d6, #ffbd65) border-box;
+  box-shadow: 0 .5rem 1.5rem #08021a40, 0 0 1.5rem #ffaf4726;
+}
+.sky { flex: 1 0 11.25rem; position: relative; display: grid; place-items: center; isolation: isolate; overflow: hidden; }
+button > .mythic .sky { flex-basis: 8rem; }
+button > .mythic .inscription { padding: .7rem; gap: .4rem; }
+button > .mythic .inscription strong { font-size: 1.12rem; }
+button > .mythic .inscription span:last-of-type { font-size: .8rem; }
+.sky > * { position: absolute; }
+.constellations { width: 100%; height: 100%; }
+.rays {
+  width: 100%;
+  aspect-ratio: 1;
+  background: repeating-conic-gradient(#ffbf6842 0deg 1deg, transparent 1deg 9deg, #ffc36c25 9deg 14deg, transparent 14deg 22.5deg);
+  mask-image: radial-gradient(black, transparent 70%);
+}
+.orbit {
+  height: min(78%, 13rem);
+  aspect-ratio: 1;
+  border: 1px solid #ffe19cba;
+  outline: 1px dashed #ffcb7c88;
+  outline-offset: .45rem;
+  border-radius: 50%;
+  box-shadow: 0 0 1rem #ffb65355, inset 0 0 2rem #ffbc6066;
+}
+.pawn, .queen { height: min(69%, 11rem); aspect-ratio: 1; }
+.pawn { opacity: 0; }
+.burst { opacity: 0; height: 110%; aspect-ratio: 1; background: radial-gradient(#fffbdc 10%, #ffdb7f 28%, transparent 68%); }
+.text {
+  position: relative;
+  border-top: 1px solid #ffce8155;
+  background: linear-gradient(175deg, #2c1730cc, #130d2b);
+}
+.prologue { display: none; }
+.inscription {
+  display: grid;
+  gap: .6rem;
+  padding: 1rem .9rem;
+  justify-items: center;
+  color: #ffe29a;
+  text-align: center;
+}
+.inscription span:first-child { display: flex; align-items: center; gap: .4rem; font-size: .63rem; text-transform: uppercase; letter-spacing: .12em; font-weight: 700; }
+.inscription strong { font-size: 1.35rem; line-height: 1.15; color: #fff5ce; }
+.inscription span:last-of-type { color: #f2e2f7; font-size: .85rem; line-height: 1.5; text-wrap: pretty; }
+@media (width < 42rem) {
+  .sky { flex-basis: 8rem; }
+  .inscription { padding: .65rem; gap: .3rem; }
+  .inscription span:last-of-type { font-size: .8rem; line-height: 1.35; }
+  .inscription > svg { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .prologue {
+    display: grid;
+    position: absolute;
+    inset: 0;
+    padding-inline: 1.5rem;
+    align-content: center;
+    gap: .45rem;
+    text-align: center;
+    text-wrap: balance;
+    font-size: 1rem;
+    color: #fff3de;
+    animation: promise 2.1s both;
+  }
+  .prologue span { text-transform: uppercase; color: #ffdc93; font-size: .62rem; letter-spacing: .12em; font-weight: 700; }
+  .traveler .token { animation: bob 2.5s ease-in-out infinite; }
+  .rays { animation: rotate 40s linear infinite; }
+  button .mythic { transition: transform .32s, box-shadow .32s; }
+  button:is(:hover,:focus-visible) .mythic { transform: translateY(-4px); box-shadow: 0 0 2rem #e499574f; }
+  .mythic[data-promote="true"] .pawn { animation: ascend 2s ease-in-out both; }
+  .mythic[data-promote="true"] .orbit { animation: gather 2.1s ease-in-out both; }
+  .mythic[data-promote="true"] .burst { animation: light 1s 1.35s ease-out both; }
+  .mythic[data-promote="true"] .queen { animation: promote 1.2s 1.75s both; }
+  .mythic[data-promote="true"] .inscription { animation: reveal .8s 2.15s backwards; }
+}
+@keyframes bob { 50% { transform: translateY(-4px); } }
+@keyframes promise { 0%, 100% { opacity: 0; } 15%, 82% { opacity: 1; } }
+@keyframes rotate { to { transform: rotate(360deg); } }
+@keyframes ascend {
+  0% { opacity: 0; transform: translateY(35%) scale(.68); }
+  33%, 75% { opacity: 1; transform: translateY(0) scale(1); }
+  100% { opacity: 0; transform: scale(.6) rotateY(180deg); }
+}
+@keyframes gather { 0% { opacity: 0; } 75% { transform: rotate(150deg) scale(.72); } 100% { transform: rotate(180deg); } }
+@keyframes light { 0%, 100% { opacity: 0; transform: scale(.3); } 45% { opacity: 1; transform: scale(1.32); } }
+@keyframes promote { 0% { opacity: 0; transform: scale(.25) rotateY(-150deg); } 65% { opacity: 1; transform: scale(1.14); } 100% { transform: scale(1); } }
+@keyframes reveal { from { opacity: 0; transform: translateY(.65rem); } }

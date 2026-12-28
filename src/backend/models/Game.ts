@@ -99,7 +99,7 @@ const gameSchema = new Schema<ChessGame>(
         },
         source: {
             type: String,
-            enum: ["manual", "pgn", "chesscom"],
+            enum: ["manual", "pgn", "chesscom", "bot"],
             default: "manual",
             required: true,
         },
@@ -129,6 +129,10 @@ const gameSchema = new Schema<ChessGame>(
 // -------------------- INDEXES --------------------
 
 gameSchema.index({ userId: 1, updatedAt: -1 });
+gameSchema.index({ userId: 1, externalGameId: 1 }, {
+    unique: true,
+    partialFilterExpression: { source: "bot", externalGameId: { $type: "string" } },
+});
 gameSchema.index({ userId: 1, source: 1, externalGameId: 1 }, {
     unique: true,
     partialFilterExpression: { source: "chesscom", externalGameId: { $type: "string" } },
@@ -136,7 +140,7 @@ gameSchema.index({ userId: 1, source: 1, externalGameId: 1 }, {
 
 // -------------------- MODEL --------------------
 
-if (models.Game && !models.Game.schema.path("externalGameId")) mongoose.deleteModel("Game");
+if (models.Game && !models.Game.schema.path("source")?.options.enum?.includes("bot")) mongoose.deleteModel("Game");
 
 const Game =
     (models.Game as mongoose.Model<ChessGame>) ||

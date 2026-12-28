@@ -422,7 +422,7 @@ export default function GamesPage() {
                     </div>
 
                     <span className="rounded-md bg-background px-2.5 py-1 text-xs text-muted">
-                      {game.source === "chesscom" ? "Imported" : game.currentNodeId === "root"
+                      {game.source === "bot" ? "Completed" : game.source === "chesscom" ? "Imported" : game.currentNodeId === "root"
                         ? "Not started"
                         : "In progress"}
                     </span>
@@ -521,9 +521,9 @@ export default function GamesPage() {
                     </div>
                   )}
 
-                  {game.source === "chesscom" && (
+                  {(game.source === "chesscom" || game.source === "bot") && (
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-xs sm:mt-2">
-                      <span className="rounded-md bg-purple/10 px-2 py-1 font-semibold text-purple">Chess.com</span>
+                      <span className="rounded-md bg-purple/10 px-2 py-1 font-semibold text-purple">{game.source === "bot" ? "Computer" : "Chess.com"}</span>
                       <span className="capitalize text-muted">{game.timeClass} · {game.playerColor}</span>
                     </div>
                   )}

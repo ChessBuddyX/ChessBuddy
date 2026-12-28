@@ -3,12 +3,6 @@ import { ArrowRight } from "lucide-react";
 
 const modes = [
   {
-    piece: "♟︎",
-    title: "Computer",
-    text: "Choose a difficulty and play against the engine.",
-    accent: "gold",
-  },
-  {
     piece: "♞︎",
     title: "Local match",
     text: "Share a board with a friend on this device.",
@@ -31,6 +25,15 @@ export default function PlayChessPage() {
       <h1 className="mt-3 text-3xl font-bold tracking-tight sm:text-4xl">
         Take the board
       </h1>
+
+      <Link href="/play/computer" className="group mt-8 flex items-center gap-4 rounded-2xl border border-purple/40 bg-linear-to-r from-purple/15 to-surface p-6 hover:border-purple sm:p-8">
+        <span aria-hidden className="text-5xl text-purple">♞</span>
+        <div className="flex-1">
+          <h2 className="text-xl font-semibold">Play Computer</h2>
+          <p className="mt-1 text-sm text-muted">Five opponents · Rapid, Blitz and Bullet</p>
+        </div>
+        <ArrowRight className="text-purple transition-transform group-hover:translate-x-1" />
+      </Link>
 
       <div className="relative isolate my-8 flex flex-wrap items-center justify-between gap-6 overflow-hidden rounded-2xl border border-gold/25 bg-surface p-6 sm:p-8">
         <div
@@ -68,7 +71,7 @@ export default function PlayChessPage() {
       </div>
 
       <h2 className="mb-4 text-lg font-semibold">Coming soon</h2>
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2">
         {modes.map(({ piece, title, text, accent }, index) => {
           const purple = accent === "purple";
           return (

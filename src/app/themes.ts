@@ -23,3 +23,39 @@ export const themes = [
 ] as const;
 
 export const themeKey = "chessbuddy.theme";
+
+// The board, its material and both armies travel together as one chapter reward.
+export const chapterThemes = [
+  {
+    chapter: "I", name: "Hearthwood", light: false,
+    board: ["#eadfbb", "#53816b"], trim: "#e7af56", jewel: "#3da56c",
+    ivory: ["#fff9df", "#d8ad77"], ebony: ["#30564b", "#102427"],
+    texture: "repeating-linear-gradient(108deg, #4c32100b 0 1px, transparent 1px 9px, #fff5cb10 9px 12px, transparent 12px 23px)",
+  },
+  {
+    chapter: "II", name: "Dragonstone", light: false,
+    board: ["#e3cfeb", "#705487"], trim: "#f49359", jewel: "#f45441",
+    ivory: ["#fff1e7", "#e4b4ba"], ebony: ["#482b5b", "#1c112d"],
+    texture: "linear-gradient(135deg, #ef90ff19 25%, transparent 25% 75%, #35063316 75%), linear-gradient(45deg, #470d6115 25%, transparent 25% 75%, #ffb87917 75%)",
+  },
+  {
+    chapter: "III", name: "Clockwork Foundry", light: false,
+    board: ["#f2cea1", "#526576"], trim: "#e6864b", jewel: "#37dbe0",
+    ivory: ["#fff6d8", "#e8b676"], ebony: ["#374658", "#131c2c"],
+    texture: "radial-gradient(circle at 10% 10%, #23181542 1.5%, transparent 2.8%), radial-gradient(circle at 90% 90%, #23181542 1.5%, transparent 2.8%), linear-gradient(112deg, #ffffff20, transparent 50%, #26171715)",
+  },
+  {
+    chapter: "IV", name: "Astral Glass", light: false,
+    board: ["#d7e8fb", "#50649a"], trim: "#91dfff", jewel: "#9364ea",
+    ivory: ["#fcffff", "#b1cffc"], ebony: ["#344779", "#0e1535"],
+    texture: "radial-gradient(circle at 18% 26%, #ffffff75 1%, transparent 2.3%), radial-gradient(circle at 78% 65%, #ffffff66 1%, transparent 2%), linear-gradient(45deg, #8870c01a, transparent 55%, #b1ffff29)",
+  },
+  {
+    chapter: "V", name: "Eternal Crown", light: false,
+    board: ["#ffe6ab", "#725373"], trim: "#ffd25d", jewel: "#bd53ac",
+    ivory: ["#fffef2", "#ebbb64"], ebony: ["#4b2547", "#190f27"],
+    texture: "linear-gradient(45deg, #ffe59928 12%, transparent 12% 88%, #ffe59928 88%), linear-gradient(135deg, #ffe59928 12%, transparent 12% 88%, #ffe59928 88%)",
+  },
+] as const;
+
+export type ChapterTheme = (typeof chapterThemes)[number];

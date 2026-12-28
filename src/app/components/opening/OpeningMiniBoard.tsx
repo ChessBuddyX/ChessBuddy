@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { Chess } from "chess.js";
 import { defaultPieces } from "react-chessboard";
 import { useTheme } from "../../useTheme";
+import { chapterPieces } from "../chess/ChapterPieces";
 
 interface OpeningMiniBoardProps {
   pgn: string;
@@ -18,7 +19,8 @@ export default function OpeningMiniBoard({
   orientation = "white",
   className = "",
 }: OpeningMiniBoardProps) {
-  const { theme, matchBoard } = useTheme();
+  const { theme, matchBoard, chapterTheme, pieceTheme } = useTheme();
+  const pieces = pieceTheme ? chapterPieces[pieceTheme.chapter] : defaultPieces;
   const lightSquareColor = matchBoard
     ? theme.board[0]
     : "var(--board-light, #F0D9B5)";
@@ -82,7 +84,7 @@ export default function OpeningMiniBoard({
       className={`grid aspect-square grid-cols-8 grid-rows-8 overflow-hidden rounded-xl border border-border shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] ${className}`}
     >
       {squares.map((cell) => {
-        const PieceGraphic = cell.pieceKey ? defaultPieces[cell.pieceKey] : null;
+        const PieceGraphic = cell.pieceKey ? pieces[cell.pieceKey] : null;
 
         return (
           <div
@@ -90,6 +92,7 @@ export default function OpeningMiniBoard({
             className="relative flex items-center justify-center"
             style={{
               backgroundColor: cell.isLight ? lightSquareColor : darkSquareColor,
+              backgroundImage: chapterTheme?.texture,
             }}
           >
             {cell.isHighlighted && (

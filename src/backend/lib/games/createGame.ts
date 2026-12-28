@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { connectDB } from "@/backend/lib/mongodb";
 import Game from "@/backend/models/Game";
+import { botGame } from "./botGame";
 
 import type { VariationNode } from "@/types/chess/game";
 
@@ -45,6 +46,19 @@ export async function createGame(
             },
             { status: 400 }
         );
+    }
+
+    if ("botGame" in body) {
+        const completed = botGame(body.botGame);
+        if (!completed) {
+            return NextResponse.json({ success: false, message: "Invalid computer game" }, { status: 400 });
+        }
+        const game = await Game.findOneAndUpdate(
+            { userId: user.userId, source: "bot", externalGameId: completed.externalGameId },
+            { $setOnInsert: { ...completed, createdAt: completed.playedAt, updatedAt: completed.playedAt } },
+            { upsert: true, returnDocument: "after", timestamps: false }
+        ).select("_id");
+        return NextResponse.json({ success: true, id: game!._id.toString() }, { status: 201 });
     }
 
     const { title } = body as Record<string, unknown>;

@@ -7,6 +7,7 @@ import CapturedPieces, { estimateCaptures, type CaptureMove } from "./CapturedPi
 import { defaults, type Preferences } from "./BoardSettings";
 import { palettes } from "../../themes";
 import { useTheme } from "../../useTheme";
+import { chapterPieces } from "./ChapterPieces";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { Chess, type Square } from "chess.js";
@@ -104,6 +105,7 @@ interface ChessBoardProps {
   ) => boolean;
   showAccuracy?: boolean;
   enableToT?: boolean;
+  solved?: boolean;
   className?: string;
   highlightedSquares?: string[];
   highlightColor?: string;
@@ -202,15 +204,18 @@ export default function ChessBoard({
   onPieceDrop,
   showAccuracy,
   enableToT,
+  solved,
   prefs = defaults,
   colors: boardColors = palettes[prefs.palette],
   className = "",
   highlightedSquares,
   highlightColor = "#facc15",
 }: ChessBoardProps) {
-  useToTReaction(enableToT && showAccuracy && lastMove ? moveAccuracy : undefined);
-  const { theme, matchBoard } = useTheme();
+  useToTReaction(enableToT && showAccuracy && lastMove ? moveAccuracy : undefined,
+    enableToT && lastMove ? position : undefined, enableToT && solved);
+  const { theme, matchBoard, chapterTheme, pieceTheme } = useTheme();
   const colors = matchBoard ? theme.board : boardColors;
+  const pieces = pieceTheme ? chapterPieces[pieceTheme.chapter] : defaultPieces;
   const touch = useMediaQuery("(pointer: coarse)");
   const [selection, setSelection] = useState<{ position: string; square: Square } | null>(null);
   const selectedSquare = selection?.position === position ? selection.square : null;
@@ -519,11 +524,9 @@ export default function ChessBoard({
         canDragPiece: ({ piece }) => piece.pieceType[0] === position.split(" ")[1],
         onPieceDrag: ({ square }) => setSelectedSquare(square as Square),
         onPieceDragCancel: () => setSelectedSquare(null),
-        alphaNotationStyle: { fontSize: "clamp(8px, 2.65cqw, 12px)", right: 2, bottom: 0 },
-        numericNotationStyle: { fontSize: "clamp(8px, 2.65cqw, 12px)", left: 1, top: 0 },
       }),
 
-      pieces: prefs.symbols ? symbols : defaultPieces,
+      pieces: prefs.symbols && !pieceTheme ? symbols : pieces,
       showNotation: prefs.coordinates,
       showAnimations:
         prefs.motion &&
@@ -553,12 +556,16 @@ export default function ChessBoard({
 
       darkSquareStyle: {
         backgroundColor: colors[1],
+        backgroundImage: chapterTheme?.texture,
       },
 
       lightSquareStyle: {
         backgroundColor: colors[0],
+        backgroundImage: chapterTheme?.texture,
       },
-      ...(touch && {
+      ...((touch || chapterTheme || pieceTheme) && {
+        alphaNotationStyle: { fontSize: "clamp(8px, 2.5cqw, 12px)", right: 1, bottom: 0 },
+        numericNotationStyle: { fontSize: "clamp(8px, 2.5cqw, 12px)", left: 1, top: 0 },
         darkSquareNotationStyle: { color: colors[0] },
         lightSquareNotationStyle: { color: colors[1] },
       }),
@@ -574,6 +581,9 @@ export default function ChessBoard({
       handleSquareClick,
       squareStyles,
       colors,
+      pieces,
+      pieceTheme,
+      chapterTheme,
       prefs,
       bestMove,
     ],
@@ -647,7 +657,7 @@ export default function ChessBoard({
           >
             {PROMOTION_PIECES.map((item) => {
               const PieceGraphic =
-                defaultPieces[`${promotionLayout.color}${item.code}`];
+                pieces[`${promotionLayout.color}${item.code}`];
 
               return (
                 <button
@@ -682,9 +692,9 @@ export default function ChessBoard({
   const bottom = top === "b" ? "w" : "b";
   return (
     <>
-      <CapturedPieces moves={captures} estimated={estimated} side={top} active={isDraggable && turn === top} />
+      <CapturedPieces pieces={pieces} moves={captures} estimated={estimated} side={top} active={isDraggable && turn === top} />
       {board}
-      <CapturedPieces moves={captures} estimated={estimated} side={bottom} active={isDraggable && turn === bottom} />
+      <CapturedPieces pieces={pieces} moves={captures} estimated={estimated} side={bottom} active={isDraggable && turn === bottom} />
     </>
   );
 }

@@ -1,0 +1,261 @@
+.card {
+  --trim: var(--accent);
+  --edge: color-mix(in srgb, var(--trim) 55%, #161425);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  isolation: isolate;
+  width: 100%;
+  height: 100%;
+  border-radius: 1.15rem;
+  padding: 5px;
+  overflow: hidden;
+  background: linear-gradient(135deg, var(--edge), #182234 34%, var(--edge) 84%, #fff4d5);
+  color: #fff9ec;
+  text-align: center;
+  box-shadow: 0 .5rem 1rem #07051338, inset 0 0 0 1px var(--trim);
+}
+.card::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(112deg, transparent 32%, #fff8e93d, transparent 68%);
+  transform: translateX(-115%);
+}
+.badge { display: flex; align-items: center; justify-content: center; }
+.badge .crest { width: min(100%, 10rem); filter: drop-shadow(0 5px 4px #140f224d); }
+.badge[data-locked="true"] .crest { filter: grayscale(1); opacity: .38; }
+.badge[data-compact] {
+  gap: .65rem;
+  text-align: left;
+  justify-content: start;
+  background: linear-gradient(95deg, #ffc66123, transparent);
+  border-block: 1px solid #dfa64940;
+  padding: .25rem .5rem;
+}
+.badge[data-compact] .crest { width: 4.5rem; flex-shrink: 0; }
+.badge small { text-transform: uppercase; font-weight: 700; letter-spacing: .08em; color: var(--gold); font-size: .64rem; }
+.badge strong { display: block; line-height: 1.25; font-size: .98rem; margin-top: .15rem; }
+.picture {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: .9rem .9rem 0 0;
+  display: grid;
+  place-items: center;
+  height: 10.5rem;
+}
+.picture > span:first-child svg { height: 77%; opacity: .26; }
+.halo {
+  position: absolute;
+  height: 84%;
+  aspect-ratio: 1;
+  border: 1px solid color-mix(in srgb, var(--trim) 48%, transparent);
+  border-radius: 50%;
+  outline: 1px dashed color-mix(in srgb, var(--trim) 50%, transparent);
+  outline-offset: 6px;
+  background: radial-gradient(var(--trim) -80%, transparent 70%);
+}
+.picture .house { position: relative; height: 85%; width: auto; max-width: 96%; }
+.copy {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  padding: 1.15rem .85rem;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--trim) 9%, #171120), #0c0b17);
+  border-top: 1px solid var(--edge);
+  border-radius: 0 0 .9rem .9rem;
+}
+.rarity {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: .4rem;
+  font-size: .65rem;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--trim);
+  text-transform: uppercase;
+  letter-spacing: .14em;
+}
+.copy strong {
+  margin: .55rem 0;
+  font-size: 1.18rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+.sentence {
+  font-size: .82rem;
+  line-height: 1.5;
+  color: #e2dae6;
+  text-wrap: pretty;
+}
+.card[data-rarity="Unlocked"] .sentence { font-size: .92rem; line-height: 1.5; }
+.card[data-compact] {
+  height: auto;
+  flex-direction: row;
+  padding: 2px;
+  border-radius: .85rem;
+  text-align: left;
+}
+.card[data-compact] .picture { width: 27%; flex-shrink: 0; height: auto; border-radius: .75rem 0 0 .75rem; }
+.card[data-compact] .picture :is(.house, .halo) { width: 96%; height: auto; }
+.card[data-compact] .copy { align-items: start; padding: .75rem; border: 0; border-radius: 0 .75rem .75rem 0; }
+.card[data-compact] strong { font-size: 1.1rem; margin: .3rem 0; }
+.card[data-compact] .sentence { font-size: .76rem; line-height: 1.4; }
+.card[data-compact] .rarity { font-size: .59rem; letter-spacing: .08em; }
+.card[data-gallery] { padding: 3px; }
+.card[data-gallery] .picture { height: clamp(5rem, 25vw, 7.5rem); }
+.card[data-gallery] .copy { padding: .75rem .5rem; }
+.card[data-gallery] strong { font-size: 1rem; margin: .4rem 0; }
+.card[data-gallery] .rarity { font-size: .6rem; letter-spacing: .05em; gap: .2rem; flex-wrap: wrap; }
+.card[data-gallery] .sentence { font-size: .77rem; line-height: 1.4; }
+@media (width < 40rem) {
+  .card[data-gallery] strong { font-size: .9rem; }
+  .card[data-gallery] .rarity svg { display: none; }
+  .card[data-gallery] .copy { padding: .55rem .4rem; }
+}
+
+.dialog {
+  position: fixed;
+  width: min(calc(100vw - 1.5rem), 24rem);
+  max-width: none;
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  padding: clamp(1rem, 3vw, 1.6rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: var(--foreground);
+  background: radial-gradient(ellipse at top, var(--surface-elevated), var(--surface) 80%);
+  border-radius: 1.45rem;
+  border: 1px solid color-mix(in srgb, var(--gold) 35%, transparent);
+  box-shadow: 0 1rem 6rem #0007;
+  text-align: center;
+}
+.dialog[data-wide] { width: min(calc(100vw - 1.5rem), 47rem); }
+.dialog::backdrop { background: #060512b8; backdrop-filter: blur(5px); }
+.dialog h2 {
+  padding: 0 1.65rem;
+  font-size: clamp(1.25rem, 4vw, 1.65rem);
+  font-weight: 600;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+.dialog .close {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  top: .5rem;
+  right: .5rem;
+  width: 2.75rem;
+  height: 2.75rem;
+  cursor: pointer;
+  color: var(--muted);
+  border-radius: 50%;
+}
+.dialog .close:hover { color: var(--foreground); background: var(--border); }
+.unlock, .summary {
+  display: grid;
+  align-content: center;
+  gap: 1rem;
+}
+.unlock { margin-top: 1rem; }
+.summary { gap: .75rem; }
+.summary h3 { font-size: .9rem; font-weight: bold; color: var(--gold); text-wrap: balance; }
+.summary p { margin-top: .35rem; color: var(--muted); font-size: .84rem; line-height: 1.5; }
+.actions { display: grid; gap: .45rem; }
+.action, .collectionLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5rem;
+  min-height: 2.75rem;
+  font-size: .875rem;
+  font-weight: 650;
+  border-radius: .75rem;
+}
+.action { background: var(--primary); color: var(--primary-foreground); cursor: pointer; }
+.collectionLink { color: var(--foreground); }
+.collectionLink:hover { color: var(--gold); }
+@media (width >= 42rem) {
+  .dialog[data-wide] .unlock { grid-template-columns: minmax(0, .88fr) minmax(0, 1.12fr); }
+  .unlock > .card .picture { flex: 1 0 12rem; }
+  .unlock > .card .copy { flex: 0 0 auto; }
+}
+@media (width < 42rem) {
+  .dialog[data-wide] { width: min(calc(100vw - 1.5rem), 25rem); }
+  .unlock { margin-top: .65rem; gap: .6rem; }
+  .unlock .picture { height: clamp(6rem, 15dvh, 8rem); }
+  .unlock .copy, .unlock .card[data-compact] .copy { padding: .6rem; }
+  .unlock .copy strong { margin: .25rem 0; }
+  .unlock .card[data-rarity="Unlocked"] .sentence { font-size: .91rem; line-height: 1.35; }
+  .unlock .summary { gap: .5rem; }
+  .unlock .summary p { font-size: .8rem; line-height: 1.4; }
+  .unlock[data-chapter-end="true"] { gap: .45rem; }
+  .unlock[data-chapter-end="true"] .card {
+    flex-direction: row;
+    height: auto;
+    padding: 2px;
+    text-align: left;
+    border-radius: .85rem;
+  }
+  .unlock[data-chapter-end="true"] .picture { width: 27%; flex-shrink: 0; height: auto; border-radius: .75rem 0 0 .75rem; }
+  .unlock[data-chapter-end="true"] .picture :is(.house, .halo) { width: 96%; height: auto; }
+  .unlock[data-chapter-end="true"] .copy { align-items: start; padding: .5rem; border: 0; border-radius: 0 .75rem .75rem 0; }
+  .unlock[data-chapter-end="true"] .copy strong { font-size: 1rem; }
+  .unlock[data-chapter-end="true"] .card[data-rarity="Unlocked"] .sentence { font-size: .82rem; }
+  .unlock[data-chapter-end="true"] .seal svg { width: 2.75rem; }
+  .unlock[data-chapter-end="true"] .summary { gap: .4rem; }
+  .actions { grid-auto-flow: column; grid-auto-columns: 1fr; }
+  .action, .collectionLink { gap: .25rem; font-size: .8rem; }
+}
+
+.seal { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .dialog { animation: enter .35s ease-out; }
+  button:is(:hover, :focus-visible) > .card::after, .card[data-reveal]::after {
+    animation: shine 1s ease-in-out;
+  }
+  button > .card { transition: transform .3s ease, box-shadow .3s ease; }
+  button:is(:hover, :focus-visible) > .card {
+    transform: perspective(55rem) translateY(-5px) rotateX(3deg) rotateY(-4deg);
+    box-shadow: 0 1rem 1.5rem #0003, 0 0 1.5rem color-mix(in srgb, var(--trim) 22%, transparent);
+  }
+  button:is(:hover, :focus-visible) .halo { animation: turn 12s linear infinite; }
+  .card[data-reveal]::after { animation-delay: .95s; }
+  .card[data-reveal] .picture { animation: illuminate 1.65s both; }
+  .card[data-reveal] .copy { animation: enter .55s 1s backwards; }
+  .seal {
+    display: grid;
+    place-items: center;
+    position: absolute;
+    inset: 0;
+    background: #0c0a1c88;
+    animation: unseal 1.55s both;
+  }
+  .seal svg { width: 3.8rem; overflow: visible; filter: drop-shadow(0 4px 8px #070613); }
+  .shackle { animation: openLock .38s .58s ease-out forwards; transform-origin: 14px 30px; }
+  .unlock [data-compact] { animation: enter .45s .6s backwards; }
+  .unlock [data-compact]::after { animation: shine .9s 1.25s ease-in-out; }
+  .unlock .badge[data-compact] { animation-delay: .85s; }
+  .badge .crest { transition: transform .3s; }
+  button:is(:hover, :focus-visible):enabled .badge .crest { transform: scale(1.09) rotate(-6deg); }
+}
+@keyframes enter { from { opacity: 0; transform: translateY(.75rem); } }
+@keyframes turn { to { transform: rotate(360deg); } }
+@keyframes shine { to { transform: translateX(115%); } }
+@keyframes openLock { to { transform: translateY(-6px) rotate(-32deg); } }
+@keyframes unseal {
+  0%, 65% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.45); visibility: hidden; }
+}
+@keyframes illuminate {
+  0%, 54% { filter: grayscale(1) brightness(.75); }
+  80% { filter: brightness(1.45); }
+  100% { filter: none; }
+}
