@@ -85,6 +85,7 @@ const symbols = Object.fromEntries(
 );
 
 interface ChessBoardProps {
+  playerNames?: import("@/types/chess/game").GameMetadata;
   // Only alternate capture previews render their own rows.
   captureHistory?: readonly CaptureMove[] | false;
   prefs?: Preferences;
@@ -190,6 +191,7 @@ const ACCURACY_STYLES: Record<
 };
 
 export default function ChessBoard({
+  playerNames,
   captureHistory,
   position = INITIAL_POSITION,
   bestMove,
@@ -558,10 +560,8 @@ export default function ChessBoard({
       lightSquareStyle: {
         backgroundColor: colors[0],
       },
-      ...(touch && {
-        darkSquareNotationStyle: { color: colors[0] },
-        lightSquareNotationStyle: { color: colors[1] },
-      }),
+      darkSquareNotationStyle: { color: colors[0] },
+      lightSquareNotationStyle: { color: colors[1] },
     }),
     [
       position,
@@ -682,9 +682,9 @@ export default function ChessBoard({
   const bottom = top === "b" ? "w" : "b";
   return (
     <>
-      <CapturedPieces moves={captures} estimated={estimated} side={top} active={isDraggable && turn === top} />
+      <CapturedPieces playerNames={playerNames} moves={captures} estimated={estimated} side={top} active={isDraggable && turn === top} />
       {board}
-      <CapturedPieces moves={captures} estimated={estimated} side={bottom} active={isDraggable && turn === bottom} />
+      <CapturedPieces playerNames={playerNames} moves={captures} estimated={estimated} side={bottom} active={isDraggable && turn === bottom} />
     </>
   );
 }

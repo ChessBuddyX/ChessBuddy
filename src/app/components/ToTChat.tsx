@@ -46,7 +46,7 @@ function ToT({ mood }: { mood: MascotMood }) {
 export default function ToTChat({ mood }: { mood: MascotMood }) {
   const path = usePathname();
   const [, section, id] = path.split("/");
-  if (!["games", "openings", "puzzles"].includes(section)) return null;
+  if (!["games", "openings", "puzzles", "dashboard"].includes(section)) return null;
   const gameId = section === "games" && /^[a-f0-9]{24}$/i.test(id) ? id : undefined;
   return <Conversation mood={mood} gameId={gameId} />;
 }

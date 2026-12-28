@@ -6,7 +6,7 @@ import { themeKey, themes } from "./themes";
 type Theme = (typeof themes)[number];
 type Settings = { theme: Theme; matchBoard: boolean };
 
-const defaults: Settings = { theme: themes[0], matchBoard: false };
+const defaults: Settings = { theme: themes[0], matchBoard: true };
 let current = defaults;
 const listeners = new Set<() => void>();
 
@@ -22,7 +22,8 @@ function restore(event?: StorageEvent) {
   try {
     const saved = JSON.parse(localStorage.getItem(themeKey) ?? "null");
     const theme = themes.find((item) => item.name === saved?.name);
-    apply(theme ? { theme, matchBoard: saved.matchBoard === true } : defaults);
+    // Legacy settings stored matchBoard=false even when no palette was chosen.
+    apply(theme ? { theme, matchBoard: saved.boardMode !== "manual" } : defaults);
   } catch {
     apply(defaults);
   }
@@ -45,7 +46,7 @@ function save(settings: Settings) {
   try {
     localStorage.setItem(themeKey, JSON.stringify({
       name: settings.theme.name,
-      matchBoard: settings.matchBoard,
+      boardMode: settings.matchBoard ? "theme" : "manual",
     }));
   } catch {
     // Keep the active theme for this session when storage is unavailable.

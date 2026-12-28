@@ -6,13 +6,22 @@ export function importError(message: string, statusCode = 502) {
 }
 
 export const usernameSchema = z.string().trim().regex(/^[a-zA-Z0-9_-]{1,50}$/);
-const player = z.object({ username: z.string(), result: z.string() });
+const player = z.object({
+  username: z.string(), result: z.string(),
+  rating: z.number().int().positive().optional().catch(undefined),
+});
 const gameSchema = z.object({
   url: z.string(), pgn: z.string().min(1).max(1024 * 1024), rules: z.literal("chess"),
   white: player, black: player, time_class: z.enum(FORMATS), time_control: z.string(),
   end_time: z.number().int().positive(),
 });
-export type ArchivedGame = { summary: ChessComGame; pgn: string };
+export type ArchivedGame = { summary: ChessComGame; pgn: string; whiteRating?: number; blackRating?: number };
+
+function archiveRating(rating: number | undefined, pgn: string, color: "White" | "Black") {
+  if (rating) return rating;
+  const value = Number(pgn.match(new RegExp(`^\\[${color}Elo\\s+"(\\d{1,5})"\\]`, "m"))?.[1]);
+  return value > 0 ? value : undefined;
+}
 
 // Only fixed public API paths are requested. Serialize upstream requests
 // in this process and share simultaneous requests for the same resource.
@@ -52,7 +61,10 @@ export function parseGame(value: unknown, username: string): ArchivedGame | null
   if (!id || !side || !/\[Result\s+"(1-0|0-1|1\/2-1\/2)"\]/.test(pgn)) return null;
   const result = white.result === "win" ? (side === "white" ? "Win" : "Loss")
     : black.result === "win" ? (side === "black" ? "Win" : "Loss") : "Draw";
-  return { pgn, summary: {
+  return { pgn,
+    whiteRating: archiveRating(white.rating, pgn, "White"),
+    blackRating: archiveRating(black.rating, pgn, "Black"),
+    summary: {
     id, side, result, white: white.username, black: black.username,
     format: time_class, timeControl: time_control,
     endedAt: end_time * 1000,

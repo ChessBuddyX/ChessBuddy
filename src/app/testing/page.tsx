@@ -5,8 +5,10 @@ import { Chess, type Square } from "chess.js";
 import { Chessboard, type PieceDropHandlerArgs } from "react-chessboard";
 import Engine from "../stockfish/engine";
 import EvalBar from "../components/Engine/EvalBar";
+import { useTheme } from "../useTheme";
 
 export default function TestingPage() {
+  const { theme, matchBoard } = useTheme();
   const engine = useMemo(() => new Engine(), []);
 
   const [chessGame] = useState(() => new Chess());
@@ -79,6 +81,10 @@ export default function TestingPage() {
   const bestMove = bestLine.split(" ")[0];
 
   const chessboardOptions = {
+    ...(matchBoard && {
+      lightSquareStyle: { backgroundColor: theme.board[0] },
+      darkSquareStyle: { backgroundColor: theme.board[1] },
+    }),
     arrows: bestMove
       ? [
           {

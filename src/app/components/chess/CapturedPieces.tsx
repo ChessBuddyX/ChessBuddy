@@ -41,18 +41,22 @@ export function summarizeCaptures(moves: readonly CaptureMove[], side: CaptureMo
 }
 
 type Props = {
+  playerNames?: import("@/types/chess/game").GameMetadata;
   moves: readonly CaptureMove[];
   side: CaptureMove["color"];
   active: boolean;
   estimated: boolean;
 };
 
-export default function CapturedPieces({ moves, side, active, estimated }: Props) {
-  const name = side === "w" ? "White" : "Black";
+export default function CapturedPieces({ playerNames, moves, side, active, estimated }: Props) {
+  const color = side === "w" ? "White" : "Black";
+  const player = side === "w" ? playerNames?.white : playerNames?.black;
+  const name = player && player !== "?" ? player : undefined;
+  const rating = side === "w" ? playerNames?.whiteRating : playerNames?.blackRating;
+  const label = (name ? `${name} (${color})` : color) + (rating ? ` · ${rating}` : "");
   const { groups, points } = summarizeCaptures(moves, side);
-  return (
-    <section className={styles.row} aria-label={`Captured by ${name}`} data-active={active}>
-      <strong><i data-side={side} />{name}</strong>
+  const captures = (
+    <>
       <div className={styles.pieces}>
         {!points && <span>No captures</span>}
         {groups.map(({ type, label, count, value }) => {
@@ -61,15 +65,38 @@ export default function CapturedPieces({ moves, side, active, estimated }: Props
           const description = `${label} × ${count} = ${count * value} points`;
           return (
             <span key={type} role="img" aria-label={description} title={description}>
-              <Piece />×{count}
+              <Piece />{(!playerNames || count > 1) && "×" + count}
             </span>
           );
         })}
       </div>
-      <output aria-label={`${estimated ? "Estimated points" : "Points"} captured by ${name}`}
+      <output aria-label={`${estimated ? "Estimated points" : "Points"} captured by ${label}`}
         title={estimated ? "Estimated from the current position. Promotions may affect the total." : undefined}>
         {estimated && points > 0 && "≈"}{points} <small>{points === 1 ? "pt" : "pts"}</small>
       </output>
+    </>
+  );
+
+  if (playerNames) {
+    const King = defaultPieces[side + "K"];
+    return (
+      <section className={styles.tile} aria-label={label} data-player={name} data-active={active}>
+        <div className={styles.face}>
+          <span className={styles.king} aria-hidden><King svgStyle={{ width: "74%", height: "74%" }} /></span>
+          <div className={styles.identity} title={label}>
+            <strong>{name ?? color}</strong>
+            {(name || rating) && <small>{name && color}{name && rating && " · "}{rating && <span>({rating})</span>}</small>}
+          </div>
+          {captures}
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section className={styles.row} aria-label={`Captured by ${color}`} data-active={active}>
+      <strong><i data-side={side} /><span>{color}</span></strong>
+      {captures}
     </section>
   );
 }

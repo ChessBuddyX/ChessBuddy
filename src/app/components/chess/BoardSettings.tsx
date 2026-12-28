@@ -103,7 +103,7 @@ export function BoardSettings({
             ["symbols", "Use chess symbols for pieces"],
             ["coordinates", "Show coordinates"],
             ["motion", "Animate moves"],
-            ["dock", "Dock coach in side panel"],
+            ["dock", "Dock coach below the board"],
             ["left", "Place panel on left (desktop)"],
           ] as const
         ).map(([key, label]) => (
@@ -138,7 +138,7 @@ export function BoardSettings({
         </label>
         <div className="mt-4 flex justify-between gap-2 text-sm">
           <button type="button" onClick={() => {
-            setMatchBoard(false);
+            setMatchBoard(true);
             update(mobile ? mobileDefaults : defaults);
           }}>
             Reset

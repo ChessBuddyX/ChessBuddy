@@ -1,18 +1,18 @@
 "use client";
 
-import { useBoardViewport } from "@/app/hooks/useBoardViewport";
-
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
-  ArrowUpDown, BookOpen, ChartNoAxesCombined, ChevronDown, ClipboardCheck,
-  History, Lightbulb,
+  ArrowUpDown, BookOpen, ChartNoAxesCombined, ChevronLeft, ChevronRight,
+  ClipboardCheck, GripHorizontal, History, Lightbulb, SkipBack, SkipForward, X,
 } from "lucide-react";
+import { useBoardViewport } from "@/app/hooks/useBoardViewport";
+import { useMediaQuery } from "@/app/hooks/useMediaQuery";
 import type { useChessGame } from "@/app/hooks/chess/useChessGame";
-import { MoveNavigation } from "./MoveHistory";
 import styles from "./MobileChessWorkspace.module.css";
 
 type Game = ReturnType<typeof useChessGame>;
 export type SidebarTab = "analysis" | "coach" | "explore" | "review";
+type Tool = SidebarTab | "moves";
 
 const tools = [
   { tab: "analysis", label: "Analysis", icon: ChartNoAxesCombined },
@@ -22,52 +22,78 @@ const tools = [
   { tab: "moves", label: "Moves", icon: History },
 ] as const;
 
-function MoveStrip({ game }: { game: Game }) {
-  const strip = useRef<HTMLDivElement>(null);
-  const active = useRef<HTMLButtonElement>(null);
-  const { nodes, currentPath, currentNode, currentNodeId } = game;
+function MoveControls({ game, toggle }: { game: Game; toggle: () => void }) {
+  const move = game.currentNode.move;
+  const label = move ? move.before.split(" ")[5] + (move.color === "w" ? ". " : "… ") + move.san : "Start";
+  return (
+    <div className={styles.controls} role="group" aria-label="Move navigation">
+      <button aria-label="Starting position" disabled={!game.canGoBack} onClick={game.goToFirstMove}><SkipBack/></button>
+      <button aria-label="Previous move" disabled={!game.canGoBack} onClick={game.goToPreviousMove}><ChevronLeft/></button>
+      <button className={styles.current} aria-label={label + ". Toggle move history"} onClick={toggle}>{label}</button>
+      <button aria-label="Next main-line move" disabled={!game.canGoForward} onClick={() => game.goToNextMove()}><ChevronRight/></button>
+      <button aria-label="End of main line" disabled={!game.canGoForward} onClick={game.goToLastMove}><SkipForward/></button>
+    </div>
+  );
+}
 
-  // Show the selected variation in both directions, including moves just undone.
-  const line = useMemo(() => {
-    const path = currentPath.slice(1);
-    const seen = new Set(currentPath.map((node) => node.id));
-    let node = currentNode;
-    while (node) {
-      const id = node.lastVisitedChildId ?? node.mainChildId ?? node.childrenIds[0];
-      if (!id || seen.has(id) || !nodes[id]) break;
-      node = nodes[id];
-      seen.add(id);
-      path.push(node);
+const splitKey = "chessbuddy.mobileSplit.v1";
+
+function SplitHandle() {
+  const handle = useRef<HTMLDivElement>(null);
+  const drag = useRef<{id: number; offset: number} | null>(null);
+  const across = useMediaQuery("(orientation: landscape)");
+  const [value, setValue] = useState(() => {
+    try {
+      const saved = Number(localStorage.getItem(splitKey));
+      if (saved >= 35 && saved <= 75) return saved;
+    } catch { /* Storage is optional. */ }
+    return 55;
+  });
+
+  // Resize just the grid, without rerendering the board on every pointer move.
+  useLayoutEffect(() => {
+    handle.current?.parentElement?.style.setProperty("--split", value + "%");
+  }, [value]);
+
+  function resize(percent: number, commit = false) {
+    const bounded = Math.max(35, Math.min(75, Math.round(percent)));
+    const next = commit && Math.abs(bounded - 55) <= 2 ? 55 : bounded;
+    setValue(next);
+    if (commit) {
+      try { localStorage.setItem(splitKey, String(next)); } catch { /* Keep the in-memory size. */ }
     }
-    return path;
-  }, [currentPath, currentNode, nodes]);
-
-  useEffect(() => {
-    const row = strip.current;
-    if (!row) return;
-    const center = () => {
-      const button = active.current;
-      row.scrollLeft = button ? button.offsetLeft - (row.clientWidth - button.offsetWidth) / 2 : 0;
-    };
-    center();
-    const observer = new ResizeObserver(center);
-    observer.observe(row);
-    return () => observer.disconnect();
-  }, [currentNodeId]);
+  }
 
   return (
-    <div className={styles.strip} ref={strip} role="group" aria-label="Current line">
-      {!line.length && <span>Drag a piece or tap two squares to start.</span>}
-      {line.map(({ move, id }, index) => move && (
-        <button key={id} ref={currentNodeId === id ? active : null}
-          aria-current={currentNodeId === id ? "step" : undefined}
-          onClick={() => game.goToNode(id)}>
-          {(move.color === "w" || index === 0) && (
-            <small>{move.before.split(" ")[5]}{move.color === "w" ? "." : "…"} </small>
-          )}
-          {move.san}
-        </button>
-      ))}
+    <div ref={handle} role="slider" tabIndex={0} className={styles.handle}
+      aria-label="Resize board" aria-orientation={across ? "horizontal" : "vertical"}
+      aria-valuemin={35} aria-valuemax={75} aria-valuenow={value}
+      onKeyDown={event => {
+        const changes: Record<string,number> = { ArrowLeft:-5, ArrowUp:-5, ArrowRight:5, ArrowDown:5, Home:-100, End:100 };
+        if (!Object.hasOwn(changes, event.key)) return;
+        event.preventDefault();
+        resize(value + changes[event.key], true);
+      }}
+      onPointerDown={event => {
+        if (!event.isPrimary || event.button !== 0) return;
+        const rect = event.currentTarget.getBoundingClientRect();
+        drag.current = { id:event.pointerId, offset:across ? event.clientX - rect.left : event.clientY - rect.top };
+        event.currentTarget.setPointerCapture(event.pointerId);
+      }}
+      onPointerMove={event => {
+        const start = drag.current;
+        if (!start || start.id !== event.pointerId) return;
+        const rect = event.currentTarget.parentElement!.getBoundingClientRect();
+        const distance = across ? event.clientX - rect.left : event.clientY - rect.top;
+        resize(100 * (distance - start.offset) / (across ? rect.width : rect.height));
+      }}
+      onLostPointerCapture={event => {
+        if (event.pointerId !== drag.current?.id) return;
+        drag.current = null;
+        resize(value, true);
+      }}
+      onDoubleClick={() => resize(55, true)}>
+      <GripHorizontal size={18} />
     </div>
   );
 }
@@ -95,73 +121,87 @@ export default function MobileChessWorkspace({
   avatar, avatarToggle, history, activeTab, selectTab, children,
 }: MobileWorkspaceProps) {
   useBoardViewport();
-  const [open, setOpen] = useState<SidebarTab | "moves" | null>(
-    activeTab === "review" ? "review" : null,
-  );
+  const [open, setOpen] = useState<Tool | null>(activeTab);
   const [expanded, setExpanded] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
+  const positions = useRef<Partial<Record<Tool, number>>>({});
   const turn = game.turn === "w" ? "White" : "Black";
   const status = game.isCheckmate ? "Checkmate" : game.isDraw ? "Draw" :
-    game.isCheck ? `${turn} in check` : `${turn} to move`;
+    game.isCheck ? turn + " in check" : turn + " to move";
 
-  function toggle(tab: NonNullable<typeof open>) {
-    setExpanded(false);
-    if (tab !== "moves") selectTab(open === tab ? "analysis" : tab);
-    setOpen(open === tab ? null : tab);
-    if (panel.current) panel.current.scrollTop = 0;
+  // Keep the shared menu and chat launchers accessible without a second header.
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.classList.add(styles.mobileGame);
+    return () => root.classList.remove(styles.mobileGame);
+  }, []);
+
+  useLayoutEffect(() => {
+    if (open && panel.current && (open === "moves" || open === activeTab)) {
+      panel.current.scrollTop = positions.current[open] ?? 0;
+    }
+  }, [open, activeTab]);
+
+  function toggle(tab: Tool | null) {
+    if (open && panel.current) positions.current[open] = panel.current.scrollTop;
+    const next = open === tab ? null : tab;
+    if (!next) setExpanded(false);
+    if (next && next !== "moves" && next !== activeTab) selectTab(next);
+    setOpen(next);
   }
 
   return (
-    <section className={`cb-work ${styles.viewport}`} data-focus={focus}>
-      <div className={styles.workspace} data-open={!!open} data-review={open === "review"} data-expanded={expanded} data-error={saveError}>
-        <header className={styles.header}>
-          <div className={styles.title}>
-            <h1 title={title}>{title}</h1>
-            <p role="status"><i data-turn={game.turn} />{status}</p>
-          </div>
-          <button aria-label="Flip board" onClick={onFlip}><ArrowUpDown size={18} /></button>
-          {headerActions}
-        </header>
-        <div role="status" className={saveError ? styles.error : "sr-only"}>{saveStatus}</div>
-
-        <div className={styles.stage}>
-          <div className={styles.frame} data-meter={!!meter}>
-            <div className={styles.board}>{board}</div>
-            {meter}
-          </div>
+    <section className={`cb-work ${styles.viewport}`} data-focus={focus} data-open={!!open} data-expanded={expanded}>
+      <header className={styles.header}>
+        <div className={styles.title}>
+          <h1 title={title}>{title}</h1>
+          <p role="status"><i data-turn={game.turn} />{status}</p>
         </div>
-        <MoveStrip game={game} />
-        <div className={styles.controls}>
-          <MoveNavigation
-            goToFirstMove={game.goToFirstMove}
-            goToLastMove={game.goToLastMove}
-            goToPreviousMove={game.goToPreviousMove}
-            goToNextMove={() => game.goToNextMove()}
-            canGoBack={game.canGoBack}
-            canGoForward={game.canGoForward}
-          />
-        </div>
+        <button aria-label="Flip board" onClick={onFlip}><ArrowUpDown size={18} /></button>
+        {headerActions}
+      </header>
+      <div role="status" className={saveError ? styles.error : "sr-only"}>{saveStatus}</div>
 
+      <div className={styles.space}>
+        <div className={styles.play}>
+          <div className={styles.stage}>
+            <div className={styles.frame} data-meter={!!meter}>
+              <div className={styles.board}>{board}</div>
+              {meter}
+            </div>
+          </div>
+          <MoveControls game={game} toggle={() => toggle("moves")} />
+        </div>
+        <SplitHandle/>
+        <div className={styles.bar}>
+          <b>{tools.find(item => item.tab === open)?.label}</b>
+          <button onClick={() => setExpanded(!expanded)} aria-expanded={expanded} aria-controls="mobile-tools">
+            {expanded ? "Show board" : "Expand"}
+          </button>
+          <button aria-label="Close tool" onClick={() => toggle(null)}><X size={17}/></button>
+        </div>
         <div id="mobile-tools" ref={panel} className={styles.panel} hidden={!open}
           data-tool={open} role="region" aria-label={open ?? "Board tools"}>
-          {/* Keep voice commentary running when its panel is folded away. */}
           <div hidden={open !== "coach"} className={styles.avatar}>
             {avatarToggle}
             {avatar}
           </div>
-          {open === "review" && <button className={styles.expand} onClick={() => setExpanded(!expanded)}>{expanded ? "Show board" : "Expand review"}</button>}
           {open === "moves" ? history : open === activeTab && children}
+          {open === "analysis" && activeTab === open && !meter && (
+            <p className={styles.hint}>Turn on analysis to see the evaluation and suggested moves. Drag the grip to resize the board or tap Analysis to close this panel.</p>
+          )}
         </div>
-        <nav className={styles.tools} aria-label="Board tools">
-          {tools.map(({ tab, label, icon: Icon }) => (
-            <button key={tab} aria-controls="mobile-tools" aria-expanded={tab === open}
-              onClick={() => toggle(tab)}>
-              {tab === open ? <ChevronDown size={20} /> : <Icon size={20} />}
-              {label}
-            </button>
-          ))}
-        </nav>
       </div>
+
+      <nav className={styles.tools} aria-label="Board tools">
+        {tools.map(({ tab, label, icon: Icon }) => (
+          <button key={tab} aria-controls="mobile-tools" aria-expanded={tab === open}
+            onClick={() => toggle(tab)}>
+            <Icon size={19} />
+            {label}
+          </button>
+        ))}
+      </nav>
     </section>
   );
 }

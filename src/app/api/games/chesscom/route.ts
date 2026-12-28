@@ -24,9 +24,24 @@ export const POST = withAuth(async (request, { userId }) => {
   await connectDB();
   const rows = await Game.find({
     userId, source: "chesscom", externalGameId: { $in: games.map((g) => g.summary.id) },
-  }).select("externalGameId").lean();
+  }).select("externalGameId metadata.whiteRating metadata.blackRating").lean();
   const existing = new Set(rows.map((row) => row.externalGameId));
   if (body.action === "search") {
+    // Restore missing historical ratings without changing game order or move data.
+    const archive = new Map(games.map(game => [game.summary.id, game]));
+    const updates = rows.flatMap(row => {
+      const game = row.externalGameId && archive.get(row.externalGameId);
+      if (!game) return [];
+      const fields: Record<string, number> = {};
+      if (game.whiteRating && !row.metadata?.whiteRating) fields["metadata.whiteRating"] = game.whiteRating;
+      if (game.blackRating && !row.metadata?.blackRating) fields["metadata.blackRating"] = game.blackRating;
+      if (!Object.keys(fields).length) return [];
+      return [{ updateOne: {
+        filter: { userId, source: "chesscom" as const, externalGameId: game.summary.id },
+        update: { $set: fields }, timestamps: false,
+      } }];
+    });
+    if (updates.length) await Game.bulkWrite(updates);
     return NextResponse.json({
       username, limit, games: games.map(({ summary }) => ({ ...summary, imported: existing.has(summary.id) })),
     });

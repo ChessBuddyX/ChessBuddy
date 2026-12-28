@@ -4,7 +4,7 @@ import type { ArchivedGame } from "./api";
 
 // Chess.com archives contain the played mainline. Replay it once, preserving
 // both FENs for every move in the same tree format as a local board.
-export function archivedBoard({ pgn, summary }: ArchivedGame): ChessGame {
+export function archivedBoard({ pgn, summary, whiteRating, blackRating }: ArchivedGame): ChessGame {
   const board = new Chess();
   board.loadPgn(pgn);
   const moves = board.history({ verbose: true });
@@ -35,6 +35,7 @@ export function archivedBoard({ pgn, summary }: ArchivedGame): ChessGame {
     externalGameId: summary.id, playerColor: summary.side,
     timeClass: summary.format, timeControl: summary.timeControl, playedAt: new Date(summary.endedAt),
     metadata: {
+      whiteRating, blackRating,
       ...(Object.keys(clocks).length && { clocks }),
       event: tags.Event, site: tags.Site, date: tags.Date, round: tags.Round,
       white: summary.white, black: summary.black, result: tags.Result, eco: tags.ECO, opening: tags.Opening,

@@ -5,7 +5,9 @@ import axios from "axios";
 import Link from "next/link";
 import { Chess } from "chess.js";
 import {
-  ArrowLeft,
+  ArrowRight,
+  ChevronDown,
+  House,
   CalendarDays,
   MapPinned,
   Check,
@@ -1349,16 +1351,21 @@ function PuzzlesPageContent() {
 
                   <aside
                     aria-label="Puzzle controls"
-                    className={styles.controls}
+                    className={isPracticePuzzle ? `${styles.controls} ${styles.console}` : styles.controls}
                   >
-                    <div className="shrink-0 border-b border-border p-4">
+                    <div className={isPracticePuzzle ? styles.consoleGroup : "shrink-0 border-b border-border p-4"}>
                       {puzzle.reviewDay && <p className="mb-2 text-xs font-semibold text-gold">Spaced review · Day {puzzle.reviewDay}</p>}
                       {isPracticeBoard && currentPracticeIndex >= 0 && (
-                        <p className="mb-3 hidden text-sm font-semibold text-gold lg:block">
-                          Level {level} · House {houseOffset + currentPracticeIndex + 1}
+                        <p className={styles.location}>
+                          <House size={16} /> Level {level} <span>/</span> House {houseOffset + currentPracticeIndex + 1}
                         </p>
                       )}
-                      <div className="rounded-xl bg-background px-4 py-3">
+                      <div className={isPracticePuzzle ? styles.status : "rounded-xl bg-background px-4 py-3"}>
+                        {isPracticePuzzle && <small>
+                          {isPlayingSolution || puzzleOutcome === "solution" ? "Solution" :
+                            puzzleOutcome === "solved" ? "Puzzle solved" :
+                            hasWrongMove ? "Try again" : hintLevel !== "none" ? "Hint" : "Find the best move"}
+                        </small>}
                         <p
                           role="status"
                           className={`text-sm font-semibold leading-relaxed ${
@@ -1375,7 +1382,7 @@ function PuzzlesPageContent() {
                         </p>
                         <div
                           aria-hidden
-                          className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10"
+                          className={isPracticePuzzle ? styles.track : "mt-3 h-1.5 overflow-hidden rounded-full bg-white/10"}
                         >
                           <div
                             className="h-full rounded-full bg-linear-to-r from-purple to-gold motion-safe:transition-[width]"
@@ -1389,7 +1396,7 @@ function PuzzlesPageContent() {
                         </div>
                       </div>
 
-                      <div className="mt-3 grid grid-cols-2 gap-2">
+                      <div className={isPracticePuzzle ? styles.actions : "mt-3 grid grid-cols-2 gap-2"}>
                         <button
                           type="button"
                           onClick={handleRetry}
@@ -1408,7 +1415,7 @@ function PuzzlesPageContent() {
                               : "Retry"}
                         </button>
 
-                        <button
+                        {(!isPracticePuzzle || !showRevealMove) && <button
                           type="button"
                           onClick={handleHint}
                           disabled={!canHint}
@@ -1416,7 +1423,7 @@ function PuzzlesPageContent() {
                         >
                           <Lightbulb size={14} />
                           Hint
-                        </button>
+                        </button>}
 
                         {showRevealMove && (
                           <button
@@ -1441,7 +1448,7 @@ function PuzzlesPageContent() {
                       </div>
                     </div>
 
-                    <div className="space-y-3 p-4">
+                    <div className={isPracticePuzzle ? styles.consoleGroup : "space-y-3 p-4"}>
                       {puzzle.personal && isFinished && (
                         <div className="space-y-1 rounded-xl border border-purple/30 bg-purple/10 p-3.5 text-sm">
                           <h2 className="font-bold text-purple">{puzzle.personal.focus}</h2>
@@ -1452,10 +1459,24 @@ function PuzzlesPageContent() {
                           </Link>
                         </div>
                       )}
-                      <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-background/55 p-3.5">
+                      {isPracticePuzzle ? (
+                        <dl className={styles.stats}>
+                          <div>
+                            <dt>{puzzle.personal ? "Estimated rating" : puzzle.reviewDay ? "Puzzle rating" : "Village rating"}</dt>
+                            <dd>{puzzle.lichessRating && <small>Lichess {puzzle.lichessRating}</small>}{puzzle.rating}</dd>
+                          </div>
+                          <div>
+                            <dt>{puzzle.personal ? "Review depth" : "Total plays"}</dt>
+                            <dd><small>{puzzle.personal ? `Move ${puzzle.personal.moveNumber}` : `ID: ${puzzle.id}`}</small>
+                              {puzzle.personal?.depth ?? puzzle.plays.toLocaleString()}</dd>
+                          </div>
+                          <div><dt>Attempts</dt><dd>{attempts}</dd></div>
+                          <div><dt>Hints used</dt><dd>{hintsUsed}</dd></div>
+                        </dl>
+                      ) : <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-background/55 p-3.5">
                         <div>
                           <p className="text-xs font-medium text-muted">
-                            {puzzle.personal ? "Estimated rating" : isPracticePuzzle && !puzzle.reviewDay ? "Village rating" : "Puzzle rating"}
+                            {puzzle.personal ? "Estimated rating" : "Puzzle rating"}
                           </p>
 
                           <p className="mt-1 font-mono text-2xl font-bold text-gold tabular-nums">
@@ -1479,14 +1500,15 @@ function PuzzlesPageContent() {
                             {puzzle.personal ? `Move ${puzzle.personal.moveNumber}` : `ID: ${puzzle.id}`}
                           </p>
                         </div>
-                      </div>
+                      </div>}
 
                       <details
                         key={puzzle.id}
-                        className="rounded-xl border border-border bg-background/55 p-3.5"
+                        className={isPracticePuzzle ? styles.themes : "rounded-xl border border-border bg-background/55 p-3.5"}
                       >
                         <summary className="cursor-pointer text-sm font-semibold text-purple">
                           Puzzle themes ({puzzle.themes.length})
+                          {isPracticePuzzle && <ChevronDown size={16} />}
                         </summary>
 
                         <div className="mt-3 flex flex-wrap gap-1.5">
@@ -1501,7 +1523,7 @@ function PuzzlesPageContent() {
                         </div>
                       </details>
 
-                      <div className="rounded-xl border border-border bg-background/55 p-3.5">
+                      {!isPracticePuzzle && <div className="rounded-xl border border-border bg-background/55 p-3.5">
                         <h2 className="text-xs font-semibold text-muted">
                           This attempt
                         </h2>
@@ -1521,25 +1543,12 @@ function PuzzlesPageContent() {
                             </p>
                           </div>
                         </div>
-                      </div>
+                      </div>}
 
                       {/* PRACTICE PUZZLE NAVIGATION */}
 
                       {isPracticePuzzle && (
-                        <div className="space-y-2">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              clearTimers();
-                              setError(null);
-                              router.push(villageHref);
-                            }}
-                            className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-purple/30 bg-purple/10 px-3 py-2.5 text-xs font-semibold text-purple-200 transition hover:bg-purple/20"
-                          >
-                            <ArrowLeft size={13} />
-                            Back to Puzzle Village
-                          </button>
-
+                        <div className={styles.navigation}>
                           {!puzzle.reviewDay && <button
                             type="button"
                             disabled={!canGoToNextPuzzle}
@@ -1550,23 +1559,29 @@ function PuzzlesPageContent() {
 
                               handlePracticePuzzle(nextPracticeEntry);
                             }}
-                            className="flex w-full items-center justify-center gap-2 rounded-lg border border-gold/30 bg-gold/10 px-3 py-2.5 text-xs font-semibold text-gold transition hover:border-gold/50 hover:bg-gold/20 disabled:cursor-not-allowed disabled:border-border disabled:bg-surface-elevated disabled:text-muted disabled:opacity-60"
+                            className={styles.next}
                           >
-                            <Play size={13} />
-
                             {nextPracticeEntry
                               ? `Next Puzzle · House ${
                                   nextPracticeEntry.position + 1
                                 }`
                               : "No Next Puzzle"}
+                            <ArrowRight size={16} />
                           </button>}
 
-                          {!canGoToNextPuzzle && nextPracticeEntry && (
+                          {!puzzle.reviewDay && !canGoToNextPuzzle && nextPracticeEntry && (
                             <p className="text-center text-xs text-muted">
                               Complete the current journey puzzle to unlock the
                               next house.
                             </p>
                           )}
+                          <button type="button" onClick={() => {
+                            clearTimers();
+                            setError(null);
+                            router.push(villageHref);
+                          }}>
+                            <MapPinned size={16} /> Back to Puzzle Village
+                          </button>
                         </div>
                       )}
                     </div>

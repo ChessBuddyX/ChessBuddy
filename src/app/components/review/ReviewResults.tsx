@@ -13,7 +13,7 @@ type Move = ReviewGraphMove & { notation?: string; before?: string; side: "white
 type Filter = MoveClassification | "errors" | "all";
 type Props = {
   gameId: string;
-  names?: { white?: string; black?: string };
+  names?: import("@/types/chess/game").GameMetadata;
   review: GameReviewSummary;
   moves: Move[];
   current: string;
@@ -79,11 +79,13 @@ export default function ReviewResults({ gameId, names, review, moves, current, j
       <div className={css.accuracy} role="group" aria-label="Player accuracy">
         {sides.map(color => {
           const value = review[color].accuracy;
+          const rating = color === "white" ? names?.whiteRating : names?.blackRating;
+          const player = (names?.[color] ?? "") + (rating ? ` (${rating})` : "");
           return (
             <div className={css.score} key={color}>
               <div>
                 <span>{color}{review.playerColor === color && " · You"}</span>
-                {names?.[color] && <small title={names[color]}>{names[color]}</small>}
+                {names?.[color] && <small title={player}>{player}</small>}
               </div>
               <div className={css.track}><div style={{ width: value + "%" }} /></div>
               <strong>{value.toFixed(1)}%</strong>

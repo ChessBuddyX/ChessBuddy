@@ -69,9 +69,40 @@ test("only matching completed standard games replay into saved boards with clock
   assert.equal(doc.playerColor, "white");
   assert.equal(doc.currentNodeId, "root");
   assert.equal(doc.metadata.result, "0-1");
+  assert.equal(doc.metadata.whiteRating, 1234);
+  assert.equal(doc.metadata.blackRating, 1300);
+  delete sample.white.rating;
+  delete sample.black.rating;
+  sample.pgn = '[WhiteElo "1543"]\n[BlackElo "?"]\n' + sample.pgn;
+  const fallback = archivedBoard(parseGame(sample, "sample"));
+  assert.equal(fallback.metadata.whiteRating, 1543);
+  assert.equal(fallback.metadata.blackRating, undefined);
   assert.deepEqual(doc.metadata.clocks, { "node-1": 179 });
   assert.throws(() => archivedBoard({...source,pgn:sample.pgn.replace("e4","e5")}));
   assert.ok(Game.schema.indexes().some(([keys, options]) => keys.userId && keys.externalGameId && options.unique));
+});
+
+test("imported names follow their colors when the board flips", async () => {
+  const { createElement } = require("react");
+  const { renderToStaticMarkup } = require("react-dom/server");
+  require.extensions[".css"] = () => {};
+  // The test loader uses CommonJS while the board library exposes ESM components.
+  const path = require.resolve("react-chessboard");
+  const previous = require.cache[path];
+  require.cache[path] = { loaded: true, exports: await import("react-chessboard") };
+  try {
+    const Board = require("../src/app/components/chess/ChessBoard.tsx").default;
+    const { metadata } = archivedBoard(parseGame(fixture(12, "black"), "sample"));
+    const render = (boardOrientation, playerNames) => renderToStaticMarkup(
+      createElement(Board, { boardOrientation, playerNames, captureHistory: [] }),
+    );
+    assert.match(render("black", metadata), />Rival<.*>\(1234\)<.*>Sample<.*>\(1300\)</s);
+    assert.match(render("white", metadata), />Sample<.*>\(1300\)<.*>Rival<.*>\(1234\)</s);
+    assert.match(render("white"), />Black<.*>White</s);
+  } finally {
+    if (previous) require.cache[path] = previous;
+    else delete require.cache[path];
+  }
 });
 
 test("any username can be searched without a profile and imports stay scoped to the owner", async t => {
@@ -105,9 +136,22 @@ test("any username can be searched without a profile and imports stay scoped to 
   assert.equal(results[0].imported+results[1].imported,2);
   assert.equal((await post(pick)).skipped,2);
   assert.equal(boards[0].playerColor,"black");
+  for (const board of boards) {
+    assert.equal(board.metadata.white, "Rival");
+    assert.equal(board.metadata.black, "Sample");
+  }
   assert.deepEqual(boards.map(b => b.externalGameId).sort(),["live/103","live/105"]);
   records.push(fixture(106));
+  delete boards[0].metadata.whiteRating;
+  const backfill = t.mock.method(Game, "bulkWrite", async updates => {
+    assert.deepEqual(updates, [{ updateOne: {
+      filter: { userId, source: "chesscom", externalGameId: boards[0].externalGameId },
+      update: { $set: { "metadata.whiteRating": 1234 } }, timestamps: false,
+    } }]);
+    boards[0].metadata.whiteRating = 1234;
+  });
   const refreshed = await post({...search,limit:10});
+  assert.equal(backfill.mock.callCount(), 1);
   assert.equal(refreshed.games[0].id,"live/106");
   assert.equal(refreshed.games[1].imported,true);
   assert.equal(boards.length,2);

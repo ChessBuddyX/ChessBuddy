@@ -37,6 +37,8 @@ export interface GameMetadata {
     round?: string;
     white?: string;
     black?: string;
+    whiteRating?: number;
+    blackRating?: number;
     result?: string;
     eco?: string;
     opening?: string;

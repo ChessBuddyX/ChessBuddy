@@ -18,12 +18,13 @@ interface ReviewOptionsProps {
 }
 
 export default function ReviewOptions({ savedDepth, savedSide, failedDepth, onStart }: ReviewOptionsProps) {
-  const [side, setSide] = useState(savedSide);
+  const [selectedSide, setSide] = useState<ReviewSide>();
+  const side = savedSide ?? selectedSide;
   if (savedDepth === ADVANCED_REVIEW_DEPTH) return null;
   return (
     <details open={!savedDepth || !!failedDepth} className={`${css.setup} space-y-3 py-3`}>
       <summary className="cursor-pointer font-semibold">{savedDepth ? "Upgrade to Advanced review" : "Set up your review"}</summary>
-      <fieldset>
+      {!savedSide && <fieldset>
         <legend className="text-xs font-semibold">{savedDepth ? "Your side for the next review" : "Which side did you play?"}</legend>
         <div className="my-2 flex gap-1 rounded-xl border border-border bg-background p-1">
           {(["white", "black", "study"] as const).map((choice) => (
@@ -38,8 +39,7 @@ export default function ReviewOptions({ savedDepth, savedSide, failedDepth, onSt
           {!side ? "Select a side to enable review. Study only skips personal tracking." : side === "study" ? "Excluded from your dashboard and personal puzzles." :
             "Choose your side to track performance and practice missed moves."}
         </p>
-
-      </fieldset>
+      </fieldset>}
       {!savedDepth && (
         <h3 className="text-sm font-semibold text-foreground">Choose a game review</h3>
       )}

@@ -31,12 +31,21 @@ const label = (changes) =>
 test("review controls offer both depths, then only the replacement or retry", () => {
   const { createElement } = require("react");
   const { renderToStaticMarkup } = require("react-dom/server");
+  require.extensions[".css"] = () => {};
   const Options = require("../src/app/components/review/ReviewOptions.tsx").default;
-  const render = (savedDepth, failedDepth) =>
-    renderToStaticMarkup(createElement(Options, { savedDepth, failedDepth }));
+  const render = (savedDepth, failedDepth, savedSide) =>
+    renderToStaticMarkup(createElement(Options, { savedDepth, failedDepth, savedSide }));
   const initial = render();
+  assert.match(initial, /Which side did you play\?.*Study only/);
+  assert.equal(initial.match(/ disabled=/g)?.length, 2);
+  for (const side of ["white", "black", "study"]) {
+    const known = render(undefined, undefined, side);
+    assert.doesNotMatch(known, /<fieldset| disabled=/);
+    assert.match(known, /Start Basic Review.*Start Advanced Review/);
+    assert.doesNotMatch(render(20, 24, side), /<fieldset| disabled=/);
+  }
   assert.match(initial, /Start Basic Review.*Depth 20/);
-  assert.match(initial, /Start Advanced Review.*Depth 24.*Takes longer/);
+  assert.match(initial, /Start Advanced Review.*Depth 24/);
   assert.match(render(20), /Switch to Advanced Review/);
   assert.doesNotMatch(render(20), /Basic Review/);
   assert.equal(render(24), "");

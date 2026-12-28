@@ -5,6 +5,7 @@ import ChessBoard from "@/app/components/chess/ChessBoard";
 import CoachNotes from "./CoachNotes";
 import MoveHistory from "@/app/components/chess/MoveHistory";
 import sidebar from "./WorkspaceSidebar.module.css";
+import frame from "./BoardFrame.module.css";
 import MobileChessWorkspace, { type SidebarTab } from "./MobileChessWorkspace";
 import { useMediaQuery } from "@/app/hooks/useMediaQuery";
 import axios from "axios";
@@ -45,6 +46,7 @@ import requestMoveExplanation from "@/backend/ai/requestMoveExplanation";
 import {
   ClipboardCheck,
   ArrowUpDown,
+  Speech,
   Maximize2,
   Minimize2,
   ChartNoAxesCombined,
@@ -64,7 +66,7 @@ interface ChessWorkspaceProps {
 }
 
 interface LoadedGame extends SavedGameData {
-  metadata?: { white?: string; black?: string };
+  metadata?: import("@/types/chess/game").GameMetadata;
   playerColor?: "white" | "black";
   _id: string;
   title: string;
@@ -672,6 +674,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
   );
   const board = (
     <ChessBoard
+      playerNames={game.metadata ?? {}}
       captureHistory={chess.history}
       prefs={prefs}
       colors={mobile ? mobilePalettes[prefs.palette] : undefined}
@@ -695,6 +698,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
   );
   const avatar = showAvatar && (
     <AIAvatar
+      docked={!mobile && prefs.dock}
       moveId={currentNodeId}
       classification={moveAccuracy}
       commentary={avatarCommentary as AvatarCommentary | null}
@@ -713,12 +717,13 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
           ? "Disable ChessBuddy AI Avatar"
           : "Enable ChessBuddy AI Avatar"
       }
-      className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
+      className={!mobile ? frame.toggle : `inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
         showAvatar
           ? "border-gold/50 bg-gold/15 text-gold"
           : "border-border bg-background text-muted hover:border-purple/40 hover:text-foreground"
       }`}
     >
+      {!mobile && <Speech size={17} aria-hidden />}
       <span>Coach avatar</span>
     </button>
   );
@@ -1030,32 +1035,29 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
         style={{ "--panel-width": prefs.width + "px" } as React.CSSProperties}
         className="cb-grid grid min-h-0 flex-1 grid-cols-1 gap-4 xl:grid-rows-1 xl:items-stretch"
       >
-        <div className="flex min-w-0 flex-col gap-2.5 rounded-2xl border border-border bg-surface p-3.5 sm:p-4 xl:h-full xl:min-h-0 xl:justify-between">
-          <div className="flex shrink-0 items-center justify-between gap-3">
-            <span className="rounded-md border border-border bg-background px-3 py-1 text-xs font-medium text-muted">
+        <div className={frame.panel}>
+          <div className={frame.toolbar}>
+            <span className={frame.turn}>
+              <i data-side={turn} aria-hidden />
               {turn === "w" ? "White to move" : "Black to move"}
             </span>
 
-            <div className="flex items-center gap-2">
+            <div className={frame.controls}>
               {avatarToggle}
               <button
                 type="button"
                 onClick={flipBoard}
-                className="flex size-8 cursor-pointer items-center justify-center rounded-lg border border-border bg-background text-gold transition-colors hover:border-gold/50 hover:bg-gold hover:text-primary-foreground"
                 title="Flip board"
                 aria-label="Flip board"
               >
-                <ArrowUpDown size={16} />
+                <ArrowUpDown size={17} />
               </button>
             </div>
           </div>
 
-          <div className="flex min-h-0 flex-1 items-center justify-center xl:@container-size">
-            <div className="cb-board-frame mx-auto flex w-full max-w-2xl items-stretch gap-2.5 sm:gap-3.5">
-              <div className="min-w-0 flex-1">
-                {board}
-              </div>
-
+          <div className={frame.stage}>
+            <div className={frame.layout}>
+              <div className={frame.board}>{board}</div>
               {meter}
             </div>
           </div>
