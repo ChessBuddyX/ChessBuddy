@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" role="img" aria-labelledby="title">
+  <title id="title">Ryomen Spikuna, the four-eyed lionfish</title>
+  <defs>
+    <linearGradient id="skin" x1=".3" y1="0" x2=".6" y2="1">
+      <stop stop-color="#ff977f"/><stop offset=".6" stop-color="#ed4258"/><stop offset="1" stop-color="#8d204b"/>
+    </linearGradient>
+    <path id="spark" d="M0-21Q2-2 15 0Q2 2 0 21Q-2 2-15 0Q-2-2 0-21Z" fill="#fffddd" stroke-width="3"/>
+
+    <g id="fan">
+      <path d="M135 154L37 74L61 158L15 136L43 211L15 225L93 257L46 337L153 289Z" fill="#5c2041"/>
+      <path d="M129 151L37 74L115 197L15 136L98 218L15 225L104 242L46 337L134 273Z" fill="url(#skin)"/>
+      <path d="M72 146L83 130M56 190L68 175M53 235V220M84 299L68 284" stroke="#ffe1a7" stroke-width="12"/>
+    </g>
+  </defs>
+  <g stroke="#0b1129" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" fill="url(#skin)">
+    <g class="gesture">
+      <use href="#fan"/><use href="#fan" transform="translate(400 0) scale(-1 1)"/>
+    </g>
+    <g class="second">
+      <path d="M130 136L92 45L161 91L200 15L239 91L309 45L265 150Z" fill="#8f2049"/>
+      <path d="M123 74L152 122M200 50V104M277 75L249 120" stroke="#ffbb7a"/>
+    </g>
+    <g class="extra">
+      <path d="M138 273L101 364L181 319L200 383L219 319L300 364L258 273Z" fill="#e25052"/>
+    </g>
+    <path d="M88 202Q96 89 200 89Q306 89 312 202Q323 303 200 337Q77 303 88 202Z"/>
+    <path d="M110 169L96 93L170 141L200 78L230 141L308 89L289 170L316 156L303 192L242 170L200 204L158 170L97 192L84 156Z" fill="#ffb2a0"/>
+    <g class="neutral">
+      <path d="M101 193L170 208L181 230L127 216ZM299 193L230 208L219 230L273 216Z" fill="#ffdf7a"/>
+      <path d="M120 170L160 164L173 188L140 183ZM280 170L240 164L227 188L260 183Z" fill="#fff0a6" stroke-width="5"/>
+      <path d="M148 167V183M252 167V183M151 205V220M249 205V220" stroke-width="9"/>
+    </g>
+    <g id="expression"/>
+    <path d="M180 134L200 151L220 134L200 176Z" fill="#161328"/>
+    <path d="M99 225L147 238L134 251L109 248ZM301 225L253 238L266 251L291 248ZM140 277L172 297L166 307ZM260 277L228 297L234 307Z" fill="#24172c" stroke-width="4"/>
+    <g class="neutral">
+      <path d="M143 236Q200 266 257 236Q200 325 143 236Z" fill="#fff6c9"/>
+      <path d="M164 248L178 258L186 251L200 264L214 251L222 258L236 248" stroke-width="3" fill="none"/>
+    </g>
+    <path d="M192 300L200 309L208 300M120 123L147 148M280 123L253 148" fill="none"/>
+    <use href="#spark" transform="translate(342 67)"/><use href="#spark" transform="translate(47 302) scale(.7)"/>
+  </g>
+</svg>

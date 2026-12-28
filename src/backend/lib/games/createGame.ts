@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { connectDB } from "@/backend/lib/mongodb";
 import Game from "@/backend/models/Game";
 import { botGame } from "./botGame";
+import { loadMastery } from "./loadMastery";
 
 import type { VariationNode } from "@/types/chess/game";
 
@@ -58,7 +59,9 @@ export async function createGame(
             { $setOnInsert: { ...completed, createdAt: completed.playedAt, updatedAt: completed.playedAt } },
             { upsert: true, returnDocument: "after", timestamps: false }
         ).select("_id");
-        return NextResponse.json({ success: true, id: game!._id.toString() }, { status: 201 });
+        const won = completed.metadata?.result === (completed.playerColor === "white" ? "1-0" : "0-1");
+        const mastery = won ? await loadMastery(user.userId) : undefined;
+        return NextResponse.json({ success: true, id: game!._id.toString(), mastery }, { status: 201 });
     }
 
     const { title } = body as Record<string, unknown>;

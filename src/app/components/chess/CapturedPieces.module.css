@@ -13,7 +13,9 @@
   white-space: nowrap;
 }
 .row strong, .pieces, .pieces span { display: flex; align-items: center; gap: 3px; }
-.row strong { font-weight: 600; gap: 5px; }
+.row strong { font-weight: 600; gap: 5px; min-width: 0; }
+.row strong span { overflow: hidden; text-overflow: ellipsis; }
+.row i, .row output, .pieces { flex-shrink: 0; }
 .row[data-active=true] strong, .row output { color: var(--gold); }
 .row i { width: 10px; height: 10px; border: 1px solid #e8ddf1; border-radius: 50%; background: white; }
 .row i[data-side=b] { background: #121018; }

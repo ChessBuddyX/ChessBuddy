@@ -44,18 +44,18 @@ type Props = {
   pieces: PieceRenderObject;
   moves: readonly CaptureMove[];
   side: CaptureMove["color"];
+  playerName?: string;
   active: boolean;
   estimated: boolean;
 };
 
-export default function CapturedPieces({ pieces, moves, side, active, estimated }: Props) {
-  const name = side === "w" ? "White" : "Black";
+export default function CapturedPieces({ pieces, moves, side, playerName, active, estimated }: Props) {
+  const name = playerName ?? (side === "w" ? "White" : "Black");
   const { groups, points } = summarizeCaptures(moves, side);
   return (
     <section className={styles.row} aria-label={`Captured by ${name}`} data-active={active}>
-      <strong><i data-side={side} />{name}</strong>
+      <strong title={name}><i data-side={side} /><span>{name}</span></strong>
       <div className={styles.pieces}>
-        {!points && <span>No captures</span>}
         {groups.map(({ type, label, count, value }) => {
           if (!count) return null;
           const Piece = pieces[(side === "w" ? "b" : "w") + type.toUpperCase()];

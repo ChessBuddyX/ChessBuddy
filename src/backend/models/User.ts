@@ -1,6 +1,7 @@
 import mongoose, { Schema, model, models } from "mongoose";
 
 export interface User {
+    legendaryBots?: Record<string, string>;
     username: string;
     email: string;
     passwordHash: string;
@@ -10,6 +11,7 @@ export interface User {
 
 const userSchema = new Schema<User>(
     {
+        legendaryBots: { type: Schema.Types.Mixed, select: false },
         username: {
             type: String,
             required: true,

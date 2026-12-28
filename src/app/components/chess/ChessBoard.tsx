@@ -1,6 +1,7 @@
 "use client";
 
 import { useToTReaction } from "../useToTReaction";
+import { useMoveSound } from "@/app/hooks/chess/useMoveSound";
 import { useMediaQuery } from "@/app/hooks/useMediaQuery";
 import CapturedPieces, { estimateCaptures, type CaptureMove } from "./CapturedPieces";
 
@@ -88,6 +89,7 @@ const symbols = Object.fromEntries(
 interface ChessBoardProps {
   // Only alternate capture previews render their own rows.
   captureHistory?: readonly CaptureMove[] | false;
+  playerNames?: { w?: string; b?: string };
   prefs?: Preferences;
   colors?: readonly string[];
   position?: string;
@@ -193,6 +195,7 @@ const ACCURACY_STYLES: Record<
 
 export default function ChessBoard({
   captureHistory,
+  playerNames,
   position = INITIAL_POSITION,
   bestMove,
   moveAccuracy,
@@ -211,6 +214,7 @@ export default function ChessBoard({
   highlightedSquares,
   highlightColor = "#facc15",
 }: ChessBoardProps) {
+  useMoveSound(position);
   useToTReaction(enableToT && showAccuracy && lastMove ? moveAccuracy : undefined,
     enableToT && lastMove ? position : undefined, enableToT && solved);
   const { theme, matchBoard, chapterTheme, pieceTheme } = useTheme();
@@ -690,11 +694,16 @@ export default function ChessBoard({
   const turn = position.split(" ")[1];
   const top = boardOrientation === "white" ? "b" : "w";
   const bottom = top === "b" ? "w" : "b";
+  function playerName(side: "w" | "b") {
+    if (!playerNames) return undefined;
+    const name = playerNames[side]?.trim();
+    return name && name !== "?" ? name : side === "w" ? "Player 1" : "Player 2";
+  }
   return (
     <>
-      <CapturedPieces pieces={pieces} moves={captures} estimated={estimated} side={top} active={isDraggable && turn === top} />
+      <CapturedPieces pieces={pieces} moves={captures} estimated={estimated} side={top} playerName={playerName(top)} active={isDraggable && turn === top} />
       {board}
-      <CapturedPieces pieces={pieces} moves={captures} estimated={estimated} side={bottom} active={isDraggable && turn === bottom} />
+      <CapturedPieces pieces={pieces} moves={captures} estimated={estimated} side={bottom} playerName={playerName(bottom)} active={isDraggable && turn === bottom} />
     </>
   );
 }

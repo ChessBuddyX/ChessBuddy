@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" role="img" aria-labelledby="title">
+  <title id="title">Satoru Flowjo, the infinity manta</title>
+  <defs>
+    <linearGradient id="skin" x1=".3" y1="0" x2=".6" y2="1">
+      <stop stop-color="#ffffff"/><stop offset=".6" stop-color="#c1f9ff"/><stop offset="1" stop-color="#598bff"/>
+    </linearGradient>
+    <path id="spark" d="M0-21Q2-2 15 0Q2 2 0 21Q-2 2-15 0Q-2-2 0-21Z" fill="#fffddd" stroke-width="3"/>
+
+  </defs>
+  <g stroke="#0b1129" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" fill="url(#skin)">
+    <g class="extra">
+      <path d="M198 244C175 389 366 365 351 240Q385 333 287 363Q171 392 177 245Z" fill="#3355a5"/>
+    </g>
+    <g transform="rotate(-9 200 200)">
+      <g class="gesture">
+        <path d="M153 148C102 151 54 99 15 61Q5 249 142 266L200 314L254 267Q395 238 382 61Q306 144 247 148Z" fill="#2d568e"/>
+        <path d="M155 157C88 172 48 121 15 61Q33 203 135 221M245 157Q334 162 382 61Q361 202 266 221" fill="url(#skin)"/>
+        <g fill="#a0f9ff" stroke="none">
+          <path d="M43 169L92 206L59 196ZM72 212L117 228L91 235ZM357 169L308 206L341 196ZM328 212L283 228L309 235Z"/>
+        </g>
+      </g>
+      <path d="M103 169Q106 107 176 105Q248 77 290 142Q326 212 276 258Q245 293 201 315Q138 290 109 238Q90 212 103 169Z"/>
+      <path d="M104 212Q139 263 200 257Q266 258 293 210Q274 269 202 300Q130 270 104 212" fill="#fffaff" stroke="none"/>
+      <path d="M134 149Q85 112 93 71L133 102L124 56L170 85L193 28L208 71L254 37L241 85L301 59L273 119L306 116L269 157" fill="#f5feff"/>
+      <path d="M120 109L166 132L157 98L190 123L199 80L211 119L256 92L243 127L272 116L255 156L151 165Z" fill="#a8dcff" stroke="none"/>
+      <path d="M97 153L149 141L210 158L286 139L303 151L294 183L265 207L222 201L203 182L178 204L137 207L107 184Z" fill="#111832"/>
+      <path d="M109 158L158 153L185 162L132 185ZM221 165L286 150L262 191Z" fill="#1954a0" stroke="none"/>
+      <g class="neutral">
+        <path d="M120 165L158 159M231 165L277 155" stroke="#87f8ff" stroke-width="5"/>
+      </g>
+      <g id="expression"/>
+      <path d="M152 219Q185 234 171 263Q153 292 127 271Q156 275 152 219ZM248 219Q215 234 229 263Q247 292 273 271Q244 275 248 219Z"/>
+      <g class="neutral">
+        <path d="M176 217Q203 228 231 209Q210 252 176 217Z" fill="white" stroke-width="4"/>
+      </g>
+      <path d="M176 270L201 283L224 269M187 285L201 292L215 284" fill="none" stroke="#4572ba" stroke-width="4"/>
+      <g class="neutral">
+        <use href="#spark" transform="translate(268 159) scale(1.25)"/>
+      </g>
+    </g>
+    <use href="#spark" transform="translate(71 294)"/><use href="#spark" transform="translate(335 54) scale(.8)"/>
+  </g>
+</svg>

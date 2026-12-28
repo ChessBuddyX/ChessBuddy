@@ -1,7 +1,8 @@
 import { Chess } from "chess.js";
+import { createVoice, type Reaction } from "./reactions";
 import { minutes, outcome, type BotRecord, type Ending, type Setup } from "@/lib/bots";
 
-export type MatchSetup = Setup & { id: string };
+export type MatchSetup = Setup & { id: string; opening?: string };
 export type Ply = { lan: string; san: string; fen: string; ms: number };
 
 export class LiveGame {
@@ -10,8 +11,12 @@ export class LiveGame {
   private clocks: { w: number; b: number };
   private end?: Ending;
   private paused = false;
+  private voice: ReturnType<typeof createVoice>;
+  private reaction: Reaction;
 
   constructor(private setup: MatchSetup, private started: number) {
+    this.voice = createVoice(setup.bot, setup.opening);
+    this.reaction = this.voice.greeting;
     const ms = setup.format === "untimed" ? 0 : minutes[setup.format] * 60000;
     this.clocks = { w: ms, b: ms };
   }
@@ -23,6 +28,7 @@ export class LiveGame {
       bot, format, side, id, ending: this.end, moves: this.moves.map(({lan, ms}) => ({lan, ms})),
     };
     return {
+      reaction: this.reaction,
       turn, moves: this.moves, fen: this.board.fen(), check: this.board.inCheck(),
       clocks: { ...this.clocks }, deadline: format === "untimed" ? null : this.started + this.clocks[turn], paused: this.paused,
       result: this.end && outcome(this.board, this.setup.side, this.end), record,
@@ -43,6 +49,7 @@ export class LiveGame {
       if (action !== "resign") return false;
       this.paused = false;
       this.end = "resign";
+      this.reaction = this.voice.finish("win");
       return true;
     }
     const timed = this.setup.format !== "untimed";
@@ -59,6 +66,7 @@ export class LiveGame {
     } else {
       if (action === "timeout" || action.human !== (turn === this.setup.side[0])) return false;
       const { lan } = action;
+      const escaped = this.board.inCheck();
       let move;
       try {
         move = this.board.move({ from: lan.slice(0, 2), to: lan.slice(2, 4), promotion: lan[4] });
@@ -67,6 +75,13 @@ export class LiveGame {
       this.started = now;
       this.moves = [...this.moves, { lan: move.lan, san: move.san, fen: move.after, ms }];
       if (this.board.isGameOver()) this.end = "board";
+      else if (action.human) this.reaction = this.voice.respond(move, this.board, escaped);
+    }
+    if (this.end) {
+      const { result } = outcome(this.board, this.setup.side, this.end);
+      const humanWin = this.setup.side === "white" ? "1-0" : "0-1";
+      this.reaction = this.voice.finish(result === "1/2-1/2" ? "draw" : result === humanWin ? "loss" : "win",
+        this.end === "board" ? this.moves.at(-1)?.san : undefined);
     }
     return true;
   }

@@ -2,6 +2,7 @@
 
 import AIAvatar from "@/app/components/ai/AIAvatar";
 import ChessBoard from "@/app/components/chess/ChessBoard";
+import { useGameStartSound } from "@/app/hooks/chess/useMoveSound";
 import CoachNotes from "./CoachNotes";
 import MoveHistory from "@/app/components/chess/MoveHistory";
 import sidebar from "./WorkspaceSidebar.module.css";
@@ -279,6 +280,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
   // GAME REVIEW
   // --------------------------------------------------
 
+  useGameStartSound(game._id);
   const gameReview = useGameReview({
     gameId: game._id,
     nodes,
@@ -673,6 +675,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
   const board = (
     <ChessBoard
       captureHistory={chess.history}
+      playerNames={{ w: game.metadata?.white, b: game.metadata?.black }}
       prefs={prefs}
       colors={mobile ? mobilePalettes[prefs.palette] : undefined}
       position={fen}

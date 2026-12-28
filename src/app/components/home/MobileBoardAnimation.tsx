@@ -5,6 +5,7 @@ import { Chess } from "chess.js";
 import { Chessboard } from "react-chessboard";
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from "lucide-react";
 import { useMediaQuery } from "@/app/hooks/useMediaQuery";
+import { useMoveSound } from "@/app/hooks/chess/useMoveSound";
 import { useTheme } from "../../useTheme";
 import { chapterPieces } from "../chess/ChapterPieces";
 import styles from "./MobileHero.module.css";
@@ -35,6 +36,7 @@ export default function MobileBoardAnimation() {
   const end = step === replay.length - 1;
   const running = !end && (playing ?? !reduced);
   const { move, caption } = replay[step];
+  useMoveSound(move.after);
 
   useEffect(() => {
     if (!board.current) return;
