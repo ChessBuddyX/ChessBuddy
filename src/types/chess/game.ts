@@ -41,11 +41,12 @@ export interface GameMetadata {
     whiteRating?: number;
     blackRating?: number;
     result?: string;
+    termination?: string;
     eco?: string;
     opening?: string;
 }
 
-export type GameSource = "manual" | "pgn" | "chesscom";
+export type GameSource = "manual" | "pgn" | "chesscom" | "bot";
 
 export interface ChessGame {
     _id?: string;

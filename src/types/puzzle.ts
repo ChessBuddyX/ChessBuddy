@@ -202,6 +202,7 @@ export interface PracticeBatchPuzzle
 }
 
 export interface PracticeBatchResponse {
+  newLevel?: boolean;
   due?: PracticeBatchPuzzle[];
   unassigned?: { gameId: string; title?: string };
   batchNumber: number;

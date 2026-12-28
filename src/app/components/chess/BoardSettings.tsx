@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import Link from "next/link";
 import { SlidersHorizontal, X } from "lucide-react";
 
 import { palettes } from "../../themes";
@@ -53,8 +54,10 @@ export function BoardSettings({
   analysis?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const { matchBoard, setMatchBoard } = useTheme();
+  const { matchBoard, setMatchBoard, chapterTheme, setChapterTheme, pieceTheme, setPieceTheme, standardTheme, standardMatch } = useTheme();
   const previousMatch = useRef(false);
+  const previousChapter = useRef(chapterTheme);
+  const previousPieces = useRef(pieceTheme);
   const [last, setLast] = useState<Preferences>(defaults);
   return (
     <>
@@ -65,7 +68,9 @@ export function BoardSettings({
         title="Board settings"
         onClick={() => {
           setLast(value);
-          previousMatch.current = matchBoard;
+          previousMatch.current = standardMatch;
+          previousChapter.current = chapterTheme;
+          previousPieces.current = pieceTheme;
           dialog.current?.showModal();
         }}
       >
@@ -116,7 +121,27 @@ export function BoardSettings({
             </p>
           </fieldset>
         )}
-        {!analysis && <fieldset className="mb-4 grid grid-cols-2 gap-2">
+        {!analysis && <>
+        {chapterTheme && (
+          <div className="mb-4 rounded-xl bg-background p-3 text-sm">
+            <strong className="text-gold">{chapterTheme.name} board</strong>
+            <button type="button" className="mt-2 block font-medium underline" onClick={() => setChapterTheme()}>
+              Restore {standardTheme.name} and my board settings
+            </button>
+          </div>
+        )}
+        {pieceTheme && (
+          <div className="mb-4 rounded-xl bg-background p-3 text-sm">
+            <strong className="text-gold">{pieceTheme.name} pieces</strong>
+            <button type="button" className="mt-2 block font-medium underline" onClick={() => setPieceTheme()}>
+              Restore my standard pieces
+            </button>
+          </div>
+        )}
+        <Link href="/settings" className="mb-3 block text-sm font-semibold text-purple"
+          onClick={() => dialog.current?.close()}>Choose themes and pieces →</Link>
+        </>}
+        {!analysis && <fieldset hidden={!!chapterTheme} className="mb-4 grid grid-cols-2 gap-2">
           <legend className="mb-2 text-sm text-muted">Board colours</legend>
           <label className="col-span-2 flex cursor-pointer items-center gap-2 text-sm">
             <input
@@ -160,6 +185,7 @@ export function BoardSettings({
           (!mobile || (key !== "dock" && key !== "left"))).map(([key, label]) => (
           <label
             key={key}
+            hidden={!!pieceTheme && key === "symbols"}
             className="flex min-h-11 items-center justify-between text-sm"
           >
             {label}
@@ -188,7 +214,11 @@ export function BoardSettings({
         </label>
         <div className="mt-4 flex justify-between gap-2 text-sm">
           <button type="button" onClick={() => {
-            if (!analysis) setMatchBoard(true);
+            if (!analysis) {
+              setChapterTheme();
+              setPieceTheme();
+              setMatchBoard(true);
+            }
             const reset = mobile ? mobileDefaults : defaults;
             const next = { ...value, left: reset.left, width: reset.width };
             if (analysis) {
@@ -207,6 +237,8 @@ export function BoardSettings({
             onClick={() => {
               update(last);
               setMatchBoard(previousMatch.current);
+              setChapterTheme(previousChapter.current);
+              setPieceTheme(previousPieces.current);
               dialog.current?.close();
             }}
           >

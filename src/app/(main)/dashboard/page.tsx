@@ -1,11 +1,10 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { MobileSection } from "./MobileSection";
 import "./mobile.css";
 import Link from "next/link";
-import { themes } from "@/app/themes";
-import { useTheme } from "@/app/useTheme";
+import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import axios from "axios";
 import { refreshPractice } from "@/app/hooks/review/verifyPuzzles";
@@ -127,34 +126,22 @@ function Overview({ report }: { report: Insights }) {
   </div>;
 }
 
-function ThemeSettings() {
-  const { theme, setTheme } = useTheme();
-  return (
-    <section className={panel + " flex flex-wrap items-center justify-between gap-4"} aria-labelledby="theme-heading">
-      <div>
-        <h2 id="theme-heading" className="font-semibold">Theme</h2>
-        <p className="mt-1 text-sm text-muted">Choose the colors used throughout ChessBuddy on this device.</p>
-      </div>
-      <select
-        aria-labelledby="theme-heading"
-        className="w-full sm:w-56"
-        value={theme.name}
-        onChange={event => {
-          const next = themes.find(option => option.name === event.target.value);
-          if (next) setTheme(next);
-        }}
-      >
-        {themes.map(option => <option key={option.name} value={option.name}>{option.name}</option>)}
-      </select>
-    </section>
-  );
-}
-
-const tabs = ["Overview", "Performance", "Weaknesses", "Training", "Settings"] as const;
+const Achievements = dynamic(() => import("./Achievements"));
+const tabs = ["Overview", "Performance", "Weaknesses", "Training", "Achievements"] as const;
 const split = "grid items-start gap-5 sm:gap-6 lg:grid-cols-[minmax(0,1.55fr)_minmax(300px,1fr)]";
 
 export default function Dashboard() {
-  const [data, setData] = useState<DashboardData>();
+  const [snapshot, setData] = useState<DashboardData>();
+  // A dashboard request that started before a solve can finish after it.
+  const [confirmed, setConfirmed] = useState<Record<number, string>>({});
+  const data = useMemo(() => snapshot && {
+    ...snapshot,
+    training: snapshot.training.map(item =>
+      confirmed[item.slot] === snapshot.username + "/" + item.day ? { ...item, done: true } : item),
+  }, [snapshot, confirmed]);
+  function completeExercise({ slot, day }: DashboardData["training"][number]) {
+    setConfirmed(previous => ({ ...previous, [slot]: snapshot?.username + "/" + day }));
+  }
   const params = useSearchParams();
   const period = Number(params.get("days"));
   const days = period === 9 || period === 90 ? period : 30;
@@ -221,7 +208,7 @@ export default function Dashboard() {
     <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">{tabs.slice(0,4).map(name => <div key={name} className="h-36 max-lg:h-28 rounded-xl bg-surface motion-safe:animate-pulse"/>)}</div>
     <div className="h-80 rounded-xl bg-surface motion-safe:animate-pulse"/>
   </div>;
-  const settings = tab === "Settings";
+  const achievements = tab === "Achievements";
   const report = data?.windows[days];
   return (
     <div className="dashboard mx-auto max-w-[1440px] space-y-5 px-4 pt-6 pb-10 text-[13px] tabular-nums max-[360px]:px-3 sm:space-y-6 sm:px-6 sm:pt-8 lg:px-8 xl:px-10 xl:pt-10">
@@ -230,13 +217,9 @@ export default function Dashboard() {
           <span className="grid size-9 shrink-0 place-items-center rounded-xl border border-purple/20 bg-purple/10 text-purple">
             <LayoutDashboard size={19} />
           </span>
-          <div className="grid min-w-0">
-            {/* Size the header for both titles, even when the report text wraps. */}
-            <div className={`col-start-1 row-start-1 ${settings ? "invisible" : ""}`}>
+          <div className="min-w-0">
               <h1 className="break-words text-xl font-bold tracking-tight sm:text-2xl">Your progress{data?.username && `, ${data.username}`}</h1>
               {report && <p className="mt-1.5 text-xs leading-relaxed text-muted">{dateLabel(report.daily[0].date)} – {dateLabel(report.daily[days - 1].date)} · Latest review per game · UTC {loading && "· Updating…"}</p>}
-            </div>
-            <h1 className={`col-start-1 row-start-1 self-center break-words text-xl font-bold tracking-tight sm:text-2xl ${settings ? "" : "invisible"}`}>Dashboard settings</h1>
           </div>
         </div>
       </header>
@@ -245,51 +228,52 @@ export default function Dashboard() {
           onChange={e => navigate(e.target.value as Section)}>
           {tabs.map(name => <option key={name}>{name}</option>)}
         </select>
-        <select className={settings ? "invisible" : undefined} aria-label="Report period" value={days}
+        <select aria-label="Report period" value={days}
           onChange={e => navigate(tab, Number(e.target.value))}>
           {[9,30,90].map(n => <option key={n} value={n}>{n} days</option>)}
         </select>
         {tab === "Training" && <Link href="/puzzles?tab=practice" aria-label="Start practice" className="grid size-11 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground"><Crosshair size={21}/></Link>}
       </nav>
       <div className="dashboard-nav max-lg:hidden sticky top-16 z-20 flex flex-wrap items-center justify-between gap-2 border-b border-border bg-background py-2 lg:top-0">
-        <div role="group" aria-label="Report period" className={`flex rounded-xl border border-border bg-surface p-1 max-sm:w-full ${settings ? "invisible" : ""}`}>
+        <div role="group" aria-label="Report period" className="flex rounded-xl border border-border bg-surface p-1 max-sm:w-full">
           {([9, 30, 90] as const).map((value) => <button type="button" key={value} aria-label={"Last " + value + " days"} aria-pressed={days === value} onClick={() => navigate(tab,value)}
             className="flex-1 cursor-pointer rounded-lg whitespace-nowrap px-2.5 py-2 text-xs font-semibold text-muted transition-colors hover:text-foreground aria-pressed:bg-purple/15 aria-pressed:text-purple">
             {value} days
           </button>)}
         </div>
-        <div role="group" aria-label="Dashboard sections" className="flex w-full flex-wrap justify-between gap-x-2 sm:order-first sm:max-w-xl md:flex-1 md:basis-[29rem]">
+        <div role="group" aria-label="Dashboard sections" className="flex w-full flex-wrap justify-between gap-x-1 sm:order-first sm:max-w-2xl md:flex-1 md:basis-[33rem]">
           {tabs.map(name => <button key={name} type="button" aria-pressed={tab === name} onClick={() => navigate(name)}
             className="cursor-pointer border-b-2 border-transparent py-2.5 text-xs font-semibold text-muted hover:text-foreground aria-pressed:border-gold aria-pressed:text-gold sm:px-2 sm:text-xs">
             {name}
           </button>)}
         </div>
       </div>
-      {settings && <ThemeSettings />}
-      {!settings && alert}
-      {!settings && placeholder}
-      {data && <Reports data={data} days={days} tab={tab} navigate={navigate} refresh={refresh} />}
+      {alert}
+      {placeholder}
+      {achievements && data && <Achievements completed={data.completedLevels} />}
+      {data && <Reports data={data} days={days} tab={tab} navigate={navigate} refresh={refresh} onSolved={completeExercise} />}
     </div>
   );
 }
 
 type Section = typeof tabs[number];
 
-function Reports({ data, days, tab, navigate, refresh }: {
+function Reports({ data, days, tab, navigate, refresh, onSolved }: {
   data: DashboardData;
   days: Insights["days"];
   tab: Section;
   navigate: (section: Section, duration?: Insights["days"], anchor?: string) => void;
   refresh: () => void;
+  onSolved: (exercise: DashboardData["training"][number]) => void;
 }) {
   const report = data.windows[days];
   const reviews = data.recent.filter(game => game.day >= report.daily[0].date);
   const unassigned = reviews.some(game => !game.side);
   const longer = ([30,90] as const).find(n => days < n && data.windows[n].games);
-  const plan = <Plan key={data.username + "/" + data.activity.at(-1)?.date} data={data} />;
+  const plan = <Plan key={data.username + "/" + data.activity.at(-1)?.date} data={data} refresh={refresh} onSolved={onSolved} />;
   const activity = <Activity key={days} days={data.activity.slice(-days)} />;
   return (
-    <div hidden={tab === "Settings"} className="space-y-6">
+    <div hidden={tab === "Achievements"} className="space-y-6">
       {!report.games && (
         <section className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-purple/20 bg-linear-to-br from-purple/10 to-surface p-5 sm:p-6">
           <div>

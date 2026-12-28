@@ -104,14 +104,19 @@ function Conversation({ mood, gameId }: { mood: MascotMood; gameId?: string }) {
     }
   }
 
+  const rewardSlot = modal?.querySelector("[data-tot-reward]");
+  const button = (
+    <button type="button" aria-label="Chat with ToT, your AI chess coach" popoverTarget="tot-chat"
+      {...(rewardSlot ? {} : launcher)} style={rewardSlot ? undefined : style}
+      title={rewardSlot ? "Chat with ToT" : "Drag or use arrow keys to move ToT. Press Home to reset."}
+      className={rewardSlot ? "size-full cursor-pointer rounded-full" : `${style ? styles.placed : ""} fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-2147483647 size-12 touch-none cursor-grab select-none rounded-full drop-shadow-[0_4px_6px_rgba(0,0,0,0.4)] active:cursor-grabbing sm:right-6 sm:size-14`}>
+      <ToT mood={busy ? "thinking" : mood} />
+      {mood === "checkmate" && !rewardSlot && <span role="status" className={styles.mate}>Checkmate!</span>}
+    </button>
+  );
   const chat = (
     <>
-      <button type="button" aria-label="Chat with ToT, your AI chess coach" popoverTarget="tot-chat"
-        {...launcher} style={style}
-        title="Drag or use arrow keys to move ToT. Press Home to reset."
-        className={`${style ? styles.placed : ""} fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-2147483647 size-12 touch-none cursor-grab select-none rounded-full drop-shadow-[0_4px_6px_rgba(0,0,0,0.4)] active:cursor-grabbing sm:right-6 sm:size-14`}>
-        <ToT mood={busy ? "thinking" : mood} />
-      </button>
+      {rewardSlot ? createPortal(button, rewardSlot) : button}
       <section popover="auto" id="tot-chat" ref={panel} aria-label="ToT AI chat"
         style={style}
         onToggle={e => {

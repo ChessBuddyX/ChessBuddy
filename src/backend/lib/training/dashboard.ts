@@ -3,7 +3,8 @@ import { replayLine, savedMotifs } from "@/backend/lib/game-review/analysis/tact
 
 import { buildInsights, reviewedTime, windowStart } from "@/backend/lib/training/insights";
 import { dailyTraining } from "@/backend/lib/training/dailyTraining";
-import { firstEligibleHouse, housesSolved, PERSONAL_INTERVAL } from "@/backend/lib/training/personal";
+import { assignedTraining } from "./assignedTraining";
+import { firstEligibleHouse, housesSolved, LEVEL_SIZE, PERSONAL_INTERVAL } from "@/backend/lib/training/personal";
 import { repetitionsOf } from "@/backend/lib/training/repetition";
 import Game from "@/backend/models/Game";
 import GameReview from "@/backend/models/GameReview";
@@ -13,7 +14,7 @@ import Progress from "@/backend/models/UserPuzzleProgress";
 
 // Reduce evaluations and clocks on the server. Do not expose engine lines or FENs.
 const fields = ["gameId", "createdAt", "reviewedAt", "playerColor", "depth", "openingName",
-  "moves.ply", "moves.nodeId", "moves.phase", "moves.classification", "moves.evaluationBeforeWhiteCp",
+  "moves.ply", "moves.nodeId", "moves.phase", "moves.classification", "moves.evaluationBeforeWhiteCp", "moves.bestMoveUci",
   "criticalMoments.nodeId", "criticalMoments.fen", "criticalMoments.sideToMove",
   ...["white", "black"].flatMap((side) => [
     "accuracy", "counts", "phases",
@@ -106,12 +107,13 @@ export async function dashboard(userId: string) {
     (days instanceof Map ? days.get(date) : days?.[date]) ?? 0;
   return {
     due,
-    training: dailyTraining(valid, month.games ? month : quarter, now),
+    training: await assignedTraining(userId, now, dailyTraining(valid, month.games ? month : quarter, now), valid),
     activity: quarter.daily.map(({ date, games }) => ({
       date, games, daily: daily.has(date), personal: personal.get(date) ?? 0,
       practice: count(progress?.practiceDays, date), recalls: count(progress?.recallDays, date),
     })),
     username: owner?.username,
+    completedLevels: Math.floor(completed / LEVEL_SIZE),
     rating: progress?.puzzleRating ?? 300,
     pending: houses.length,
     nextHouse: houses.length ? Math.min(...houses) : null,

@@ -1,4 +1,4 @@
-import { defaultPieces } from "react-chessboard";
+import type { PieceRenderObject } from "react-chessboard";
 import { Pencil } from "lucide-react";
 import styles from "./CapturedPieces.module.css";
 
@@ -44,13 +44,14 @@ export function summarizeCaptures(moves: readonly CaptureMove[], side: CaptureMo
 type Props = {
   playerNames?: import("@/types/chess/game").GameMetadata;
   onPlayerNameChange?: (side: "white" | "black", name: string) => void;
+  pieces: PieceRenderObject;
   moves: readonly CaptureMove[];
   side: CaptureMove["color"];
   active: boolean;
   estimated: boolean;
 };
 
-export default function CapturedPieces({ playerNames, onPlayerNameChange, moves, side, active, estimated }: Props) {
+export default function CapturedPieces({ pieces, playerNames, onPlayerNameChange, moves, side, active, estimated }: Props) {
   const color = side === "w" ? "White" : "Black";
   const player = side === "w" ? playerNames?.white : playerNames?.black;
   const name = player && player !== "?" ? player : undefined;
@@ -63,7 +64,7 @@ export default function CapturedPieces({ playerNames, onPlayerNameChange, moves,
         {!points && <span>No captures</span>}
         {groups.map(({ type, label, count, value }) => {
           if (!count) return null;
-          const Piece = defaultPieces[(side === "w" ? "b" : "w") + type.toUpperCase()];
+          const Piece = pieces[(side === "w" ? "b" : "w") + type.toUpperCase()];
           const description = `${label} × ${count} = ${count * value} points`;
           return (
             <span key={type} role="img" aria-label={description} title={description}>
@@ -80,7 +81,7 @@ export default function CapturedPieces({ playerNames, onPlayerNameChange, moves,
   );
 
   if (playerNames) {
-    const King = defaultPieces[side + "K"];
+    const King = pieces[side + "K"];
     return (
       <section className={styles.tile} aria-label={label} data-player={name} data-active={active}>
         <div className={styles.face}>

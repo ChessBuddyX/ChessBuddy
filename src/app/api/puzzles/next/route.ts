@@ -184,6 +184,7 @@ async function dueReviews(progress: Progress): Promise<PracticeBatchPuzzle[]> {
 async function createBatchResponse(
   progress: Progress,
   requestedLevel: number,
+  newlyAssigned = false,
 ): Promise<NextResponse> {
   const { practiceQueue: queue, puzzleRating = 300 } = progress;
   const currentLevel = queue.batchNumber;
@@ -204,6 +205,7 @@ async function createBatchResponse(
     due,
     batchNumber: level,
     currentLevel,
+    newLevel: newlyAssigned && level === currentLevel,
     levelCount,
     puzzleRating,
     lockedRatings: locked ? entries.map((entry) => entry.rating - 100) : [],
@@ -376,7 +378,7 @@ export const GET = withAuth(async (request, user) => {
       puzzleCount: newPuzzleIds.length,
     });
 
-    return await createBatchResponse(assignedProgress, requestedLevel);
+    return await createBatchResponse(assignedProgress, requestedLevel, true);
   } catch (error) {
     console.error("Practice batch API error:", error);
 

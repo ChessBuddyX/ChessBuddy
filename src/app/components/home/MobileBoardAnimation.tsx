@@ -6,6 +6,7 @@ import { Chessboard } from "react-chessboard";
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from "lucide-react";
 import { useMediaQuery } from "@/app/hooks/useMediaQuery";
 import { useTheme } from "../../useTheme";
+import { chapterPieces } from "../chess/ChapterPieces";
 import styles from "./MobileHero.module.css";
 
 function buildReplay() {
@@ -24,7 +25,7 @@ function buildReplay() {
 const replay = buildReplay();
 
 export default function MobileBoardAnimation() {
-  const { theme, matchBoard } = useTheme();
+  const { theme, matchBoard, chapterTheme, pieceTheme } = useTheme();
   const board = useRef<HTMLDivElement>(null);
   const [step, setStep] = useState(0);
   const [round, setRound] = useState(0);
@@ -69,8 +70,9 @@ export default function MobileBoardAnimation() {
             showAnimations: !reduced,
             animationDurationInMs: 360,
             squareStyles: { [move.from]: highlight, [move.to]: highlight },
-            lightSquareStyle: { backgroundColor: matchBoard ? theme.board[0] : "#f3e6d2" },
-            darkSquareStyle: { backgroundColor: matchBoard ? theme.board[1] : "var(--board-dark, #9576a4)" },
+            pieces: pieceTheme ? chapterPieces[pieceTheme.chapter] : undefined,
+            lightSquareStyle: { backgroundImage: chapterTheme?.texture, backgroundColor: matchBoard ? theme.board[0] : "#f3e6d2" },
+            darkSquareStyle: { backgroundImage: chapterTheme?.texture, backgroundColor: matchBoard ? theme.board[1] : "var(--board-dark, #9576a4)" },
           }} />
         </div>
       </div>

@@ -28,6 +28,8 @@ import ChessBoard, {
 } from "@/app/components/chess/ChessBoard";
 
 import PracticeVillage from "@/app/components/puzzles/PracticeVillage";
+import LevelUnlock from "@/app/components/puzzles/LevelUnlock";
+import { levels } from "@/app/components/puzzles/village";
 import ReviewPractice from "@/app/components/review/ReviewPractice";
 import { useReviewManager } from "@/app/providers/ReviewManagerProvider";
 
@@ -52,9 +54,12 @@ import type {
   VillageStatus,
 } from "@/types/puzzle";
 
-// --------------------------------------------------
-// MAIN PAGE CONTENT
-// --------------------------------------------------
+type LevelCelebration = {
+  completed: number;
+  finalPosition?: string;
+  attempts?: number;
+  hints?: number;
+};
 
 function PuzzlesPageContent() {
   const searchParams = useSearchParams();
@@ -85,7 +90,9 @@ function PuzzlesPageContent() {
     [],
   );
 
-  const [milestone, setMilestone] = useState<number | null>(null);
+  // Wait for the village request to finish before revealing cards, including on retry.
+  const pendingCompletion = useRef<LevelCelebration | null>(null);
+  const [celebration, setCelebration] = useState<LevelCelebration | null>(null);
   const [levelInfo, setLevelInfo] = useState<Omit<PracticeBatchResponse, "puzzles">>({
     batchNumber: 1,
     currentLevel: 1,
@@ -335,6 +342,14 @@ function PuzzlesPageContent() {
 
       setLevelInfo({ batchNumber, currentLevel, levelCount, puzzleRating, lockedRatings, unassigned: data.unassigned, due: data.due });
       setPracticePuzzles(puzzles);
+      const cleared = pendingCompletion.current;
+      pendingCompletion.current = null;
+      if (cleared && batchNumber === Math.min(cleared.completed + 1, levelCount)) {
+        setCelebration(cleared);
+      } else if (data.newLevel) {
+        // The first visit has a level introduction and no earned cards yet.
+        setCelebration({ completed: batchNumber - 1 });
+      }
     } catch (loadError) {
       if (requestVersion !== puzzleLoadVersionRef.current) return;
       console.error("Unable to load practice village:", loadError);
@@ -529,11 +544,15 @@ function PuzzlesPageContent() {
     }
 
     const completedPuzzleId = puzzle._id;
+    const requestVersion = puzzleLoadVersionRef.current;
 
     completionSubmittedRef.current = true;
 
     try {
       const moves = chessRef.current?.history({ verbose: true }).map((m) => m.lan);
+      const finalPosition = chessRef.current?.fen();
+      const attempts = Math.max(1, attemptsRef.current);
+      const hints = hintsRef.current;
       const scheduled = await scheduledRef.current;
       if (puzzle.reviewDay) {
         if (scheduled === false) throw new Error("Review scheduling failed");
@@ -546,11 +565,7 @@ function PuzzlesPageContent() {
       }
       const { data } = await axios.post<PuzzleCompleteResponse>(
         `/api/puzzles/${completedPuzzleId}/complete`,
-        {
-          moves,
-          attempts: Math.max(1, attemptsRef.current),
-          hints: hintsRef.current,
-        },
+        { moves, attempts, hints },
       );
 
       if (!data.success || !data.solved) {
@@ -562,7 +577,11 @@ function PuzzlesPageContent() {
 
       setPuzzleCompleted(true);
 
-      if (data.milestone) setMilestone(data.milestone);
+      if (data.milestone && !data.alreadyCompleted && requestVersion === puzzleLoadVersionRef.current) {
+        pendingCompletion.current = { completed: level, finalPosition, attempts, hints };
+        setVillageLoading(true);
+        router.replace("/puzzles?tab=practice");
+      }
       setPracticePuzzles((current) =>
         current.map((entry) =>
           entry.databaseId === completedPuzzleId
@@ -602,7 +621,7 @@ function PuzzlesPageContent() {
 
       setStatus("Puzzle solved, but saving failed. Please try again.");
     }
-  }, [puzzle, puzzleCompleted]);
+  }, [level, puzzle, puzzleCompleted, router]);
 
   // --------------------------------------------------
   // LOAD VIEW FROM SIDEBAR NAVIGATION
@@ -1114,28 +1133,13 @@ function PuzzlesPageContent() {
   return (
     <div className={styles.page} data-village={village}>
       <div className="mx-auto flex h-full w-full max-w-7xl flex-col gap-3">
-      {milestone && (
-        <dialog
-          ref={(element) => { if (element && !element.open) element.showModal(); }}
-          onCancel={() => setMilestone(null)}
-          aria-labelledby="milestone-title"
-          className={styles.milestone}
-        >
-          <p className="text-xs font-bold uppercase tracking-widest text-gold">All 10 houses complete</p>
-          <h2 id="milestone-title" className="mt-4 text-xl font-bold">
-            You reached a puzzle rating of
-            <strong className="block text-6xl text-gold">{milestone}</strong>
-          </h2>
-          <button type="button" className="mt-6 rounded-lg bg-purple px-5 py-3 font-semibold text-white"
-            onClick={() => {
-              setMilestone(null);
-              router.push("/puzzles?tab=practice");
-              if (village) void fetchPracticeVillage();
-            }}>
-            Back to Puzzle Village
-          </button>
-        </dialog>
-      )}
+        {village && !villageLoading && !villageError && celebration !== null && (
+          <LevelUnlock
+            {...celebration}
+            rating={puzzleRating}
+            onDismiss={() => setCelebration(null)}
+          />
+        )}
         <header className={styles.header}>
           <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
             {village
@@ -1149,6 +1153,7 @@ function PuzzlesPageContent() {
           <nav
             className="flex rounded-xl border border-border bg-surface p-1"
             aria-label="Puzzle modes"
+            data-mode={activeTab}
           >
             {(
               [
@@ -1179,7 +1184,7 @@ function PuzzlesPageContent() {
         {/* PRACTICE VILLAGE */}
 
         {activeTab === "practice" && !isPracticeBoard && (
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
             {!!levelInfo.due?.length && !villageLoading && !villageError && (
               <div className="mb-2 flex shrink-0 items-center justify-between gap-2 rounded-xl border border-gold/30 bg-gold/5 px-4 py-2">
                 <div className="text-xs">
@@ -1336,6 +1341,7 @@ function PuzzlesPageContent() {
                           position={position}
                           bestMove={revealedArrow}
                           enableToT
+                          solved={puzzleOutcome === "solved"}
                           moveAccuracy={moveAccuracy}
                           lastMove={lastMove}
                           hintSquares={hintSquares}
@@ -1357,7 +1363,7 @@ function PuzzlesPageContent() {
                       {puzzle.reviewDay && <p className="mb-2 text-xs font-semibold text-gold">Spaced review · Day {puzzle.reviewDay}</p>}
                       {isPracticeBoard && currentPracticeIndex >= 0 && (
                         <p className={styles.location}>
-                          <House size={16} /> Level {level} <span>/</span> House {houseOffset + currentPracticeIndex + 1}
+                          <House size={16} /> Level {level} · {levels[level - 1].name} <span>/</span> House {houseOffset + currentPracticeIndex + 1}
                         </p>
                       )}
                       <div className={isPracticePuzzle ? styles.status : "rounded-xl bg-background px-4 py-3"}>

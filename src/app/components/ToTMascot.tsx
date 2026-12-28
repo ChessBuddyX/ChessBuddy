@@ -3,7 +3,7 @@
 import { useId } from "react";
 import css from "./ToTMascot.module.css";
 
-export type MascotMood = "idle" | "thinking" | "good" | "great" | "brilliant" | "alert";
+export type MascotMood = "idle" | "thinking" | "good" | "great" | "brilliant" | "alert" | "celebration" | "checkmate";
 
 const BRILLIANT_COLOR = "#38D9C5";
 const CAUTION_COLOR = "#F59E0B";
@@ -35,6 +35,10 @@ function getMoodClass(mood: MascotMood): string {
       return css.animBrilliant;
     case "alert":
       return css.animBlunder;
+    case "celebration":
+      return css.celebrate;
+    case "checkmate":
+      return css.checkmate;
     default:
       return css.animIdle;
   }
@@ -68,8 +72,10 @@ export function ToTMascot({
   const isBrilliant = mood === "brilliant";
   const isHappy = mood === "good" || mood === "great";
   const isBlunder = mood === "alert";
+  const celebration = mood === "celebration";
+  const checkmate = mood === "checkmate";
 
-  const activeAccent = isBrilliant
+  const activeAccent = celebration || checkmate ? "#ffda65" : isBrilliant
     ? BRILLIANT_COLOR
     : isBlunder
       ? BLUNDER_COLOR
@@ -80,6 +86,7 @@ export function ToTMascot({
   return (
     <svg
       aria-hidden="true"
+      data-mood={mood}
       viewBox="0 0 68 72"
       className={`size-full overflow-visible ${getMoodClass(mood)}`}
     >
@@ -96,6 +103,20 @@ export function ToTMascot({
         </linearGradient>
       </defs>
 
+      {celebration && (
+        <g className={css.confetti} strokeWidth="3" strokeLinecap="round" fill="none">
+          <path stroke="#ffda65" d="M8 17 4 12M34 7V1M61 20 66 17M15 5 14 2" />
+          <path stroke="#7aefdf" d="M4 37 1 32M52 6 55 2M24 9 21 5M64 29 68 26" />
+          <path stroke="#ff90bc" d="M11 27 6 25M44 9 46 5M59 10 64 6M16 13 11 9" />
+        </g>
+      )}
+      {checkmate && (
+        <g className={css.crown} stroke="#784819" strokeLinejoin="round" strokeWidth="1.4">
+          <path d="M20 16 16 2 26 8 34 -3 42 8 52 2 48 16Z" fill="#ffdb64" />
+          <path d="M34 3 38 9 34 13 30 9Z" fill="#d25172" />
+          <path d="M21 16H47" stroke="#fff2ba" strokeWidth="2" />
+        </g>
+      )}
       {/* Ascending heavenly beam & floating halo during Brilliant!! */}
       {isBrilliant && (
         <g pointerEvents="none">
@@ -201,7 +222,7 @@ export function ToTMascot({
         width="40"
         height="27"
         rx="7"
-        fill={`url(#${glassId})`}
+        fill={celebration || checkmate ? "#24172d" : `url(#${glassId})`}
         stroke={activeAccent}
         strokeOpacity="0.75"
         strokeWidth="1.25"
@@ -217,9 +238,18 @@ export function ToTMascot({
       )}
 
       {/* Eyes */}
-      <g className={isBrilliant || isBlunder ? undefined : css.gazeShift}>
+      <g className={isBrilliant || isBlunder || celebration || checkmate ? undefined : css.gazeShift}>
         <g className={mood === "idle" ? css.blinkEyes : undefined}>
-          {isBrilliant ? (
+          {celebration ? (
+            <g fill={activeAccent}>
+              {[24, 44].map(x => <path key={x} transform={`translate(${x} 35)`} d="M0 -7 2 -2 7 -2 3 1 4 6 0 3 -4 6 -3 1 -7 -2 -2 -2Z" />)}
+              <path d="M29 43Q34 49 39 43" stroke={activeAccent} strokeWidth="2" fill="none" strokeLinecap="round" />
+            </g>
+          ) : checkmate ? (
+            <g stroke={activeAccent} strokeWidth="2.4" strokeLinecap="round">
+              {[24, 44].map(x => <path key={x} transform={`translate(${x} 37)`} d="M-2 -6 -4 6M4 -6 2 6M-5 -2H6M-6 2H5" />)}
+            </g>
+          ) : isBrilliant ? (
             /* !! in Brilliant teal (#38D9C5) inside both eyes */
             <g fill={BRILLIANT_COLOR}>
               <rect x="21.2" y="29" width="2.2" height="7.5" rx="1.1" />

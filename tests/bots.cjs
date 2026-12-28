@@ -1,0 +1,174 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
+require("./load.cjs");
+const assert = require("node:assert/strict");
+const test = require("node:test");
+const { randomUUID } = require("node:crypto");
+const { LiveGame } = require("../src/app/(main)/play/computer/liveGame.ts");
+const { botGame } = require("../src/backend/lib/games/botGame.ts");
+const { getMainline } = require("../src/backend/lib/games/getMainline.ts");
+const { bots, minutes } = require("../src/lib/bots.ts");
+const Game = require("../src/backend/models/Game.ts").default;
+const { opponent, chooseCandidate } = require("../src/app/(main)/play/computer/opponent.ts");
+
+test("each bot selects only ranked candidates with its configured frequencies", () => {
+  for (const {weights} of bots) {
+    const ranked = weights.map((_,i) => String(i));
+    const counts = weights.map(() => 0);
+    for (let i=0; i<100; i++) counts[Number(chooseCandidate(ranked, weights, (i+.5)/100))]++;
+    assert.deepEqual(counts, weights);
+    assert.equal(chooseCandidate(["e2e4"], weights, .99), "e2e4");
+  }
+});
+
+test("MultiPV keeps a complete depth, ignores invalid moves and pauses when no engine move exists", t => {
+  const sent = [];
+  const worker = {postMessage(line) { sent.push(line); }, terminate() {}};
+  let callback;
+  global.Worker = class {
+    constructor() { return worker; }
+  };
+  global.window = {setTimeout(fn) { callback=fn; return 1; },clearTimeout() {}};
+  t.after(() => { delete global.window; delete global.Worker; });
+  t.mock.method(Math, "random", () => .99);
+  const config = {...setup, bot:4, side:"black"};
+  const match = new LiveGame(config,0);
+  const engine = opponent(config);
+  const played = [];
+  const start = () => engine.reply(match.snapshot().fen, [], lan => played.push(lan), () => match.act("engineError",1000));
+  const emit = data => worker.onmessage({data});
+  start();
+  assert.ok(sent.includes("setoption name MultiPV value 2"));
+  emit("info depth 2 seldepth 3 multipv 2 score cp 10 pv d2d4 d7d5");
+  emit("info depth 2 seldepth 3 multipv 1 score cp 20 pv e2e4");
+  emit("info depth 3 multipv 1 score cp 21 pv g1f3");
+  emit("info depth 3 multipv 2 score cp 15 pv a1a8");
+  emit("bestmove g1f3 ponder d7d5");
+  callback();
+  assert.deepEqual(played, ["d2d4"]);
+  start();
+  emit("bestmove e2e4");
+  callback();
+  assert.deepEqual(played, ["d2d4","e2e4"]);
+  start();
+  worker.onerror();
+  callback();
+  assert.equal(played.length,2);
+  assert.equal(match.snapshot().paused,true);
+  assert.equal(match.act("timeout",700000),false);
+  assert.ok(match.act("retry",700000));
+  assert.equal(match.snapshot().deadline,1299000);
+});
+
+test("leaving a paused bot match saves a single resignation even after a long pause", () => {
+  const match = new LiveGame({ ...setup, side: "black" }, 0);
+  match.act("engineError", 1000);
+  assert.ok(match.act("resign", 800000));
+  assert.equal(match.act("resign", 800001), false);
+  const saved = botGame(match.snapshot().record);
+  assert.equal(saved.metadata.result, "1-0");
+  assert.equal(saved.metadata.termination, "Resignation");
+});
+
+const setup = { id: randomUUID(), bot: 1, side: "white", format: "rapid" };
+
+test("No Timer has no deadline or saved clocks and leaving is a loss for either side", () => {
+  for (const side of ["white", "black"]) {
+    const match = new LiveGame({...setup, side, format:"untimed"}, 0);
+    assert.equal(match.snapshot().deadline, null);
+    assert.equal(match.act("timeout", 86400000), false);
+    assert.ok(match.act({lan:"e2e4",human:side==="white"}, 86400001));
+    assert.ok(match.act("resign", 86400002));
+    const {record} = match.snapshot();
+    const saved = botGame(record);
+    assert.equal(saved.metadata.clocks, undefined);
+    assert.equal(saved.timeControl, "-");
+    assert.equal(saved.metadata.result, side === "white" ? "0-1" : "1-0");
+    assert.equal(botGame({...record,ending:"timeout"}), null);
+  }
+});
+
+test("five opponents, both sides and all clocks keep player and bot turns separate", () => {
+  assert.equal(new Set(bots.map(b => b.rating)).size, 5);
+  for (const bot of bots.keys()) for (const format of Object.keys(minutes)) for (const side of ["white","black"]) {
+    const match = new LiveGame({ ...setup, bot, side, format }, 500);
+    const limit = minutes[format] * 60000;
+    assert.equal(match.snapshot().deadline, limit + 500);
+    assert.equal(match.act({ lan: "e2e5", human: side === "white" }, 510), false);
+    assert.equal(match.act({ lan: "e2e4", human: side === "black" }, 515), false);
+    assert.equal(match.act({ lan: "e2e4", human: side === "white" }, 600), true);
+    assert.equal(match.snapshot().clocks.w, limit - 100);
+    assert.equal(match.snapshot().record, undefined);
+    assert.ok(match.act("resign", 900));
+    assert.equal(match.act({ lan: "e7e5", human: side === "black" }, 950), false);
+    const game = botGame(match.snapshot().record);
+    assert.equal(game.metadata.result, side === "white" ? "0-1" : "1-0");
+    assert.equal(game.timeControl, String(limit / 1000));
+    assert.equal(game.metadata[side === "white" ? "black" : "white"], bots[bot].name);
+  }
+});
+
+test("checkmate replays through the Games model with an intact timeline and clocks", async () => {
+  const match = new LiveGame(setup, 0);
+  const line = ["f2f3","e7e5","g2g4","d8h4"];
+  line.forEach((lan,i) => assert.ok(match.act({lan, human: i%2===0}, 1000*(i+1))));
+  const { result, record } = match.snapshot();
+  assert.equal(result.reason, "Checkmate");
+  const game = new Game(botGame(record));
+  await game.validate();
+  assert.equal(game.source, "bot");
+  assert.deepEqual(getMainline(game.nodes).moves.map(m => m.uci), line);
+  assert.equal(game.metadata.clocks["node-4"], 598);
+  assert.equal(game.metadata.result, "0-1");
+  assert.equal(botGame({...record, moves:record.moves.slice(0,2)}), null);
+  assert.equal(botGame({...record, ending:"timeout"}), null);
+  assert.equal(botGame({...record, moves:[{lan:"a1a8",ms:5}]}), null);
+  assert.equal(botGame({...record, moves:[{lan:"e2e4",ms:600001}], ending:"resign"}), null);
+});
+
+test("an expired clock beats a late move and cannot be overwritten", () => {
+  const match = new LiveGame({...setup, format:"bullet", side:"black"}, 0);
+  assert.equal(match.act("timeout",59999), false);
+  assert.ok(match.act({lan:"e2e4",human:false},60001));
+  assert.equal(match.act("resign",60002), false);
+  assert.equal(match.snapshot().moves.length, 0);
+  const game = botGame(match.snapshot().record);
+  assert.equal(game.metadata.termination, "Time expired");
+  assert.equal(game.metadata.result, "0-1");
+});
+
+test("automatic repetition ends a game without a draw offer", () => {
+  const match = new LiveGame(setup, 0);
+  const cycle = ["g1f3","g8f6","f3g1","f6g8"];
+  [...cycle,...cycle].forEach((lan,i) => assert.ok(match.act({ lan,human:i%2===0 },i+1)));
+  assert.equal(botGame(match.snapshot().record).metadata.result, "1/2-1/2");
+});
+
+test("the Games endpoint scopes retries by owner and match and writes a versioned tree", async t => {
+  const { Types } = require("mongoose");
+  t.mock.method(require("../src/backend/lib/mongodb.ts"), "connectDB", async () => {});
+  const { createGame } = require("../src/backend/lib/games/createGame.ts");
+  const userId = String(new Types.ObjectId());
+  const _id = new Types.ObjectId();
+  const match = new LiveGame(setup, 0);
+  match.act({lan:"e2e4",human:true}, 800);
+  match.act("resign", 920);
+  const request = {json: async () => ({botGame:match.snapshot().record})};
+  const writes = t.mock.method(Game.collection, "findOneAndUpdate", async (filter, update, options) => {
+    assert.equal(String(filter.userId),userId);
+    assert.equal(filter.source,"bot");
+    assert.equal(filter.externalGameId,setup.id);
+    assert.ok(options.upsert);
+    assert.deepEqual(Object.keys(update),["$setOnInsert"]);
+    const inserted = update.$setOnInsert;
+    assert.equal(inserted.__v,0);
+    assert.ok(inserted.updatedAt instanceof Date);
+    assert.equal(getMainline(inserted.nodes).moves[0].uci,"e2e4");
+    assert.equal(inserted.metadata.clocks["node-1"],599.2);
+    return { _id };
+  });
+  for (let i=0;i<2;i++) {
+    assert.equal((await (await createGame(request,{userId})).json()).id, String(_id));
+  }
+  assert.equal((await createGame({json:async()=>({botGame:{}})},{userId})).status,400);
+  assert.equal(writes.mock.callCount(),2);
+});

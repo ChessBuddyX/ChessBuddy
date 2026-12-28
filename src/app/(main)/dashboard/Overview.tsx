@@ -1,3 +1,4 @@
+import dynamic from "next/dynamic";
 import { useState } from "react";
 import { useMediaQuery } from "@/app/hooks/useMediaQuery";
 import Link from "next/link";
@@ -125,20 +126,15 @@ export function PracticePreview({ data, open }: { data: DashboardData; open: () 
   </section>;
 }
 
-export function Plan({ data }: { data: DashboardData }) {
+const TrainingExercise = dynamic(() => import("./TrainingExercise"), { ssr: false });
+
+export function Plan({ data, refresh, onSolved }: {
+  data: DashboardData;
+  refresh: () => void;
+  onSolved: (exercise: DashboardData["training"][number]) => void;
+}) {
   const today = data.activity.at(-1)!;
-  const key = ["training", data.username, today.date].join("/");
-  const [studied, setStudied] = useState<string[]>(() => {
-    try {
-      const saved = JSON.parse(window.localStorage.getItem(key) ?? "[]");
-      return Array.isArray(saved) ? saved : [];
-    } catch { return []; }
-  });
-  function toggle(id: string) {
-    const updated = studied.includes(id) ? studied.filter(item => item !== id) : [...studied, id];
-    setStudied(updated);
-    try { localStorage.setItem(key, JSON.stringify(updated)); } catch { /* Session only. */ }
-  }
+  const [exercise, select] = useState<DashboardData["training"][number]>();
   const practice = "/puzzles?tab=practice";
   const houses = today.practice + today.personal;
   const tasks = [
@@ -148,12 +144,11 @@ export function Plan({ data }: { data: DashboardData }) {
       href: practice, done: !data.due,
     }] : []),
     { name: "Complete 3 houses · " + Math.min(houses, 3) + "/3", href: practice, done: houses >= 3 },
-    ...data.training.map(drill => {
-      const id = drill.href + "#" + drill.name;
-      return { ...drill, id, done: studied.includes(id) };
-    }),
+    ...data.training.map(drill => ({ ...drill, drill })),
   ];
   const next = tasks.find(task => !task.done);
+  const action = "flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-3 font-semibold text-primary-foreground hover:brightness-110";
+  const label = <>{next ? tasks.every(task => !task.done) ? "Start training" : "Continue training" : "Extra practice"} <ArrowRight size={14} /></>;
   return (
     <section className={panel + " flex flex-col"}>
       <div className="flex items-center justify-between gap-2">
@@ -163,27 +158,30 @@ export function Plan({ data }: { data: DashboardData }) {
       <progress className="mt-4 h-2 w-full accent-purple" aria-label="Training progress" value={tasks.filter(t => t.done).length} max={tasks.length}/>
       <ul className="my-4 divide-y divide-border text-xs">
         {tasks.map(task => {
-          const manual = "id" in task;
-          const icon = <span className={"grid size-4 shrink-0 place-items-center rounded-full border " +
-            (task.done ? "border-green/30 bg-green/15 text-green" : "border-muted/50")}>{task.done && <Check size={11} />}</span>;
-          return <li key={manual ? task.id : task.name} className="flex min-h-12 items-center gap-3">
-            {manual ? <button type="button" aria-pressed={task.done} title="Mark exercise complete"
-              aria-label={"Mark complete · " + task.name}
-              className="-m-3 grid size-11 place-items-center rounded-md text-purple" onClick={() => toggle(task.id)}><span className="grid size-5 place-items-center rounded border border-purple">{task.done && <Check size={15}/>}</span></button> : task.done ? icon : <span className="size-4 text-center text-muted">·</span>}
-            <Link href={task.href} className={"flex flex-1 items-center justify-between gap-3 py-3 leading-relaxed hover:text-gold " +
-              (task.done ? "text-muted" : "")}>
-              <span className="min-w-0 [overflow-wrap:anywhere]">
-                <span className={task.done ? "line-through" : ""}>{task.name}</span>
-                {manual && <span className="mt-1 block text-xs text-muted">{task.reason}</span>}
-              </span><ChevronRight size={13} className="shrink-0 text-muted" />
-            </Link>
+          const contents = <>
+            <span className="min-w-0 text-left">
+              <span className={task.done ? "line-through text-muted" : ""}>{task.name}</span>
+              {"drill" in task && <span className="mt-1 block text-xs text-muted">{task.reason}</span>}
+            </span>
+            <ChevronRight size={13} className="shrink-0 text-muted" />
+          </>;
+          const row = "flex min-h-12 flex-1 items-center justify-between gap-3 py-3 leading-relaxed hover:text-gold";
+          return <li key={"drill" in task ? task.slot : task.name} className="flex items-center gap-3">
+            <span className={"grid size-4 shrink-0 place-items-center rounded-full border " +
+              (task.done ? "border-green/30 bg-green/15 text-green" : "border-muted/50")}>
+              {task.done && <Check size={11} />}<span className="sr-only">{task.done ? "Completed" : "Pending"}</span>
+            </span>
+            {"drill" in task
+              ? <button type="button" className={row} onClick={() => select(task.drill)}>{contents}</button>
+              : <Link href={task.href} className={row}>{contents}</Link>}
           </li>;
         })}
       </ul>
-      <p className="mb-5 text-xs leading-relaxed text-muted">Tick the square boxes when finished. These checks are saved on this device. Other tasks update automatically.</p>
-      <Link href={next?.href ?? practice} className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-3 text-sm font-bold text-primary-foreground hover:brightness-110">
-        {next ? tasks.every(task => !task.done) ? "Start training" : "Continue training" : "Extra practice"} <ArrowRight size={14} />
-      </Link>
+      <p className="mb-5 text-xs leading-relaxed text-muted">Play the best move in each exercise. Progress saves automatically.</p>
+      {next && "drill" in next
+        ? <button type="button" className={action} onClick={() => select(next.drill)}>{label}</button>
+        : <Link href={next?.href ?? practice} className={action}>{label}</Link>}
+      {exercise && <TrainingExercise drill={exercise} refresh={refresh} onSolved={onSolved} close={() => select(undefined)} />}
     </section>
   );
 }

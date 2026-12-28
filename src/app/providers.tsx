@@ -3,7 +3,7 @@
 
 import { Suspense, useState, type ReactNode } from "react";
 import { ReviewManagerProvider } from "@/app/providers/ReviewManagerProvider";
-import { useTheme } from "./useTheme";
+import { ThemeSession } from "./useTheme";
 import { ToTReactionContext } from "./components/useToTReaction";
 import type { MascotMood } from "./components/ToTMascot";
 import ToTChat from "./components/ToTChat";
@@ -13,7 +13,6 @@ export default function Providers({
 }: {
   children: ReactNode;
 }) {
-  useTheme();
   const [mood, setMood] = useState<MascotMood>("idle");
   return (
     <ReviewManagerProvider>
@@ -21,6 +20,7 @@ export default function Providers({
         {children}
       </ToTReactionContext.Provider>
       <Suspense fallback={null}>
+        <ThemeSession />
         <ToTChat mood={mood} />
       </Suspense>
     </ReviewManagerProvider>
