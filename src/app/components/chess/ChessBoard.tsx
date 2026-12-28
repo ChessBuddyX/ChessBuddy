@@ -1,6 +1,7 @@
 "use client";
 
 import { useToTReaction } from "../useToTReaction";
+import { useMoveSound } from "@/app/hooks/chess/useMoveSound";
 import { useMediaQuery } from "@/app/hooks/useMediaQuery";
 import CapturedPieces, { estimateCaptures, type CaptureMove } from "./CapturedPieces";
 
@@ -217,6 +218,7 @@ export default function ChessBoard({
   highlightedSquares,
   highlightColor = "#facc15",
 }: ChessBoardProps) {
+  useMoveSound(position);
   useToTReaction(enableToT && showAccuracy && lastMove ? moveAccuracy : undefined,
     enableToT && lastMove ? position : undefined, enableToT && solved);
   const { theme, matchBoard, chapterTheme, pieceTheme } = useTheme();

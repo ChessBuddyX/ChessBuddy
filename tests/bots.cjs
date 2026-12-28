@@ -71,6 +71,54 @@ test("leaving a paused bot match saves a single resignation even after a long pa
 
 const setup = { id: randomUUID(), bot: 1, side: "white", format: "rapid" };
 
+test("each opponent responds once per accepted player move and remembers the line through its reply", () => {
+  const greetings = new Set();
+  for (const bot of bots.keys()) {
+    const match = new LiveGame({...setup, bot}, 0);
+    const start = match.snapshot().reaction;
+    greetings.add(start.text);
+    assert.equal(match.act({lan:"e2e5",human:true},1),false);
+    assert.equal(match.snapshot().reaction,start);
+    for (const [i, lan] of ["e2e4","d7d5","e4d5","g8f6","f1b5"].entries()) {
+      const before = match.snapshot().reaction;
+      assert.ok(match.act({lan,human:i%2===0},i+2));
+      const { reaction, moves } = match.snapshot();
+      if (i%2) assert.equal(reaction,before);
+      else {
+        assert.notEqual(reaction.text,before.text);
+        assert.equal(reaction.san,moves.at(-1).san);
+        assert.doesNotMatch(reaction.text,/\{|\}|undefined/);
+      }
+      if (i===2) assert.equal(reaction.mood,"angry");
+      if (i===4) assert.equal(reaction.mood,"startled");
+    }
+  }
+  assert.equal(greetings.size,bots.length);
+});
+
+test("voices vary without adjacent repeats and recognize special moves", t => {
+  // Even a constant random source must exhaust the deck before reusing a line.
+  t.mock.method(Math, "random", () => .7);
+  const { Chess } = require("chess.js");
+  const { createVoice } = require("../src/app/(main)/play/computer/reactions.ts");
+  const move = new Chess().move("e4");
+  for (const bot of bots.keys()) {
+    const voice = createVoice(bot);
+    const lines = Array.from({length:24}, () => voice.respond(move).text);
+    assert.equal(new Set(lines.slice(0,4)).size, 4);
+    assert.ok(lines.every((line,i) => line !== lines[i-1]));
+    const respond = (...moves) => {
+      const board = new Chess();
+      return voice.respond(moves.map(m => board.move(m)).at(-1));
+    };
+    assert.equal(respond("f3","e5","g4","Qh4#").mood,"defeated");
+    assert.equal(respond("e4","a6","e5","d5","exd6").mood,"angry");
+    assert.equal(respond("e4","e5","Nf3","Nc6","Bc4","Bc5","O-O").mood,"sly");
+    const promoted = new Chess("8/P7/7k/8/8/8/8/4K3 w - - 0 1").move("a8=Q");
+    assert.match(voice.respond(promoted).text,/queen/);
+  }
+});
+
 test("No Timer has no deadline or saved clocks and leaving is a loss for either side", () => {
   for (const side of ["white", "black"]) {
     const match = new LiveGame({...setup, side, format:"untimed"}, 0);

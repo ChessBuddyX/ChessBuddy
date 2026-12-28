@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useMoveSound } from "@/app/hooks/chess/useMoveSound";
 import { Chess, type Square } from "chess.js";
 import { Chessboard, type PieceDropHandlerArgs } from "react-chessboard";
 import Engine from "../stockfish/engine";
@@ -14,6 +15,7 @@ export default function TestingPage() {
   const [chessGame] = useState(() => new Chess());
 
   const [chessPosition, setChessPosition] = useState(chessGame.fen());
+  useMoveSound(chessPosition);
   const [positionEvaluation, setPositionEvaluation] = useState(0);
   const [depth, setDepth] = useState(10);
   const [bestLine, setBestLine] = useState("");

@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" role="img" aria-labelledby="title">
+  <title id="title">Nobara Clawgisaki, the pearl hammer crab</title>
+  <defs>
+    <linearGradient id="skin" x1=".3" y1="0" x2=".6" y2="1">
+      <stop stop-color="#ffd782"/><stop offset=".6" stop-color="#fc7842"/><stop offset="1" stop-color="#b92a53"/>
+    </linearGradient>
+    <path id="spark" d="M0-21Q2-2 15 0Q2 2 0 21Q-2 2-15 0Q-2-2 0-21Z" fill="#fffddd" stroke-width="3"/>
+
+    <path id="legs" d="M150 254L86 231L18 254L76 261L35 303L109 281L76 344L149 301Z" fill="url(#skin)"/>
+  </defs>
+  <g stroke="#0b1129" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" fill="url(#skin)">
+    <g transform="rotate(-6 200 200)">
+      <g class="extra">
+        <use href="#legs"/><use href="#legs" transform="translate(400 0) scale(-1 1)"/>
+      </g>
+      <path d="M121 220Q55 212 62 149L97 140L143 191M266 207Q309 217 316 172L349 171Q364 264 272 261Z"/>
+      <g class="gesture">
+        <g transform="rotate(-22 85 130)">
+          <rect x="71" y="29" width="24" height="209" rx="9" fill="#994953"/>
+          <path d="M74 80L92 93M74 103L92 116M74 195L92 208" stroke="#ffdb86" stroke-width="4"/>
+          <path d="M22 24H63L73 34H117L155 72L111 61L73 74L62 84H22Z" fill="#333550"/>
+          <path d="M28 29H53V78H28" fill="#ffe4a6" stroke="none"/>
+          <path d="M78 44L112 44" stroke="#a7b9d2"/>
+          <circle cx="89" cy="54" r="8" fill="#ffcf62" stroke-width="4"/>
+        </g>
+        <path d="M72 102Q-8 86 29 172Q58 221 103 189L119 161L101 118L79 153L48 123Z"/>
+      </g>
+      <g class="second">
+        <path d="M302 203C232 168 258 88 317 69L301 130L363 84C405 176 364 221 302 203Z"/>
+        <path d="M326 182Q366 185 365 125" fill="none" stroke="#ffecae" stroke-width="8"/>
+      </g>
+      <path d="M88 216C71 113 183 100 244 121Q322 148 296 239Q285 300 196 310Q114 308 88 216Z"/>
+      <path d="M101 210L148 244L189 264L283 211Q293 282 199 287Q120 280 101 210" fill="#ffce97" stroke="none"/>
+      <path d="M86 220Q65 115 154 97Q236 66 266 134L234 150L240 126Q196 179 138 173L163 147L106 197L119 231Z" fill="#a33138"/>
+      <path d="M112 155Q125 116 194 111M168 142L201 125" fill="none" stroke="#ff9749"/>
+      <g class="neutral">
+        <path d="M127 189L177 205Q132 229 127 189ZM210 202L263 176Q266 220 210 202Z" fill="#fff9e8"/>
+        <path d="M139 206L143 197M239 193L241 201" stroke-width="9"/>
+        <path d="M240 185L272 171M132 187L119 181M173 233Q201 241 223 221" fill="none"/>
+      </g>
+      <g id="expression"/>
+      <path d="M121 230L130 223M136 233L146 224" stroke="#cb4453" stroke-width="4"/>
+      <path d="M103 256Q136 287 194 280L180 354Q104 333 103 256M288 242Q265 264 194 280L180 354Q273 341 288 242" fill="#222848"/>
+      <path d="M196 284L244 307L215 346L180 354L159 303Z" fill="#444974"/>
+      <circle cx="197" cy="304" r="11" fill="#fff4c1"/>
+      <g fill="#fff0cd" stroke-width="4"><circle cx="252" cy="143" r="13"/><circle cx="267" cy="156" r="9"/><circle cx="275" cy="168" r="6"/></g>
+    </g>
+    <use href="#spark" transform="translate(290 64)"/><use href="#spark" transform="translate(354 273) scale(.76)"/>
+  </g>
+</svg>

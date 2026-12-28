@@ -2,6 +2,7 @@
 
 import AIAvatar from "@/app/components/ai/AIAvatar";
 import ChessBoard from "@/app/components/chess/ChessBoard";
+import { useGameStartSound } from "@/app/hooks/chess/useMoveSound";
 import CoachNotes from "./CoachNotes";
 import SaveAnalysis from "./SaveAnalysis";
 import PositionEditor from "./PositionEditor";
@@ -307,6 +308,7 @@ export function WorkspaceGame({ game, initialFen, setupMove, orientation }: Work
   // GAME REVIEW
   // --------------------------------------------------
 
+  useGameStartSound(game?._id);
   const gameReview = useGameReview({
     gameId: game?._id ?? null,
     nodes,

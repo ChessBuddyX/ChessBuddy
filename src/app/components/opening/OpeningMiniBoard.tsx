@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { useMoveSound } from "@/app/hooks/chess/useMoveSound";
 import { Chess } from "chess.js";
 import { defaultPieces } from "react-chessboard";
 import { useTheme } from "../../useTheme";
@@ -28,7 +29,7 @@ export default function OpeningMiniBoard({
     ? theme.board[1]
     : "var(--board-dark, #B58863)";
 
-  const { squares, lastMove } = useMemo(() => {
+  const { squares, lastMove, fen } = useMemo(() => {
     const chess = new Chess();
     let last: { from: string; to: string } | null = null;
 
@@ -75,8 +76,9 @@ export default function OpeningMiniBoard({
       }
     }
 
-    return { squares: cells, lastMove: last };
+    return { squares: cells, lastMove: last, fen: chess.fen() };
   }, [pgn, orientation]);
+  useMoveSound(fen);
 
   return (
     <div

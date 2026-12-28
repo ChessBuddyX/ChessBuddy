@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" role="img" aria-labelledby="title">
+  <title id="title">Yuji Inkadori, eight arms of justice</title>
+  <defs>
+    <linearGradient id="skin" x1=".3" y1="0" x2=".6" y2="1">
+      <stop stop-color="#ffe1ba"/><stop offset=".6" stop-color="#ff947c"/><stop offset="1" stop-color="#d54a75"/>
+    </linearGradient>
+    <path id="spark" d="M0-21Q2-2 15 0Q2 2 0 21Q-2 2-15 0Q-2-2 0-21Z" fill="#fffddd" stroke-width="3"/>
+
+    <g id="fist" fill="#233055">
+      <rect x="-39" y="12" width="81" height="46" rx="13" fill="#19233d"/>
+      <path d="M-49 2L-46-38Q-39-56-17-46Q-1-61 15-49Q44-52 48-28L51 7Q42 35 8 35L-25 31Z"/>
+      <path d="M-16-45V-25M15-47L18-28M-44 13Q-23-29 1 0L-11 18" fill="none"/>
+      <path d="M-34-33L-34-19M-3-39L-2-26M32-34L34-25" stroke="#7287bd"/>
+      <path d="M-35 43H37" stroke="#ffbf67"/>
+    </g>
+  </defs>
+  <g stroke="#0b1129" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" fill="url(#skin)">
+    <g transform="rotate(7 200 200)">
+      <g class="extra">
+        <path d="M115 226C36 199 102 314 45 253Q2 240 28 292Q62 340 120 288C60 376 169 384 175 321Q203 399 237 321C273 395 341 349 302 299C366 331 394 247 352 250Q315 287 297 234Z"/>
+        <path d="M132 259C168 317 90 304 118 350M183 287Q170 322 199 346M245 265Q242 325 289 345M279 272Q334 319 358 271" fill="none" stroke="#ffcca2" stroke-width="13"/>
+      </g>
+      <path d="M106 249C56 146 96 74 164 69Q253 38 302 139Q341 208 283 260Z"/>
+      <path d="M109 106Q12 36 32 125Q41 172 94 183ZM285 98Q386 24 370 116Q356 174 310 179Z"/>
+      <path d="M89 121Q46 81 49 126Q68 153 88 153M310 120Q356 74 349 116Q338 142 313 151" fill="#e95272" stroke="none"/>
+      <path d="M110 119L93 85L139 90L131 50L177 66L191 27L220 62L261 37L256 77L294 68L280 111Q174 88 110 119Z" fill="#ff8396"/>
+      <path d="M131 100L167 89L192 104L219 79L264 100" fill="none" stroke="#ffd0ab" stroke-width="9"/>
+      <path d="M89 209Q202 287 312 201L282 285L211 316L115 281Z" fill="#a2244f"/>
+      <path d="M77 201Q93 181 144 214L215 249L302 190Q342 187 312 243L219 290Q75 262 77 201" fill="#fb493b"/>
+      <path d="M123 230L169 251M283 220L236 248" stroke="#ff9957" fill="none"/>
+      <path d="M156 244Q210 260 223 284L194 314L129 285Z" fill="#ff6946"/>
+      <circle cx="201" cy="280" r="11" fill="#ffdb63"/>
+      <g class="neutral">
+        <g fill="#fff9e6">
+          <path d="M113 131L174 152Q172 200 134 185Q112 178 113 131ZM286 125L224 154Q229 198 266 181Q288 170 286 125Z"/>
+        </g>
+        <path d="M153 156V164M245 153V161" stroke-width="16"/>
+        <path d="M108 119L169 142M225 143L287 112M124 195L141 201M278 188L261 196" stroke-width="5"/>
+        <path d="M166 190Q195 201 231 185Q224 237 185 217Z" fill="#661940" stroke-width="5"/>
+        <path d="M174 195Q198 202 224 191L220 201Q195 211 179 202" fill="#fff9ed" stroke="none"/>
+      </g>
+      <g id="expression"/>
+      <g class="gesture">
+        <use href="#fist" transform="translate(82 240) rotate(-15) scale(.78)"/>
+      </g>
+      <g class="second">
+        <use href="#fist" transform="translate(305 251) rotate(16) scale(1.13)"/>
+      </g>
+    </g>
+    <use href="#spark" transform="translate(44 202) scale(.8)"/><use href="#spark" transform="translate(360 202)"/>
+  </g>
+</svg>

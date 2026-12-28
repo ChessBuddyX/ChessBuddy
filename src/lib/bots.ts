@@ -1,12 +1,18 @@
 import type { Chess } from "chess.js";
+import { cast } from "./reef/cast";
+
+function character(id: string) {
+  const hero = cast.find(item => item.id === id)!;
+  return { id, name: hero.name, style: hero.species, color: hero.color };
+}
 
 // Relative selection weights in Stockfish rank order, starting with the best move.
 export const bots = [
-  { name: "Pip", rating: 400, depth: 2, weights: [8, 10, 11, 12, 13, 14, 15, 17], color: "#70d6bf", style: "Curious beginner" },
-  { name: "Ember", rating: 800, depth: 4, weights: [22, 21, 18, 16, 13, 10], color: "#ff9c6a", style: "Bold explorer" },
-  { name: "Bruno", rating: 1200, depth: 6, weights: [48, 28, 16, 8], color: "#edbd85", style: "Steady defender" },
-  { name: "Luna", rating: 1600, depth: 9, weights: [78, 17, 5], color: "#c6a3ff", style: "Sharp tactician" },
-  { name: "Atlas", rating: 2000, depth: 14, weights: [96, 4], color: "#82bcff", style: "Expert challenger" },
+  { ...character("inkadori"), rating: 400, depth: 2, weights: [8, 10, 11, 12, 13, 14, 15, 17] },
+  { ...character("clawgisaki"), rating: 800, depth: 4, weights: [22, 21, 18, 16, 13, 10] },
+  { ...character("fushigill"), rating: 1200, depth: 6, weights: [48, 28, 16, 8] },
+  { ...character("flowjo"), rating: 1600, depth: 9, weights: [78, 17, 5] },
+  { ...character("spikuna"), rating: 2000, depth: 14, weights: [96, 4] },
 ] as const;
 export const minutes = { rapid: 10, blitz: 5, bullet: 1 } as const;
 export type Format = keyof typeof minutes | "untimed";

@@ -109,10 +109,8 @@ export default function GamesPage() {
   const [renameError, setRenameError] = useState<string | null>(null);
 
   // Fetch all games belonging to the authenticated user.
-  const fetchGames = useCallback(async (isActive = () => true) => {
+  const fetchGames = useCallback(async (isActive: () => boolean = () => true) => {
     try {
-      if (isActive()) setError(null);
-
       const response = await axios.get("/api/games", {
         headers: {
           "Cache-Control": "no-cache",
@@ -145,6 +143,7 @@ export default function GamesPage() {
         .filter((game): game is GameSummary => game !== null);
 
       if (isActive()) {
+        setError(null);
         setGames(normalizedGames);
       }
     } catch (error) {
@@ -163,15 +162,9 @@ export default function GamesPage() {
   useEffect(() => {
     let active = true;
 
-    const loadGames = async () => {
-      try {
-        await fetchGames();
-      } finally {
-        if (!active) return;
-      }
-    };
-
-    void loadGames();
+    queueMicrotask(() => {
+      if (active) void fetchGames(() => active);
+    });
 
     return () => {
       active = false;

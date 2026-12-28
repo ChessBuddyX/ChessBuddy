@@ -7,6 +7,7 @@ import { ThemeSession } from "./useTheme";
 import { ToTReactionContext } from "./components/useToTReaction";
 import type { MascotMood } from "./components/ToTMascot";
 import ToTChat from "./components/ToTChat";
+import { useBoardAudio } from "./hooks/chess/useMoveSound";
 
 export default function Providers({
   children,
@@ -14,6 +15,7 @@ export default function Providers({
   children: ReactNode;
 }) {
   const [mood, setMood] = useState<MascotMood>("idle");
+  useBoardAudio();
   return (
     <ReviewManagerProvider>
       <ToTReactionContext.Provider value={setMood}>

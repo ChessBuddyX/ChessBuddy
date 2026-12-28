@@ -54,7 +54,9 @@ type Props = {
 export default function CapturedPieces({ pieces, playerNames, onPlayerNameChange, moves, side, active, estimated }: Props) {
   const color = side === "w" ? "White" : "Black";
   const player = side === "w" ? playerNames?.white : playerNames?.black;
-  const name = player && player !== "?" ? player : undefined;
+  const trimmed = player?.trim();
+  const fallback = playerNames && !onPlayerNameChange ? (side === "w" ? "Player 1" : "Player 2") : undefined;
+  const name = trimmed && trimmed !== "?" ? trimmed : fallback;
   const rating = side === "w" ? playerNames?.whiteRating : playerNames?.blackRating;
   const label = (name ? `${name} (${color})` : color) + (rating ? ` · ${rating}` : "");
   const { groups, points } = summarizeCaptures(moves, side);

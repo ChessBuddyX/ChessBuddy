@@ -10,7 +10,9 @@ import {
     type ReactNode,
 } from "react";
 import Link from "next/link";
+import { ArrowRight, BadgeCheck } from "lucide-react";
 import toast, { Toaster } from "react-hot-toast";
+import styles from "./ReviewToast.module.css";
 
 import {
     reviewManager,
@@ -102,15 +104,20 @@ export function ReviewManagerProvider({
             const current = getSnapshot();
             for (const job of current) {
                 if (job.status !== "completed" || previous.includes(job)) continue;
-                toast.success(notification => (
-                    <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                        Game review complete
+                const moves = job.progress.totalMoves;
+                toast.custom(notification => (
+                    <div {...notification.ariaProps} className={styles.toast} data-visible={notification.visible}>
+                        <BadgeCheck className={styles.badge} size={36} aria-hidden />
+                        <div className={styles.copy}>
+                            <strong>Game review ready</strong>
+                            <span>{moves} {moves === 1 ? "move" : "moves"}</span>
+                        </div>
                         <Link href={`/games/${encodeURIComponent(job.gameId)}/review`}
                             onClick={() => toast.dismiss(notification.id)}
-                            className="font-semibold text-purple underline underline-offset-2">
-                            See game review
+                            className={styles.action}>
+                            View review <ArrowRight size={15} aria-hidden />
                         </Link>
-                    </span>
+                    </div>
                 ), { duration: 3000 });
             }
             previous = current;

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, useSyncExternalStore, type CSSProperties } from "react";
 import { ArrowDown, ArrowUp, ChessKnight, Moon, Sun } from "lucide-react";
 import { useTheme } from "../useTheme";
@@ -79,7 +80,10 @@ export default function TestPage() {
           </div>
           <PieceGallery />
         </section>
-        <footer className={s.foot}>These previews are local to this page. Your analysis and saved games stay unchanged.</footer>
+        <footer className={s.foot}>
+          <Link href="/test/reef">Explore the bot gallery →</Link>
+          <p>These previews are local to this page. Your analysis and saved games stay unchanged.</p>
+        </footer>
       </div>
     </main>
   );

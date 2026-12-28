@@ -1,0 +1,67 @@
+export const cast = [
+  {
+    id: "flowjo", first: "Satoru", name: "Flowjo", species: "Manta ray", color: "#65e9ec",
+    inspiration: "Satoru Gojo", title: "The untouchable tutor",
+    bio: "An impossibly gifted teacher with an even bigger ego. He’ll tease you through an entire lesson, then quietly put himself between you and a shark.",
+    lines: [
+      "You almost touched me. Only an ocean to go.",
+      "My students are getting terrifyingly good. I’m taking full credit.",
+      "That fork was beautiful. Shame neither piece was mine.",
+      "I brought a lesson plan. Then I saw the dessert menu.",
+      "Count the waves between us. I’ll wait.",
+      "Go on, take my queen. Today we’re learning about consequences.",
+    ],
+  },
+  {
+    id: "inkadori", first: "Yuji", name: "Inkadori", species: "Dumbo octopus", color: "#ff998a",
+    inspiration: "Yuji Itadori", title: "The eight-arm optimist",
+    bio: "A cheerful brawler who adopts every stray hatchling on the reef. He’ll take a hit for a stranger and spend the swim home worrying about the stranger.",
+    lines: [
+      "Eight arms, two gloves. The other six are for high fives.",
+      "Wait, that pawn has a name? We have to save him!",
+      "I held the door for a jellyfish. My arms still tingle.",
+      "I can carry the whole team. Literally. Everybody grab a tentacle!",
+      "You got me in check! Hang on, I wanna see how you did that.",
+      "I promised we’d all make it back to the shallows. Keep swimming.",
+    ],
+  },
+  {
+    id: "fushigill", first: "Megumi", name: "Fushigill", species: "Anglerfish", color: "#9caeff",
+    inspiration: "Megumi Fushiguro", title: "The keeper of shadows",
+    bio: "A quiet strategist who calls two shadow fish from the trench. He insists they’re only here to scout. Both have names and matching blankets.",
+    lines: [
+      "If my light goes out, stay close. If two more appear, run.",
+      "I sent the shadows ahead. One came back with your rook.",
+      "No, they don’t bite. I didn’t say you could pet them.",
+      "You planned three moves ahead. You forgot the dark.",
+      "I’m only here because somebody has to get you home.",
+      "That was almost clever. Please don’t make me say it twice.",
+    ],
+  },
+  {
+    id: "clawgisaki", first: "Nobara", name: "Clawgisaki", species: "Reef crab", color: "#ffbf61",
+    inspiration: "Nobara Kugisaki", title: "The pearl hammer",
+    bio: "A sharp-tongued perfectionist with expensive taste and a devastating right claw. She polishes every pearl herself and lets nobody else define what strength looks like.",
+    lines: [
+      "Yes, those are real pearls. Yes, that’s a real hammer.",
+      "You pinned my knight. Cute. I brought nails.",
+      "I walk sideways and I’m still three steps ahead of you.",
+      "I cracked a clam for this necklace. Your defense looks softer.",
+      "Stop telling me to pick between pretty and powerful.",
+      "A queen trade? In this economy?",
+    ],
+  },
+  {
+    id: "spikuna", first: "Ryomen", name: "Spikuna", species: "Lionfish", color: "#ff6d82",
+    inspiration: "Ryomen Sukuna", title: "The tyrant of the trench",
+    bio: "A four-eyed sovereign who considers the entire ocean his throne room. He grants mercy once a century. Unfortunately, a shrimp used it yesterday.",
+    lines: [
+      "That’s a fine little kingdom. How deep does it sink?",
+      "Four eyes, and I still can’t see your escape.",
+      "Tell your king I’ve reserved a place for him on the seabed.",
+      "Your sacrifice amused me. Make another.",
+      "The reef goes silent when I spread my fins. Listen.",
+      "You’ve earned one more move. Spend it wisely.",
+    ],
+  },
+];

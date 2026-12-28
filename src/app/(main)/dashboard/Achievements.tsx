@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { BotCollection } from "@/app/components/BotMastery";
 import Link from "next/link";
 import { ArrowRight, Award, GalleryVerticalEnd, Lock, MapPinned, RotateCcw } from "lucide-react";
 import { CardDialog, ChapterBadge, VillageCard } from "@/app/components/puzzles/VillageCard";
@@ -18,6 +19,8 @@ export default function Achievements({ completed }: { completed: number }) {
   const mythic = earned.find(reward => reward.kind === "mythic");
 
   return (
+    <div className="space-y-6">
+    <BotCollection />
     <section className="space-y-6" aria-labelledby="collection-title">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -128,5 +131,6 @@ export default function Achievements({ completed }: { completed: number }) {
         </CardDialog>
       )}
     </section>
+    </div>
   );
 }
