@@ -8,6 +8,8 @@ import Link from "next/link";
 import type { CSSProperties, PointerEvent } from "react";
 import { useEffect, useRef, useState } from "react";
 import { useTheme } from "./useTheme";
+import { achievementLabel, useUnreadAchievementCount } from "./components/AchievementNotices";
+import { NotificationBadge } from "./components/NotificationBadge";
 import { piecesFor } from "./components/chess/ChapterPieces";
 import MobileHero from "@/app/components/home/MobileHero";
 import { useMediaQuery } from "@/app/hooks/useMediaQuery";
@@ -294,6 +296,7 @@ function getGameEvalLabel(ply: number): string {
 
 export default function Home() {
   const { theme, matchBoard, chapterTheme, pieceTheme } = useTheme();
+  const unread = useUnreadAchievementCount();
   const menuRef = useRef<HTMLElement>(null);
   const experienceRef = useRef<HTMLElement>(null);
   const lenisRef = useRef<Lenis | null>(null);
@@ -691,8 +694,9 @@ export default function Home() {
             YOUR CHESS WORKSPACE
           </span>
 
-          <Link href="/dashboard" className="nav-button">
-            {isMobile ? "My games" : "Dashboard"} <span>↗</span>
+          <Link href="/dashboard" className="nav-button relative">
+            Dashboard <span aria-hidden="true">↗</span>
+            <NotificationBadge count={unread} label={achievementLabel(unread)} />
           </Link>
           <button
             type="button"
@@ -725,7 +729,6 @@ export default function Home() {
           <div
             className="chess-scene-background"
             style={{
-              backgroundImage: "url('/images/chess-hero.webp')",
               opacity: 1 - boardProgress * 0.85,
             }}
           />

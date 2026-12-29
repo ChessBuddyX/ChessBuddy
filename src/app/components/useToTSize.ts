@@ -9,7 +9,7 @@ function read() {
   if (sessionSize !== undefined) return sessionSize;
   try {
     const value = Number(localStorage.getItem(key));
-    if (value >= 75 && value <= 150) return value;
+    if (value >= 75 && value <= 200) return value;
   } catch {
     // Storage is optional.
   }

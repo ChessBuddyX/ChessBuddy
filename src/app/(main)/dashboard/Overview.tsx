@@ -1,19 +1,14 @@
 import dynamic from "next/dynamic";
-import { useState } from "react";
-import { useMediaQuery } from "@/app/hooks/useMediaQuery";
+import { useState, type ReactNode } from "react";
+import { activityStats, volume } from "./profileData";
 import Link from "next/link";
-import { ArrowRight, CalendarDays, Check, ChevronRight, ListChecks, Radar, TrendingUp } from "lucide-react";
+import { ArrowRight, CalendarDays, Check, ChevronRight, ListChecks } from "lucide-react";
 import type { DashboardData } from "@/app/api/dashboard/route";
-import type { Insights } from "@/backend/lib/training/insights";
 
 import { dateLabel, panel } from "./Charts";
 
 const heading = "flex items-center gap-2 text-sm font-semibold";
 type Day = DashboardData["activity"][number];
-
-function volume(day: Day) {
-  return day.games + day.practice + day.personal + Number(day.daily) + day.recalls;
-}
 
 export function Activity({ days }: { days: Day[] }) {
   const [selected, select] = useState<number>();
@@ -22,11 +17,7 @@ export function Activity({ days }: { days: Day[] }) {
   const active = selected ?? days.length - 1;
   const weekStart = Math.floor((active + offset) / 7) * 7 - offset;
   const day = days[hover ?? active];
-  let best = 0, streak = 0;
-  for (const entry of days) {
-    streak = volume(entry) ? streak + 1 : 0;
-    best = Math.max(best, streak);
-  }
+  const { active: activeDays, streak, best } = activityStats(days);
   const colors = ["bg-border", "bg-purple/30", "bg-purple/50", "bg-purple/75", "bg-purple"];
   const weeks = Math.ceil((offset + days.length) / 7);
   return (
@@ -80,7 +71,7 @@ export function Activity({ days }: { days: Day[] }) {
             {days.map((entry,i) => <option key={entry.date} value={i}>{dateLabel(entry.date)} · {volume(entry)} activities</option>)}
           </select>
           <div className="grid grid-cols-3 gap-3">
-            {[[days.filter(d => volume(d)).length, "Active days"], [streak, "Ending streak"], [best, "Best in period"]].map(([value,label]) =>
+            {[[activeDays, "Active days"], [streak, "Ending streak"], [best, "Best in period"]].map(([value,label]) =>
               <div key={label}><div className="text-lg font-semibold">{value}</div><p className="text-xs text-muted">{label}</p></div>)}
           </div>
           <div aria-live="polite" className="mt-4 rounded-xl bg-background/60 p-4 text-xs">
@@ -108,27 +99,13 @@ export function Activity({ days }: { days: Day[] }) {
   );
 }
 
-export function PracticePreview({ data, open }: { data: DashboardData; open: () => void }) {
-  const today = data.activity.at(-1)!;
-  return <section className={panel}>
-    <h2 className={heading}><ListChecks size={18} className="text-purple"/>Today’s practice</h2>
-    <dl className="practice-preview my-5 grid grid-cols-2 gap-4">
-      {[["Puzzles due",data.due],["Personal queue",data.pending],["Daily puzzle",today.daily ? "Solved" : "Open"],["Stages solved",today.practice+today.personal]].map(([name,value]) =>
-        <div key={name}><dt className="text-xs text-muted">{name}</dt><dd className="mt-1 text-lg font-semibold">{value}</dd></div>)}
-    </dl>
-    {data.training.length > 0 && <div className="mb-4 border-t border-border pt-4">
-      <p className="mb-2 text-sm font-semibold">Suggested exercises</p>
-      <ul className="list-inside list-disc space-y-2 text-sm text-muted">
-        {data.training.map(item => <li key={item.href + item.name}>{item.name}</li>)}
-      </ul>
-    </div>}
-    <button className="min-h-11 w-full rounded-lg bg-primary px-3 font-semibold text-primary-foreground" onClick={open}>Open training plan →</button>
-  </section>;
-}
-
 const TrainingExercise = dynamic(() => import("./TrainingExercise"), { ssr: false });
 
-export function Plan({ data, refresh, onSolved }: {
+type Exercise = DashboardData["training"][number];
+type Task = { name: string; href: string; done: boolean; drill?: Exercise };
+
+export function Plan({ data, refresh, onSolved, renderTasks }: {
+  renderTasks?: (tasks: Task[], open: (drill: Exercise) => void) => ReactNode;
   data: DashboardData;
   refresh: () => void;
   onSolved: (exercise: DashboardData["training"][number]) => void;
@@ -146,6 +123,8 @@ export function Plan({ data, refresh, onSolved }: {
     { name: "Complete 3 houses · " + Math.min(houses, 3) + "/3", href: practice, done: houses >= 3 },
     ...data.training.map(drill => ({ ...drill, drill })),
   ];
+  const dialog = exercise && <TrainingExercise drill={exercise} refresh={refresh} onSolved={onSolved} close={() => select(undefined)} />;
+  if (renderTasks) return <>{renderTasks(tasks, select)}{dialog}</>;
   const next = tasks.find(task => !task.done);
   const action = "flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-3 font-semibold text-primary-foreground hover:brightness-110";
   const label = <>{next ? tasks.every(task => !task.done) ? "Start training" : "Continue training" : "Extra practice"} <ArrowRight size={14} /></>;
@@ -181,90 +160,7 @@ export function Plan({ data, refresh, onSolved }: {
       {next && "drill" in next
         ? <button type="button" className={action} onClick={() => select(next.drill)}>{label}</button>
         : <Link href={next?.href ?? practice} className={action}>{label}</Link>}
-      {exercise && <TrainingExercise drill={exercise} refresh={refresh} onSolved={onSolved} close={() => select(undefined)} />}
-    </section>
-  );
-}
-
-export function SkillRadar({ report }: { report: Insights }) {
-  const { radar } = report.indicators;
-  const prior = report.prior.radar;
-  const axes = radar.map((item,i) => ({ ...item, previous: prior[i].score }));
-  const mobile = useMediaQuery("(width < 64rem)");
-  const point = (i: number, radius: number) => {
-    const angle = 2 * Math.PI * i / axes.length;
-    return [160 + radius * Math.sin(angle), 108 - radius * Math.cos(angle)];
-  };
-  const ring = (scores: number[]) => scores.map((score,i) => point(i, score * 0.78).join(",")).join(" ");
-  const complete = axes.every(a => a.score !== null);
-  const compare = axes.every(a => a.previous !== null);
-  const changes = axes.flatMap(a => a.previous === null || a.score === null ? [] :
-    [{ label: a.label, change: Math.round((a.score-a.previous)*10)/10 }]).sort((a,b) => Math.abs(b.change)-Math.abs(a.change));
-  return (
-    <section className={panel + " @container"}>
-      <h2 className={heading}><Radar size={16} className="text-purple" />Skill radar</h2>
-      <div className="mt-5 flex flex-col items-center gap-5 @min-[600px]:flex-row @min-[600px]:gap-8">
-        <svg viewBox="0 0 320 216" className="w-full max-w-96 @min-[600px]:w-[55%]" aria-hidden="true">
-          {[25,50,75,100].map(r => <polygon key={r} points={ring(axes.map(() => r))} fill="none" stroke="currentColor" opacity=".14" />)}
-          {axes.map((a,i) => {
-            const [x,y] = point(i,78);
-            const [tx,ty] = point(i,104);
-            return <g key={a.label}>
-              <line x1={160} y1={108} x2={x} y2={y} stroke="currentColor" opacity=".14" />
-              <text x={tx} y={Math.max(13, Math.min(211,ty+4))} textAnchor="middle" fontSize="14" fill="var(--muted)">{a.label}</text>
-            </g>;
-          })}
-          {compare && <polygon points={ring(axes.map(a => a.previous!))} fill="none" stroke="var(--muted)" strokeDasharray="4 3" />}
-          {complete && <polygon points={ring(axes.map(a => a.score!))} fill="var(--purple)" fillOpacity=".22" stroke="var(--purple)" strokeWidth={2} />}
-          {axes.map((a,i) => a.previous !== null && <circle key={a.label+"prior"} cx={point(i,a.previous*.78)[0]} cy={point(i,a.previous*.78)[1]} r="4" stroke="var(--muted)" fill="none"/>)}
-          {axes.map((a,i) => a.score !== null && <circle key={a.label+"now"} cx={point(i,a.score! * .78)[0]} cy={point(i,a.score! * .78)[1]} r="3" fill="var(--purple)" />)}
-        </svg>
-        <div className="w-full min-w-0 flex-1 text-xs"><details className="radar-values" open={!mobile}><summary className="lg:hidden">Compare scores</summary>
-          <div className="mb-2 grid grid-cols-[1fr_3rem_3rem] text-right text-xs text-muted"><span /><span className="text-purple">Now</span>Prior</div>
-          {radar.map((a,i) => <div key={a.label} className="grid grid-cols-[1fr_3rem_3rem] border-t border-border py-2.5 text-right">
-            <span className="text-left">{a.label}</span><b className="text-purple">{a.score ?? "—"}</b>
-            <span className="text-muted">{prior[i].score ?? "—"}</span>
-          </div>)}
-        </details></div>
-      </div>
-      {!!changes[0]?.change && <p className="mt-4 text-sm">Largest change · {changes[0].label} {changes[0].change > 0 ? "+" : ""}{changes[0].change} pts</p>}
-      <p className="mt-4 text-xs leading-relaxed text-muted">● Now · ○ Prior (dashed) · Rings at 25, 50, 75 and 100. Gaps indicate missing scores.</p>
-    </section>
-  );
-}
-
-export function Improvement({ report, onFocus }: { report: Insights; onFocus: () => void }) {
-  const { prior, indicators } = report;
-  const weakness = report.tactics.find(p => p.missed);
-  const metrics = [
-    { label: "Accuracy", value: indicators.accuracy, prior: prior.accuracy, unit: "%" },
-    { label: "Tactical success", value: indicators.tactics, prior: prior.tactics, unit: "%" },
-    { label: "Blunders / 100 moves", value: indicators.blunderRate, prior: prior.blunderRate, unit: "" },
-  ];
-
-  const skill = report.skills[0];
-  return (
-    <section className={panel + " flex flex-col"}>
-      <h2 className={heading}><TrendingUp size={16} className="text-green" />Improvement report</h2>
-      <p className="mt-3 text-xs leading-relaxed text-muted">{prior.games ? "Compared with the previous " + report.days + " days · " + prior.games + " games" : "No reviews in the preceding period yet."}</p>
-      <div className="my-4 divide-y divide-border">
-        <div className="grid grid-cols-[1fr_4rem_5rem] gap-1 pb-2 text-right text-xs text-muted"><span className="text-left">Metric</span><span>Now</span><span>Change</span></div>
-        {metrics.map(m => {
-          const delta = m.value !== null && m.prior !== null ? Math.round((m.value - m.prior)*10)/10 : null;
-          return <div key={m.label} className="grid grid-cols-[1fr_4rem_5rem] items-center gap-1 py-3.5 text-right text-sm">
-            <span className="text-left">{m.label}</span><b>{m.value === null ? "—" : m.value + m.unit}</b>
-            <span className={"min-w-14 text-right " + (!delta ? "text-muted" : (delta > 0) === !!m.unit ? "text-green" : "text-rose-300")}>
-              {delta === null ? "N/A" : (delta > 0 ? "+" : "") + delta + (m.unit ? " pts" : "")}
-            </span>
-          </div>;
-        })}
-      </div>
-      <div className="rounded-xl bg-purple/8 p-4 text-xs leading-relaxed">
-        <p className="mb-2 font-semibold text-purple">Recommended focus</p>
-        {weakness ? weakness.label + " · You missed " + weakness.missed + " of " + weakness.total + " chances. Revisit the positions in Weaknesses." :
-          skill?.advice ?? "Review a few more games to identify recurring mistakes."}
-        <button className="mt-2 block font-semibold text-purple" onClick={onFocus}>Explore weaknesses →</button>
-      </div>
+      {dialog}
     </section>
   );
 }

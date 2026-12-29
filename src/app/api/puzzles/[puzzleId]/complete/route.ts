@@ -239,6 +239,7 @@ export const POST = withAuth<[RouteContext]>(
                 }),
                 $addToSet: {
                   "practiceQueue.completedPuzzleIds": puzzleObjectId,
+                  ...(milestone && { unreadLevels: queue.batchNumber }),
                 },
                 $inc: {
                   ...(puzzle.source !== "mistake" && { ["practiceDays." + new Date().toISOString().slice(0, 10)]: 1 }),

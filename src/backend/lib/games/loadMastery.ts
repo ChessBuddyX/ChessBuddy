@@ -3,7 +3,7 @@ import Game from "@/backend/models/Game";
 import { botMastery, medals } from "@/lib/botMastery";
 import { bots } from "@/lib/bots";
 
-export async function loadMastery(userId: string) {
+export async function loadMastery(userId: string, winningGame?: string) {
   const [games, user] = await Promise.all([
     Game.find({ userId, source: "bot" })
       .select("externalGameId playerColor timeClass metadata.white metadata.black metadata.result")
@@ -14,6 +14,16 @@ export async function loadMastery(userId: string) {
   for (const [i, row] of rows.entries()) {
     const id = bots[i].id;
     const earned = user?.legendaryBots?.[id];
+    // Only the winning match can trigger notifications. Loading historical
+    // mastery or filling in missing medals for a saved crown must not do so.
+    if (winningGame && !earned) {
+      const awards: string[] = medals.filter((_, j) => row.unlocked[j] === winningGame).map(m => m.name);
+      if (row.legendaryGame === winningGame) awards.push("Legendary");
+      await Promise.all(awards.map(name => {
+        const key = "botAwards." + id + "-" + name;
+        return User.updateOne({ _id: userId, [key]: { $exists: false } }, { $set: { [key]: true } });
+      }));
+    }
     if (earned) {
       row.legendaryGame = earned;
       row.unlocked = medals.map((_, j) => row.unlocked[j] || earned);

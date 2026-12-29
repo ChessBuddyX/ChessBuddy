@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { EarnedBadges } from "@/app/components/BotMastery";
+import { achievementsChanged } from "@/app/components/AchievementNotices";
 import { LegendaryUnlock } from "@/app/components/LegendaryCard";
 import type { Mastery } from "@/lib/botMastery";
 import { ClipboardCheck, LoaderCircle, X } from "lucide-react";
@@ -33,6 +34,7 @@ export default function GameResult({ result, record, onSaved, leave, rematch }: 
         if (!response.ok) throw new Error();
         const data = await response.json();
         if (!data.success || typeof data.id !== "string" || !data.id) throw new Error();
+        if (data.mastery?.[record.bot]?.unlocked.includes(record.id)) achievementsChanged();
         if (active) {
           setSave({ status: "saved", id: data.id });
           setStats(data.mastery?.[record.bot]);

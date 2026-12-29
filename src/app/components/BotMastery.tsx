@@ -5,6 +5,7 @@ import { Award, ChevronDown, Crown, Gem, Medal, Trophy } from "lucide-react";
 import { bots } from "@/lib/bots";
 import { medals, type Mastery } from "@/lib/botMastery";
 import { LegendaryCard, LegendaryUnlock } from "./LegendaryCard";
+import { NewTag } from "./NotificationBadge";
 
 const icons = [Medal, Award, Trophy, Gem, Crown];
 
@@ -70,18 +71,36 @@ export function MasteryPanel({ index, stats }: { index: number; stats?: Mastery[
   </details>;
 }
 
-export function BotCollection() {
+export function BotCollection({ awards }: { awards: Record<string, boolean> }) {
   const data = useMastery();
   const [preview, show] = useState<number | null>(null);
-  if (!data?.some(row => row.legendaryGame)) return null;
-  return <section className="space-y-3">
+  const legendary = bots.map(({ id }, i) => data?.[i]?.legendaryGame || (id + "-Legendary") in awards);
+  const badges = bots.flatMap((bot, i) => medals.flatMap((medal, j) => {
+    const key = bot.id + "-" + medal.name;
+    if (!data?.[i]?.unlocked[j] && !(key in awards)) return [];
+    const Icon = icons[j];
+    return <li key={key} title={medal.goal}
+      className="relative flex items-center gap-2 rounded-xl border border-border bg-surface py-3 pl-3 pr-5">
+      <Icon size={22} style={{ color: medal.color }} aria-hidden />
+      <span className="text-xs text-muted"><strong className="block text-sm text-foreground">{bot.name}</strong>{medal.name}</span>
+      {awards[key] && <NewTag />}
+    </li>;
+  }));
+  return <>
+  {legendary.some(Boolean) && <section className="space-y-3">
     <h2 className="text-lg font-semibold">Legendary bot cards</h2>
     <div className="flex flex-wrap gap-3">
-      {data.map((row, i) => row.legendaryGame && <button key={bots[i].id} className="w-[calc(50%-0.375rem)] max-w-40 cursor-pointer transition motion-safe:hover:-translate-y-1"
-        onClick={() => show(i)} aria-label={"Replay " + bots[i].name + " unlock"}>
+      {legendary.map((owned, i) => owned && <button key={bots[i].id} className="relative w-[calc(50%-0.375rem)] max-w-40 cursor-pointer transition motion-safe:hover:-translate-y-1"
+        onClick={() => show(i)} aria-label={(awards[bots[i].id + "-Legendary"] ? "New achievement. " : "") + "Replay " + bots[i].name + " unlock"}>
         <LegendaryCard index={i} />
+        {awards[bots[i].id + "-Legendary"] && <NewTag />}
       </button>)}
     </div>
     {preview !== null && <LegendaryUnlock index={preview} close={() => show(null)} />}
-  </section>;
+  </section>}
+  {badges.length > 0 && <section className="space-y-3">
+    <h2 className="text-lg font-semibold">Bot mastery badges</h2>
+    <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">{badges}</ul>
+  </section>}
+  </>;
 }

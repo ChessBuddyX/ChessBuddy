@@ -30,6 +30,7 @@ import ChessBoard, {
 
 import PracticeVillage from "@/app/components/puzzles/PracticeVillage";
 import LevelUnlock from "@/app/components/puzzles/LevelUnlock";
+import { achievementsChanged } from "@/app/components/AchievementNotices";
 import { levels } from "@/app/components/puzzles/village";
 import ReviewPractice from "@/app/components/review/ReviewPractice";
 import { useReviewManager } from "@/app/providers/ReviewManagerProvider";
@@ -589,10 +590,13 @@ function PuzzlesPageContent() {
 
       setPuzzleCompleted(true);
 
-      if (data.milestone && !data.alreadyCompleted && requestVersion === puzzleLoadVersionRef.current) {
-        pendingCompletion.current = { completed: level, finalPosition, attempts, hints };
-        setVillageLoading(true);
-        router.replace("/puzzles?tab=practice");
+      if (data.milestone && !data.alreadyCompleted) {
+        achievementsChanged();
+        if (requestVersion === puzzleLoadVersionRef.current) {
+          pendingCompletion.current = { completed: level, finalPosition, attempts, hints };
+          setVillageLoading(true);
+          router.replace("/puzzles?tab=practice");
+        }
       }
       setPracticePuzzles((current) =>
         current.map((entry) =>

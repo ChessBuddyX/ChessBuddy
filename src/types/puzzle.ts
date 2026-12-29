@@ -112,6 +112,7 @@ export interface Repetition {
 }
 
 export interface UserPuzzleProgress {
+  unreadLevels?: number[];
   practiceDays?: Map<string, number> | Record<string, number>;
   recallDays?: Map<string, number> | Record<string, number>;
   repetitions?: Map<string, Repetition> | Record<string, Repetition>;

@@ -54,7 +54,7 @@ function BuddySettings({ completed, failed, retry }: ReturnType<typeof useBuddyP
           <label htmlFor="tot-size">Buddy size</label>
           <output htmlFor="tot-size" className="text-primary">{size}%</output>
         </div>
-        <input id="tot-size" type="range" min="75" max="150" step="5" value={size}
+        <input id="tot-size" type="range" min="75" max="200" step="5" value={size}
           aria-valuetext={size + "%"} onChange={event => setToTSize(event.target.valueAsNumber)}
           className="h-11 w-full cursor-pointer accent-primary" />
         <p className="text-muted">Adjust the floating chess coach on this device.</p>

@@ -2,6 +2,8 @@
 
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import styles from "./AppSidebar.module.css";
+import { achievementLabel, useUnreadAchievementCount } from "../AchievementNotices";
+import { NotificationBadge } from "../NotificationBadge";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
@@ -206,8 +208,9 @@ function NavigationTarget({
   );
 }
 
-function SidebarContent({ onNavigate, desktop = false, compact = false }: {
+function SidebarContent({ onNavigate, desktop = false, compact = false, unread }: {
   onNavigate: () => void;
+  unread: number;
   desktop?: boolean;
   compact?: boolean;
 }) {
@@ -227,11 +230,13 @@ function SidebarContent({ onNavigate, desktop = false, compact = false }: {
                     onNavigate={onNavigate}
                     active={active}
                     showModes={desktop && label === "Puzzles"}
-                    title={compact ? (label === "Puzzles" ? `Puzzles · ${badge}` : label) : undefined}
+                    title={compact ? (label === "Puzzles" ? `Puzzles · ${badge}` :
+                      unread && href === "/dashboard" ? "Dashboard · " + achievementLabel(unread) : label) : undefined}
                     className={styles.item}
                   >
                     <span className={styles.icon}>
                       <Icon size={19} strokeWidth={1.9} aria-hidden />
+                      {href === "/dashboard" && <NotificationBadge count={unread} label={achievementLabel(unread)} />}
                     </span>
                     {!compact && (
                       <>
@@ -267,6 +272,9 @@ function SidebarContent({ onNavigate, desktop = false, compact = false }: {
 }
 
 export default function AppSidebar() {
+  const pathname = usePathname();
+  const count = useUnreadAchievementCount();
+  const unread = pathname === "/dashboard" ? 0 : count;
   const [compact, setCompact] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
@@ -307,7 +315,7 @@ export default function AppSidebar() {
             </Link>
           </div>
         )}
-        <SidebarContent desktop compact={compact} onNavigate={closeMenu} />
+        <SidebarContent desktop compact={compact} unread={unread} onNavigate={closeMenu} />
       </aside>
 
       {/* Mobile header */}
@@ -319,12 +327,13 @@ export default function AppSidebar() {
         <button
           type="button"
           onClick={() => setIsMenuOpen(true)}
-          aria-label="Open navigation menu"
+          aria-label={unread ? "Open navigation menu · " + achievementLabel(unread) : "Open navigation menu"}
           aria-expanded={isMenuOpen}
           aria-controls="mobile-sidebar"
-          className={styles.toggle}
+          className={`${styles.toggle} relative`}
         >
           <Menu size={20} strokeWidth={2} aria-hidden="true" />
+          <NotificationBadge count={unread} label={achievementLabel(unread)} />
         </button>
       </header>
 
@@ -362,7 +371,7 @@ export default function AppSidebar() {
           </button>
         </div>
 
-        <SidebarContent onNavigate={closeMenu} />
+        <SidebarContent unread={unread} onNavigate={closeMenu} />
       </aside>
     </>
   );

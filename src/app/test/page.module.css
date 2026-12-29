@@ -28,7 +28,7 @@
 }
 .page :is(button,a):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .page button:disabled { cursor: default; opacity: .42; }
-.page svg:not(.board svg,[data-art]) { width: 17px; height: 17px; flex: none; }
+.page svg:not(.board svg,[data-art],[data-dashboard-lab] svg) { width: 17px; height: 17px; flex: none; }
 .mast, .brand, .heading, .heading :is(h1,h2), .caption {
   display: flex;
   align-items: center;
@@ -131,6 +131,7 @@
 }
 @media (max-width: 1019px) {
   .wrap > :is(section, .mast, .foot) { max-width: 490px; margin-inline: auto; }
+  .wrap > section:has([data-dashboard-lab]) { max-width: 620px; }
   .heading { align-items: start; padding-block: 25px 18px; position: relative; }
   .heading a { box-shadow: none; font-size: 12px; position: absolute; top: 24px; right: 0; padding: 6px 0; }
   .heading p { font-size: 13px; }

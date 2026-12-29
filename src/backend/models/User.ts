@@ -1,7 +1,10 @@
 import mongoose, { Schema, model, models } from "mongoose";
+import { userRoles, type UserRole } from "@/types/user";
 
 export interface User {
+    role: UserRole;
     legendaryBots?: Record<string, string>;
+    botAwards?: Record<string, boolean>;
     username: string;
     email: string;
     passwordHash: string;
@@ -11,7 +14,10 @@ export interface User {
 
 const userSchema = new Schema<User>(
     {
+        role: { type: String, enum: userRoles, default: "user", required: true },
         legendaryBots: { type: Schema.Types.Mixed, select: false },
+        // Each earned award starts unread. Keep seen keys to make game retries idempotent.
+        botAwards: { type: Schema.Types.Mixed, select: false },
         username: {
             type: String,
             required: true,
@@ -42,6 +48,10 @@ const userSchema = new Schema<User>(
 
 userSchema.index({ email: 1 }, { unique: true });
 userSchema.index({ username: 1 }, { unique: true });
+
+if (models.User && !models.User.schema.path("role")) {
+    mongoose.deleteModel("User");
+}
 
 const User =
     (models.User as mongoose.Model<User>) ||

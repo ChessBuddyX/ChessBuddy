@@ -465,13 +465,13 @@ body {
   box-shadow: 0 10px 30px color-mix(in srgb, var(--gold) 24%, transparent);
 }
 
-.nav-button span,
+.nav-button span[aria-hidden],
 .final-cta-button span {
   display: inline-block;
   transition: transform 0.3s ease;
 }
 
-.nav-button:hover span,
+.nav-button:hover span[aria-hidden],
 .final-cta-button:hover span {
   transform: translate(3px, -3px);
 }

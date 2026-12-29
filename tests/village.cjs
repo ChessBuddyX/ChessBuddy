@@ -227,7 +227,9 @@ test("a fresh queue introduces the level once and a confirmed tenth solve unlock
     for (const [path, value] of Object.entries($set)) queue[path.split(".")[1]] = value;
     return query(progress);
   };
+  const notices = [];
   Progress.updateOne = async (_, update) => {
+    if (update.$addToSet?.unreadLevels) notices.push(update.$addToSet.unreadLevels);
     if (update.$addToSet) queue.completedPuzzleIds.push(update.$addToSet["practiceQueue.completedPuzzleIds"]);
     if (update.$set) progress.puzzleRating = update.$set.puzzleRating;
     return { modifiedCount: 1 };
@@ -257,4 +259,5 @@ test("a fresh queue introduces the level once and a confirmed tenth solve unlock
     assert.equal(after.completedCount, end === 26 ? 10 : 0);
     assert.equal((await visit()).newLevel, false);
   }
+  assert.deepEqual(notices, [6, 26]);
 });

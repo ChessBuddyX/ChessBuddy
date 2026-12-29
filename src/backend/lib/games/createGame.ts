@@ -60,7 +60,7 @@ export async function createGame(
             { upsert: true, returnDocument: "after", timestamps: false }
         ).select("_id");
         const won = completed.metadata?.result === (completed.playerColor === "white" ? "1-0" : "0-1");
-        const mastery = won ? await loadMastery(user.userId) : undefined;
+        const mastery = won ? await loadMastery(user.userId, completed.externalGameId) : undefined;
         return NextResponse.json({ success: true, id: game!._id.toString(), mastery }, { status: 201 });
     }
 
