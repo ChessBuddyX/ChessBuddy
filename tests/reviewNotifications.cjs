@@ -5,6 +5,7 @@ const test = require("node:test");
 const React = require("react");
 const { toast } = require("react-hot-toast");
 const { reviewManager } = require("../src/backend/lib/game-review/reviewManager.ts");
+require.extensions[".css"] = mod => { mod.exports = {}; };
 const { ReviewManagerProvider } = require("../src/app/providers/ReviewManagerProvider.tsx");
 
 test("two active reviews block a third without queueing and completion links to its game once", async t => {
@@ -12,7 +13,7 @@ test("two active reviews block a third without queueing and completion links to 
   t.mock.method(React, "useEffect", effect => t.after(effect()));
   t.mock.method(React, "useMemo", fn => fn());
   t.mock.method(React, "useCallback", fn => fn);
-  const success = t.mock.method(toast, "success", () => {});
+  const success = t.mock.method(toast, "custom", () => {});
   const error = t.mock.method(toast, "error", () => {});
   const { enqueueReview } = ReviewManagerProvider({ children: null }).props.value;
   const finish = {};
@@ -30,7 +31,8 @@ test("two active reviews block a third without queueing and completion links to 
   assert.equal(success.mock.callCount(), 1);
   const [render, options] = success.mock.calls[0].arguments;
   assert.equal(options.duration, 3000);
-  assert.equal(render({ id: "test" }).props.children[1].props.href, "/games/one/review");
+  const link = React.Children.toArray(render({ id: "test" }).props.children).find(child => child.props.href);
+  assert.equal(link.props.href, "/games/one/review");
   start("three");
   assert.equal(typeof finish.three, "function");
   assert.equal(success.mock.callCount(), 1);

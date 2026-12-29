@@ -318,17 +318,11 @@ export default function ChessBoard({
     }
 
     for (const move of legalMoves) {
-      if (move.captured) {
-        styles[move.to] = {
-          [touch ? "backgroundImage" : "background"]:
-            "radial-gradient(transparent 58%, rgba(0, 0, 0, 0.45) 90%)",
-        };
-      } else {
-        styles[move.to] = {
-          [touch ? "backgroundImage" : "background"]:
-            "radial-gradient(rgba(0, 0, 0, 0.4) 20%, transparent 22%)",
-        };
-      }
+      styles[move.to] = {
+        backgroundImage: move.captured
+          ? "radial-gradient(transparent 58%, rgba(0, 0, 0, 0.45) 90%)"
+          : "radial-gradient(rgba(0, 0, 0, 0.4) 20%, transparent 22%)",
+      };
     }
 
     if (lastMove) {

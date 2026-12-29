@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { levels } from "./puzzles/village";
+import { loadRewardProgress } from "../useTheme";
 
 const key = "chessbuddy.buddy";
 let temporary: string | undefined;
@@ -44,15 +45,19 @@ export function useBuddyProgress(enabled: boolean) {
 
   useEffect(() => {
     if (!enabled) return;
-    const controller = new AbortController();
-    fetch("/api/puzzles/progress?view=themes", { signal: controller.signal })
-      .then(response => {
-        if (!response.ok) throw new Error("Unable to load progress");
-        return response.json();
+    let active = true;
+    loadRewardProgress()
+      .then(levels => {
+        if (!active) return;
+        setCompleted(levels);
+        setFailed(false);
       })
-      .then(data => { if (!controller.signal.aborted) setCompleted(data.completedLevels); })
-      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
-    return () => controller.abort();
+      .catch(() => {
+        if (!active) return;
+        setCompleted(undefined);
+        setFailed(true);
+      });
+    return () => { active = false; };
   }, [enabled, retry]);
 
   return { completed, failed, retry: () => { setFailed(false); setRetry(value => value + 1); } };

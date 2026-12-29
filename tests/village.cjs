@@ -147,6 +147,33 @@ test("the collection survives queue rollover and includes the completed final qu
   assert.deepEqual(cards(26, 10), [26, 5, 1]);
 });
 
+test("settings render standard choices while chapter access is pending", () => {
+  const SettingsPage = require("../src/app/(main)/settings/page.tsx").default;
+  const html = renderToStaticMarkup(createElement(SettingsPage));
+  assert.match(html, /<optgroup label="Standard themes">/);
+  assert.match(html, /<optgroup label="Piece sets">/);
+  for (const theme of chapterThemes) {
+    const options = html.match(new RegExp('<option value="' + theme.name + '"[^>]*>', 'g'));
+    assert.equal(options.length, 2);
+    for (const option of options) assert.match(option, /disabled/);
+  }
+});
+
+test("reward checks share a pending request and allow retries after errors or invalid data", async t => {
+  const { loadRewardProgress } = require("../src/app/useTheme.ts");
+  const request = t.mock.method(global, "fetch", async () => Response.json({ completedLevels: 6 }));
+  request.mock.mockImplementationOnce(async () => new Response(null, { status: 500 }));
+  const first = loadRewardProgress();
+  assert.equal(loadRewardProgress(), first);
+  await assert.rejects(first, /Unable to load progress/);
+  request.mock.mockImplementationOnce(async () => Response.json({ completedLevels: "26" }));
+  await assert.rejects(loadRewardProgress(), /Invalid chapter progress/);
+  global.document = { documentElement: { dataset: {} } };
+  t.after(() => { delete global.document; });
+  assert.equal(await loadRewardProgress(), 6);
+  assert.equal(request.mock.callCount(), 3);
+});
+
 test("theme restoration reads only the signed-in player's completed levels, without caching", async () => {
   const Progress = require("../src/backend/models/UserPuzzleProgress.ts").default;
   require("../src/backend/lib/mongodb.ts").connectDB = async () => {};

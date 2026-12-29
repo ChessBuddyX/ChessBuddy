@@ -11,46 +11,73 @@ export type PieceTheme = ChapterTheme | PieceSet;
 type Settings = { theme: Theme; matchBoard: boolean; chapterTheme?: ChapterTheme; pieceTheme?: PieceTheme };
 
 const defaults: Settings = { theme: themes[0], matchBoard: true };
-let current = defaults;
+let current: Settings | undefined;
+// Keep unverified chapter choices separate from what this player can display.
+let preferred = defaults;
 const listeners = new Set<() => void>();
-let pending: AbortController | undefined;
+let pending: { controller: AbortController; result: Promise<number> } | undefined;
 
 function apply(settings: Settings) {
   document.documentElement.dataset.theme = (settings.chapterTheme ?? settings.theme).name;
-  if (current.theme === settings.theme && current.matchBoard === settings.matchBoard &&
+  if (current?.theme === settings.theme && current.matchBoard === settings.matchBoard &&
       current.chapterTheme === settings.chapterTheme && current.pieceTheme === settings.pieceTheme) return;
   current = settings;
   listeners.forEach((notify) => notify());
 }
 
-async function restore(authPage: boolean) {
-  pending?.abort();
-  const controller = new AbortController();
-  pending = controller;
-  try {
-    const saved = JSON.parse(localStorage.getItem(themeKey) ?? "null");
-    const theme = themes.find((item) => item.name === saved?.name);
-    // Legacy settings stored matchBoard=false even when no palette was chosen.
-    const standard = theme ? { theme, matchBoard: saved.boardMode !== "manual" } : defaults;
-    const freeSet = sets.find(item => item.name === saved?.pieces);
-    apply({ ...standard, pieceTheme: freeSet });
-    const chapterTheme = chapterThemes.find(item => item.chapter === saved?.chapter);
-    // Older saves paired the pieces with the board. An explicit null now means standard pieces.
-    const pieceTheme = saved?.pieces === undefined ? chapterTheme
-      : chapterThemes.find(item => item.chapter === saved.pieces);
-    if ((!chapterTheme && !pieceTheme) || authPage) return;
+async function checkRewards(signal: AbortSignal) {
+  const response = await fetch("/api/puzzles/progress?view=themes", { signal });
+  if (!response.ok) throw new Error("Unable to load progress");
+  const { completedLevels } = await response.json();
+  signal.throwIfAborted();
+  if (typeof completedLevels !== "number" || !Number.isSafeInteger(completedLevels) || completedLevels < 0) {
+    throw new Error("Invalid chapter progress");
+  }
 
-    // A device can be shared. Verify the signed-in player's reward before restoring it.
-    const response = await fetch("/api/puzzles/progress?view=themes", { signal: controller.signal });
-    if (!response.ok) return;
-    const { completedLevels } = await response.json();
-    const earned = (item?: ChapterTheme) =>
-      chapters.some(c => c.number === item?.chapter && completedLevels >= c.last) ? item : undefined;
-    if (!controller.signal.aborted) {
-      apply({ ...standard, chapterTheme: earned(chapterTheme), pieceTheme: freeSet ?? earned(pieceTheme) });
-    }
+  const earned = (item?: ChapterTheme) =>
+    chapters.some(c => c.number === item?.chapter && completedLevels >= c.last) ? item : undefined;
+  const { chapterTheme, pieceTheme } = preferred;
+  apply({
+    ...preferred,
+    chapterTheme: earned(chapterTheme),
+    pieceTheme: pieceTheme && "chapter" in pieceTheme ? earned(pieceTheme) : pieceTheme,
+  });
+  return completedLevels;
+}
+
+// Settings, the buddy picker and session restoration can mount together.
+// Share only the in-flight check, so a retry also restores saved rewards.
+export function loadRewardProgress() {
+  if (pending) return pending.result;
+  const controller = new AbortController();
+  const result = checkRewards(controller.signal).finally(() => {
+    if (pending?.controller === controller) pending = undefined;
+  });
+  pending = { controller, result };
+  return result;
+}
+
+function restore(authPage: boolean) {
+  let saved;
+  try {
+    saved = JSON.parse(localStorage.getItem(themeKey) ?? "null");
   } catch {
-    // An offline device can continue using the standard palette.
+    // Storage may be unavailable or contain malformed preferences.
+    saved = null;
+  }
+  const theme = themes.find((item) => item.name === saved?.name);
+  // Legacy settings stored matchBoard=false even when no palette was chosen.
+  const standard = theme ? { theme, matchBoard: saved.boardMode !== "manual" } : defaults;
+  const freeSet = sets.find(item => item.name === saved?.pieces);
+  const chapterTheme = chapterThemes.find(item => item.chapter === saved?.chapter);
+  // Older saves paired the pieces with the board. An explicit null now means standard pieces.
+  const pieceTheme = saved?.pieces === undefined ? chapterTheme
+    : chapterThemes.find(item => item.chapter === saved.pieces);
+  preferred = { ...standard, chapterTheme, pieceTheme: freeSet ?? pieceTheme };
+  apply({ ...standard, pieceTheme: freeSet });
+  if (!authPage && (chapterTheme || pieceTheme)) {
+    // Keep the standard palette until the current player's rewards are verified.
+    void loadRewardProgress().catch(() => {});
   }
 }
 
@@ -59,12 +86,13 @@ export function ThemeSession() {
   const authPage = path === "/login" || path === "/signup";
   useEffect(() => {
     const sync = (event?: StorageEvent) => {
-      if (!event || event.key === null || event.key === themeKey) void restore(authPage);
+      if (!event || event.key === null || event.key === themeKey) restore(authPage);
     };
     sync();
     window.addEventListener("storage", sync);
     return () => {
-      pending?.abort();
+      pending?.controller.abort();
+      pending = undefined;
       window.removeEventListener("storage", sync);
     };
   }, [authPage]);
@@ -78,9 +106,10 @@ function subscribe(notify: () => void) {
   };
 }
 
-function save(settings: Settings) {
-  pending?.abort();
-  apply(settings);
+function save(change: Partial<Settings>) {
+  const settings = { ...preferred, ...change };
+  preferred = settings;
+  apply({ ...(current ?? defaults), ...change });
   try {
     localStorage.setItem(themeKey, JSON.stringify({
       name: settings.theme.name,
@@ -96,16 +125,18 @@ function save(settings: Settings) {
 }
 
 export function useTheme() {
-  const settings = useSyncExternalStore(subscribe, () => current, () => defaults);
+  const snapshot = useSyncExternalStore(subscribe, () => current, () => undefined);
+  const settings = snapshot ?? defaults;
   return {
     ...settings,
+    ready: snapshot !== undefined,
     theme: settings.chapterTheme ?? settings.theme,
     standardTheme: settings.theme,
     standardMatch: settings.matchBoard,
     matchBoard: !!settings.chapterTheme || settings.matchBoard,
-    setChapterTheme: (chapterTheme?: ChapterTheme) => save({ ...current, chapterTheme }),
-    setPieceTheme: (pieceTheme?: PieceTheme) => save({ ...current, pieceTheme }),
-    setTheme: (theme: Theme) => save({ ...current, theme, chapterTheme: undefined }),
-    setMatchBoard: (matchBoard: boolean) => save({ ...current, matchBoard }),
+    setChapterTheme: (chapterTheme?: ChapterTheme) => save({ chapterTheme }),
+    setPieceTheme: (pieceTheme?: PieceTheme) => save({ pieceTheme }),
+    setTheme: (theme: Theme) => save({ theme, chapterTheme: undefined }),
+    setMatchBoard: (matchBoard: boolean) => save({ matchBoard }),
   };
 }

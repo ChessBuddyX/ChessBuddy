@@ -16,7 +16,7 @@ const panel = "min-w-0 rounded-xl bg-surface p-4 sm:p-5 xl:p-6";
 
 export default function SettingsPage() {
   const [tab, setTab] = useState("Themes");
-  const { completed, failed, retry } = useBuddyProgress(true);
+  const progress = useBuddyProgress(true);
 
   return (
     <div className="mx-auto max-w-6xl space-y-5 px-4 py-6 text-sm sm:px-8">
@@ -29,9 +29,7 @@ export default function SettingsPage() {
           </button>
         ))}
       </div>
-      {tab === "Buddies" ? <BuddySettings completed={completed} failed={failed} retry={retry} /> : failed ? <p role="alert">Couldn’t load your themes. <button className="text-gold underline"
-        onClick={retry}>Try again</button></p>
-        : completed === undefined ? <p role="status">Loading settings…</p> : <ThemeSettings completed={completed} />}
+      {tab === "Buddies" ? <BuddySettings {...progress} /> : <ThemeSettings {...progress} />}
     </div>
   );
 }
@@ -87,11 +85,11 @@ function BuddySettings({ completed, failed, retry }: ReturnType<typeof useBuddyP
   );
 }
 
-function ThemeSettings({ completed }: { completed: number }) {
-  const { theme, pieceTheme, setTheme, setChapterTheme, setPieceTheme } = useTheme();
+function ThemeSettings({ completed, failed, retry }: ReturnType<typeof useBuddyProgress>) {
+  const { ready, theme, pieceTheme, setTheme, setChapterTheme, setPieceTheme } = useTheme();
   const rewards = chapterThemes.map(option => {
     const chapter = chapters.find(c => c.number === option.chapter)!;
-    return { option, last: chapter.last, locked: completed < chapter.last };
+    return { option, last: chapter.last, locked: completed === undefined || completed < chapter.last };
   });
   const options = rewards.map(({ option, last, locked }) => (
     <option key={option.name} value={option.name} disabled={locked}>
@@ -104,7 +102,7 @@ function ThemeSettings({ completed }: { completed: number }) {
       <section className={panel + " grid gap-4 sm:grid-cols-2"} aria-label="Appearance">
         <label className="grid gap-2 font-semibold">
           Theme
-          <select className="w-full min-w-0" value={theme.name} onChange={event => {
+          <select className="w-full min-w-0" disabled={!ready} value={theme.name} onChange={event => {
             const name = event.target.value;
             const standard = themes.find(option => option.name === name);
             if (standard) setTheme(standard);
@@ -118,7 +116,7 @@ function ThemeSettings({ completed }: { completed: number }) {
         </label>
         <label className="grid gap-2 font-semibold">
           Chess pieces
-          <select className="w-full min-w-0" value={pieceTheme?.name ?? ""}
+          <select className="w-full min-w-0" disabled={!ready} value={pieceTheme?.name ?? ""}
             onChange={event => setPieceTheme(sets.find(set => set.name === event.target.value) ?? unlocked(event.target.value))}>
             <option value="">Standard pieces</option>
             <optgroup label="Piece sets">
@@ -140,9 +138,16 @@ function ThemeSettings({ completed }: { completed: number }) {
       <section className={panel} aria-labelledby="chapter-themes">
         <h2 id="chapter-themes" className="font-semibold">Chapter themes &amp; pieces</h2>
         <p className="mt-1 text-sm text-muted">Finish a chapter to unlock its board theme and pieces. Mix any two sets or select a checked option to restore your defaults on this device.</p>
-        <div className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-4">
-          {chapters.map(chapter => <ChapterReward key={chapter.number} chapter={chapter} locked={completed < chapter.last} />)}
-        </div>
+        {failed ? (
+          <p role="alert" className="mt-4">Couldn’t check chapter rewards. <button className="text-gold underline"
+            onClick={retry}>Try again</button></p>
+        ) : completed === undefined ? (
+          <p role="status" className="mt-4 text-muted">Checking chapter rewards…</p>
+        ) : (
+          <div className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-4">
+            {chapters.map(chapter => <ChapterReward key={chapter.number} chapter={chapter} locked={completed < chapter.last} />)}
+          </div>
+        )}
       </section>
     </>
   );
