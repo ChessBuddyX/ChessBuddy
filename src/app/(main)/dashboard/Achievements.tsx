@@ -1,5 +1,6 @@
 "use client";
 
+import { allowed, type Overlay } from "@/lib/developer";
 import { useState } from "react";
 import { BotCollection } from "@/app/components/BotMastery";
 import { useAchievementVisit } from "@/app/components/AchievementNotices";
@@ -11,21 +12,23 @@ import { MythicCard, PawnJourney } from "@/app/components/puzzles/EternalPawn";
 import { ChapterReward } from "@/app/components/chess/ChapterReward";
 import { chapters, levelRewards, levels, type Achievement } from "@/app/components/puzzles/village";
 
-export default function Achievements({ completed }: { completed: number }) {
+export default function Achievements({ completed, preferences }: { completed: number; preferences?: Overlay }) {
   const [selected, setSelected] = useState<Achievement | null>(null);
   const [replay, setReplay] = useState(0);
   const fresh = useAchievementVisit();
-  const cleared = Math.max(completed, fresh.completed);
+  const cleared = preferences?.completed ?? Math.max(completed, fresh.completed);
   const next = levels[cleared];
-  const earned = levels.slice(0, cleared).flatMap(levelRewards);
+  const earned = levels.flatMap(level => levelRewards(level).filter(item =>
+    allowed(preferences, item.kind === "card" ? "house-" + level.number : item.kind === "badge"
+      ? "badge-" + item.chapter.number : "mythic", level.number <= cleared)));
   const cards = earned.filter(reward => reward.kind === "card").reverse();
   const badges = earned.filter(reward => reward.kind === "badge");
   const mythic = earned.find(reward => reward.kind === "mythic");
-  const newMythic = fresh.levels.includes(levels.length);
+  const newMythic = fresh.ids.has("mythic");
 
   return (
     <div className="space-y-6">
-    <BotCollection awards={fresh.bots} />
+    <BotCollection preferences={preferences} awards={fresh.bots} fresh={fresh.ids} />
     <section className="space-y-6" aria-labelledby="collection-title">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -47,7 +50,7 @@ export default function Achievements({ completed }: { completed: number }) {
           <h3 className="text-lg font-semibold">The Eternal Pawn</h3>
           <PawnJourney completed={cleared} />
           <p className="text-xs text-muted">{mythic
-            ? "All 260 houses complete. Open your Mythic card to replay the promotion."
+            ? "Open your Mythic card to replay the promotion."
             : "Carry the pawn through all five chapters to earn its Mythic card."}</p>
         </section>
         {mythic && (
@@ -63,7 +66,7 @@ export default function Achievements({ completed }: { completed: number }) {
         <div className="grid grid-cols-3 gap-x-2 gap-y-4 rounded-2xl border border-border bg-surface px-2 py-5 sm:grid-cols-5 sm:gap-4">
           {chapters.map(chapter => {
             const badge = badges.find(b => b.chapter === chapter);
-            const isNew = badge && fresh.levels.includes(chapter.last);
+            const isNew = badge && fresh.ids.has("badge-" + chapter.number);
             return (
               <button key={chapter.number} type="button" aria-haspopup="dialog" disabled={!badge}
                 aria-label={badge ? `${isNew ? "New " : ""}Chapter ${chapter.number} badge, conquered ${chapter.title}` : `${chapter.title} badge unlocks after Level ${chapter.last}`}
@@ -100,7 +103,7 @@ export default function Achievements({ completed }: { completed: number }) {
                 <button key={card.level.number} type="button" className="relative cursor-pointer rounded-2xl"
                   aria-haspopup="dialog" onClick={() => setSelected(card)}>
                   <VillageCard level={card.level} rarity="Common" gallery />
-                  {fresh.levels.includes(card.level.number) && <NewTag />}
+                  {fresh.ids.has("house-" + card.level.number) && <NewTag />}
                 </button>
               ))}
             </div>

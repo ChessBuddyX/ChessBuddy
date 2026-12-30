@@ -3,6 +3,7 @@
 import { apiFetch } from "@/app/clientRequests";
 import { useEffect, useState } from "react";
 import { Award, ChevronDown, Crown, Gem, Medal, Trophy } from "lucide-react";
+import { allowed, type Overlay } from "@/lib/developer";
 import { bots } from "@/lib/bots";
 import { medals, type Mastery } from "@/lib/botMastery";
 import { LegendaryCard, LegendaryUnlock } from "./LegendaryCard";
@@ -72,19 +73,21 @@ export function MasteryPanel({ index, stats }: { index: number; stats?: Mastery[
   </details>;
 }
 
-export function BotCollection({ awards }: { awards: Record<string, boolean> }) {
+export function BotCollection({ awards, preferences, fresh }: {
+  awards: Record<string, boolean>; preferences?: Overlay; fresh: ReadonlySet<string>;
+}) {
   const data = useMastery();
   const [preview, show] = useState<number | null>(null);
-  const legendary = bots.map(({ id }, i) => data?.[i]?.legendaryGame || (id + "-Legendary") in awards);
+  const legendary = bots.map(({ id }, i) => allowed(preferences, "legendary-" + i, !!data?.[i]?.legendaryGame || (!preferences?.mastery && (id + "-Legendary") in awards)));
   const badges = bots.flatMap((bot, i) => medals.flatMap((medal, j) => {
     const key = bot.id + "-" + medal.name;
-    if (!data?.[i]?.unlocked[j] && !(key in awards)) return [];
+    if (!allowed(preferences, bot.id + "-" + j, !!data?.[i]?.unlocked[j] || (!preferences?.mastery && key in awards))) return [];
     const Icon = icons[j];
     return <li key={key} title={medal.goal}
       className="relative flex items-center gap-2 rounded-xl border border-border bg-surface py-3 pl-3 pr-5">
       <Icon size={22} style={{ color: medal.color }} aria-hidden />
       <span className="text-xs text-muted"><strong className="block text-sm text-foreground">{bot.name}</strong>{medal.name}</span>
-      {awards[key] && <NewTag />}
+      {fresh.has(bot.id + "-" + j) && <NewTag />}
     </li>;
   }));
   return <>
@@ -92,9 +95,9 @@ export function BotCollection({ awards }: { awards: Record<string, boolean> }) {
     <h2 className="text-lg font-semibold">Legendary bot cards</h2>
     <div className="flex flex-wrap gap-3">
       {legendary.map((owned, i) => owned && <button key={bots[i].id} className="relative w-[calc(50%-0.375rem)] max-w-40 cursor-pointer transition motion-safe:hover:-translate-y-1"
-        onClick={() => show(i)} aria-label={(awards[bots[i].id + "-Legendary"] ? "New achievement. " : "") + "Replay " + bots[i].name + " unlock"}>
+        onClick={() => show(i)} aria-label={(fresh.has("legendary-" + i) ? "New achievement. " : "") + "Replay " + bots[i].name + " unlock"}>
         <LegendaryCard index={i} />
-        {awards[bots[i].id + "-Legendary"] && <NewTag />}
+        {fresh.has("legendary-" + i) && <NewTag />}
       </button>)}
     </div>
     {preview !== null && <LegendaryUnlock index={preview} close={() => show(null)} />}

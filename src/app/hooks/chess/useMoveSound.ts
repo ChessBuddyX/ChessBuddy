@@ -64,6 +64,12 @@ export function playIllegalMoveSound() {
   playClip("illegal");
 }
 
+export function useGameStartSound(id?: string) {
+  useEffect(() => {
+    if (id) return playClip("notify");
+  }, [id]);
+}
+
 export function playBotStartSound() {
   playClip("notify");
   if (audio) {
@@ -98,13 +104,13 @@ export function moveSound(before: string, after: string): MoveClip | undefined {
   }
 }
 
-export function useMoveSound(position: string) {
+export function useMoveSound(position: string, enabled = true) {
   const previous = useRef(position);
   useEffect(() => {
     const before = previous.current;
     previous.current = position;
-    if (before === position || document.hidden || !audio) return;
+    if (!enabled || before === position || document.hidden || !audio) return;
     const clip = moveSound(before, position);
     if (clip) return playClip(clip);
-  }, [position]);
+  }, [position, enabled]);
 }

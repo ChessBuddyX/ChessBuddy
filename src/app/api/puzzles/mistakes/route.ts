@@ -53,7 +53,7 @@ export const GET = withAuth(
         .lean(),
 
       PuzzleModel.countDocuments(filter),
-      getAccess(user.userId),
+      getAccess(user),
     ]);
 
     return NextResponse.json({

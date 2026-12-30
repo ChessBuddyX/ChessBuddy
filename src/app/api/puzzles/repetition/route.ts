@@ -34,7 +34,7 @@ export const POST = withAuth(async (request, user) => {
     : queue && String(queue.puzzleIds[queue.completedPuzzleIds.length]) === puzzleId;
   if (!puzzle || !eligible) return NextResponse.json({ message: "Puzzle is not due or assigned." }, { status: 409 });
 
-  if (mode === "practice" && (await getAccess(userId)).remaining?.practice === 0) {
+  if (mode === "practice" && (await getAccess(user)).remaining?.practice === 0) {
     return NextResponse.json({ message: "Practice resets at 8 PM." }, { status: 429 });
   }
   const solution = puzzle.solutionMoves;

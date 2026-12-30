@@ -1,5 +1,6 @@
 "use client";
 
+import { playerStorage } from "./playerStorage";
 import { useSyncExternalStore } from "react";
 import { z } from "zod";
 import type { GameMetadata, GameSource } from "@/types/chess/game";
@@ -17,7 +18,7 @@ export const accountsKey = (username: string) => "chessbuddy.profile." + usernam
 export const accountsChanged = "chessbuddy.accountsChanged";
 
 export function readAccounts(key: string): z.infer<typeof savedAccounts> {
-  try { return savedAccounts.parse(JSON.parse(localStorage.getItem(key) ?? "{}")); }
+  try { return savedAccounts.parse(JSON.parse(playerStorage.getItem(key) ?? "{}")); }
   catch { return {}; }
 }
 

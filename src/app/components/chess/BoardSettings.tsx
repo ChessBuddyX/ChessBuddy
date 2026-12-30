@@ -1,10 +1,11 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { SlidersHorizontal, X } from "lucide-react";
 
-import { palettes } from "../../themes";
+import { boardKey, palettes } from "../../themes";
+import { playerKey, playerStorage } from "../../playerStorage";
 import { useTheme } from "../../useTheme";
 
 const analysisOptions = [
@@ -19,6 +20,8 @@ export const defaults = {
   symbols: false,
   coordinates: true,
   motion: true,
+  sound: true,
+  legal: true,
   dock: true,
   left: false,
   width: 420,
@@ -35,11 +38,58 @@ export const mobilePalettes = { ...palettes, Violet: ["#f3e6d2", "#9576a4"] };
 
 export function withAnalysisDefaults(prefs: Preferences): Preferences {
   const result = { ...prefs };
+  for (const key of ["sound", "legal"] as const) if (typeof result[key] !== "boolean") result[key] = true;
   if (![1, 3, 5].includes(result.lineCount)) result.lineCount = defaults.lineCount;
   for (const [key] of analysisOptions) {
     if (typeof result[key] !== "boolean") result[key] = defaults[key];
   }
   return result;
+}
+
+function readPreferences() {
+  try { return playerStorage.getItem(boardKey); }
+  catch { return null; }
+}
+
+function subscribePreferences(notify: () => void) {
+  const sync = (event: StorageEvent) => {
+    if (event.key === null || event.key === playerKey(boardKey)) notify();
+  };
+  window.addEventListener("storage", sync);
+  window.addEventListener(boardKey, notify);
+  return () => {
+    window.removeEventListener("storage", sync);
+    window.removeEventListener(boardKey, notify);
+  };
+}
+
+export function parsePreferences(raw: string | null) {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (typeof parsed?.palette === "string" && Object.hasOwn(palettes, parsed.palette) &&
+        Number.isFinite(parsed.width) && parsed.width >= 360 && parsed.width <= 520 &&
+        ["symbols", "coordinates", "motion", "dock", "left"].every(key => typeof parsed[key] === "boolean")) {
+      return withAnalysisDefaults(parsed);
+    }
+  } catch { /* Ignore malformed storage. */ }
+  return null;
+}
+
+export function useBoardPreferences(mobile: boolean) {
+  const raw = useSyncExternalStore(subscribePreferences, readPreferences, () => null);
+  const restored = useMemo(() => parsePreferences(raw), [raw]);
+  const [temporary, setTemporary] = useState<Preferences>();
+  function update(value: Preferences) {
+    try {
+      playerStorage.setItem(boardKey, JSON.stringify(value));
+      setTemporary(undefined);
+      window.dispatchEvent(new Event(boardKey));
+    } catch {
+      setTemporary(value);
+    }
+  }
+  return [temporary ?? restored ?? (mobile ? mobileDefaults : defaults), update] as const;
 }
 
 export function BoardSettings({
@@ -59,13 +109,13 @@ export function BoardSettings({
   const [matchBoard, setMatchBoard] = useState(theme.standardMatch);
   const [restoreBoard, setRestoreBoard] = useState(false);
   const [restorePieces, setRestorePieces] = useState(false);
-  const chapterTheme = restoreBoard ? undefined : theme.chapterTheme;
+  const boardTheme = restoreBoard ? undefined : theme.boardTheme;
   const pieceTheme = restorePieces ? undefined : theme.pieceTheme;
 
   function applySettings() {
     if (value !== saved) commit(value);
     if (!analysis) {
-      if (restoreBoard) theme.setChapterTheme();
+      if (restoreBoard) theme.setBoardTheme();
       if (restorePieces) theme.setPieceTheme();
       if (matchBoard !== theme.standardMatch) theme.setMatchBoard(matchBoard);
     }
@@ -134,9 +184,9 @@ export function BoardSettings({
           </fieldset>
         )}
         {!analysis && <>
-        {chapterTheme && (
+        {boardTheme && (
           <div className="mb-4 rounded-xl bg-background p-3 text-sm">
-            <strong className="text-gold">{chapterTheme.name} board</strong>
+            <strong className="text-gold">{boardTheme.name} board</strong>
             <button type="button" className="mt-2 block font-medium underline" onClick={() => setRestoreBoard(true)}>
               Restore {theme.standardTheme.name} and my board settings
             </button>
@@ -153,7 +203,7 @@ export function BoardSettings({
         <Link href="/settings" className="mb-3 block text-sm font-semibold text-purple"
           onClick={() => dialog.current?.close()}>Choose themes and pieces →</Link>
         </>}
-        {!analysis && <fieldset hidden={!!chapterTheme} className="mb-4 grid grid-cols-2 gap-2">
+        {!analysis && <fieldset hidden={!!boardTheme} className="mb-4 grid grid-cols-2 gap-2">
           <legend className="mb-2 text-sm text-muted">Board colours</legend>
           <label className="col-span-2 flex cursor-pointer items-center gap-2 text-sm">
             <input

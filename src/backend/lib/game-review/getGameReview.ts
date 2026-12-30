@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import { NextResponse } from "next/server";
 import { createHash } from "node:crypto";
 
+import type { Player } from "../developer/scope";
 import { getAccess } from "@/backend/lib/access";
 import { lockedReport } from "./reportAccess";
 import { connectDB } from "@/backend/lib/mongodb";
@@ -21,10 +22,6 @@ import type { ReviewPosition } from "@/types/game-review";
 // TYPES
 // --------------------------------------------------
 
-interface AuthUser {
-  userId: string;
-}
-
 interface RouteContext {
   params: Promise<{ gameId: string }>;
 }
@@ -35,7 +32,7 @@ interface RouteContext {
 
 export async function getGameReview(
   request: Request,
-  user: AuthUser,
+  user: Player,
   context: RouteContext,
 ) {
   try {
@@ -198,7 +195,7 @@ export async function getGameReview(
     if (view === "details") {
       // Never retroactively lock a trial review. Members and devs can also open
       // reports they saved while limited.
-      const locked = review.breakdownLocked && (await getAccess(user.userId)).limited;
+      const locked = review.breakdownLocked && (await getAccess(user)).limited;
       if (!locked) {
         for (const side of ["white", "black"] as const) {
           for (const event of review[side].analysis.tacticalPlay.events) {

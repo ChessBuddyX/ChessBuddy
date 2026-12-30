@@ -2,8 +2,8 @@ import OriginMenu from "@/app/components/OriginMenu";
 import { useRef, useState, type PointerEvent } from "react";
 import { ChevronLeft, ChevronRight, GripHorizontal, MoveDiagonal2, RotateCcw, Send } from "lucide-react";
 import { buddyExamples } from "../buddyChat";
-import { heroes } from "./WarriorArt";
-import { Warrior } from "./Warriors";
+import { heroes } from "../warriors/WarriorArt";
+import { Warrior } from "../warriors/Warriors";
 import s from "./ChatLab.module.css";
 
 const prompts = [

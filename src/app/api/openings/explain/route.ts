@@ -7,7 +7,7 @@ import { withAuth } from "@/backend/lib/auth/withAuth";
 import { explainOpening } from "@/backend/ai/explainOpening";
 import { openingAnalysisRequestSchema } from "@/backend/ai/openingAnalysis-validation";
 
-export const POST = withAuth(async (request: NextRequest, { userId }) => {
+export const POST = withAuth(async (request: NextRequest, user) => {
   try {
     const body = await request.json();
     const validation = openingAnalysisRequestSchema.safeParse(body);
@@ -23,7 +23,7 @@ export const POST = withAuth(async (request: NextRequest, { userId }) => {
     }
 
     const { openingName } = validation.data;
-    if ((await getAccess(userId)).limited && !starterOpenings.some(({ familyName }) =>
+    if ((await getAccess(user)).limited && !starterOpenings.some(({ familyName }) =>
       openingName === familyName || openingName.startsWith(familyName + ": "))) {
       return NextResponse.json({ message: `This opening is locked. ${TRIAL_ENDED_MESSAGE}` }, { status: 403 });
     }

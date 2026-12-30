@@ -1,6 +1,8 @@
 
 import { practiceAllowed } from "@/types/access";
 import { getAccess } from "@/backend/lib/access";
+import type { Player } from "@/backend/lib/developer/scope";
+import { practiceBatch } from "@/backend/lib/developer/practice";
 import { NextResponse } from "next/server";
 import type { UserPuzzleProgress, PracticeBatchPuzzle } from "@/types/puzzle";
 import { housesSolved, LEVEL_SIZE as PRACTICE_BATCH_SIZE, levelFloor, planHouses } from "@/backend/lib/training/personal";
@@ -184,6 +186,7 @@ async function dueReviews(progress: Progress): Promise<PracticeBatchPuzzle[]> {
 }
 
 async function createBatchResponse(
+  user: Player,
   progress: Progress,
   requestedLevel: number,
   newlyAssigned = false,
@@ -199,7 +202,7 @@ async function createBatchResponse(
     locked ? [] : getSavedPracticeBatch(progress, level),
     level === currentLevel ? findUnassignedReview(progress.userId) : undefined,
     level === currentLevel ? dueReviews(progress) : [],
-    getAccess(String(progress.userId)),
+    getAccess(user),
   ]);
   const remaining = access.remaining?.practice;
   const solved = housesSolved(queue);
@@ -232,6 +235,9 @@ export const GET = withAuth(async (request, user) => {
       return NextResponse.json({ success: false, message: "Invalid level" }, { status: 400 });
     }
     await connectDB();
+
+    const settings = user.settings;
+    if (settings?.completed !== undefined) return NextResponse.json(practiceBatch(settings, requestedLevel));
 
     // Create the user's progress document if it does not exist.
     await UserPuzzleProgressModel.updateOne(
@@ -266,6 +272,7 @@ export const GET = withAuth(async (request, user) => {
       throw new Error("Unable to retrieve puzzle progress.");
     }
 
+    if (settings?.rating !== undefined) progress.puzzleRating = settings.rating;
     const queue = progress.practiceQueue;
     const puzzleIds = queue.puzzleIds ?? [];
     const completedIds = queue.completedPuzzleIds ?? [];
@@ -273,7 +280,7 @@ export const GET = withAuth(async (request, user) => {
     // If the current batch is unfinished, return it.
     if (queue.rated && (hasUnfinishedPuzzles(puzzleIds, completedIds) ||
         queue.batchNumber * PRACTICE_BATCH_SIZE >= catalog.length)) {
-      return await createBatchResponse(progress, requestedLevel);
+      return await createBatchResponse(user, progress, requestedLevel);
     }
 
     // Legacy random batches have no earned milestone.
@@ -364,7 +371,7 @@ export const GET = withAuth(async (request, user) => {
           },
         );
 
-        return await createBatchResponse(latestProgress, requestedLevel);
+        return await createBatchResponse(user, latestProgress, requestedLevel);
       }
 
       // The queue changed, but no unfinished batch is available.
@@ -387,7 +394,7 @@ export const GET = withAuth(async (request, user) => {
       puzzleCount: newPuzzleIds.length,
     });
 
-    return await createBatchResponse(assignedProgress, requestedLevel, true);
+    return await createBatchResponse(user, { ...assignedProgress, puzzleRating: settings?.rating ?? assignedProgress.puzzleRating }, requestedLevel, true);
   } catch (error) {
     console.error("Practice batch API error:", error);
 
@@ -401,4 +408,4 @@ export const GET = withAuth(async (request, user) => {
       },
     );
   }
-});
+}, "preferences");

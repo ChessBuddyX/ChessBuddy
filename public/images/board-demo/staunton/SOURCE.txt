@@ -1,0 +1,2 @@
+Staunton Pieces by James Clarke (clarkerubber), MIT. Original PNGs from Renders/{set}/Scaled/180 at https://github.com/clarkerubber/Staunton-Pieces/tree/cef2c79445380c5bffec461a80c7c91caf89b3b2/Renders
+Board PNGs from https://github.com/clarkerubber/Staunton-Pieces/tree/cef2c79445380c5bffec461a80c7c91caf89b3b2/Boards/Scaled/1024 (same author and MIT license).

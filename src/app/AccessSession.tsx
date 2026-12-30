@@ -2,6 +2,7 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 import { invalidateDashboard, loadAccess, resetAccountRequests } from "./accountRequests";
+import { guestSession, playerStorage } from "./playerStorage";
 import { resetLockedPreferences } from "./freePreferences";
 import { usePathname } from "next/navigation";
 import { LockKeyhole } from "lucide-react";
@@ -30,7 +31,7 @@ async function syncAccess(mode: "startup" | "check" | "refresh") {
     if (request === version && access !== current) {
       if (current && current.isMember !== access.isMember) invalidateDashboard();
       if (access.limited) {
-        try { resetLockedPreferences(localStorage, access.username); }
+        try { resetLockedPreferences(playerStorage, access.username); }
         catch { /* In-memory access checks still apply without browser storage. */ }
       }
       publish(access);
@@ -60,7 +61,7 @@ export function checkAccess() {
 
 export function AccessSession() {
   const path = usePathname();
-  const signedIn = !["/login", "/signup", "/forgot-password", "/reset-password"].includes(path);
+  const signedIn = !guestSession && !["/login", "/signup", "/forgot-password", "/reset-password"].includes(path);
   useEffect(() => {
     if (!signedIn) {
       version++;

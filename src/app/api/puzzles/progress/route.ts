@@ -1,3 +1,4 @@
+import { publicSettings } from "@/lib/developer";
 import { NextResponse } from "next/server";
 
 import { connectDB } from "@/backend/lib/mongodb";
@@ -9,10 +10,11 @@ export const GET = withAuth(
   async (request, user) => {
     await connectDB();
 
+    const settings = user.settings;
     if (request.nextUrl.searchParams.get("view") === "themes") {
       const saved = await UserPuzzleProgressModel.findOne({ userId: user.userId }).select("practiceQueue").lean();
       return NextResponse.json(
-        { completedLevels: Math.floor(housesSolved(saved?.practiceQueue) / LEVEL_SIZE) },
+        { simulatedRole: user.simulation?.role, preferences: settings && publicSettings(settings), completedLevels: settings?.completed ?? Math.floor(housesSolved(saved?.practiceQueue) / LEVEL_SIZE) },
         { headers: { "Cache-Control": "private, no-store" } },
       );
     }
@@ -45,7 +47,7 @@ export const GET = withAuth(
     return NextResponse.json({
       success: true,
       progress: {
-        puzzleRating: progress.puzzleRating ?? 300,
+        puzzleRating: settings?.rating ?? progress.puzzleRating ?? 300,
         totalSolved: progress.totalSolved,
         totalAttempted: progress.totalAttempted,
         dailyCompletions: progress.dailyCompletions,
@@ -55,4 +57,5 @@ export const GET = withAuth(
       },
     });
   },
+  "preferences",
 );

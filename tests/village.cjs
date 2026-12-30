@@ -78,9 +78,9 @@ test("the traveling pawn changes at each chapter entrance and promotes only afte
   }
 });
 
-test("all fourteen selectable piece sets render both colors without chapter rewards", () => {
+test("all twenty selectable piece sets render both colors without chapter rewards", () => {
   const names = new Set(sets.map(set => set.name));
-  assert.equal(names.size, 14);
+  assert.equal(names.size, 20);
   assert.ok(!names.has("Cathedral") && !names.has("Nordic"));
   for (const set of sets) {
     const pieces = piecesFor(set);
@@ -157,6 +157,9 @@ test("settings render standard choices while chapter access is pending", () => {
     assert.equal(options.length, 2);
     for (const option of options) assert.match(option, /disabled=""/);
   }
+  assert.match(html, /Standard pieces/);
+  assert.match(html, /Default board/);
+  assert.doesNotMatch(html, /<select|>Equip</);
 });
 
 test("reward checks share a pending request and allow retries after errors or invalid data", async t => {

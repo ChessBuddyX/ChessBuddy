@@ -67,7 +67,7 @@ export async function removePuzzleProgress(userId: string, ids: Types.ObjectId[]
         dailyCompletions: { puzzleId: { $in: ids } },
         ...(progress.journey.length && { "journey.$[].completedPuzzleIds": { $in: ids } }),
       },
-    }, { session });
+    }, { session: session ?? undefined });
     if (result.matchedCount) return;
   }
   throw new Error("Practice progress changed during deletion. Please retry.");

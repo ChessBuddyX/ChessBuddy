@@ -2,10 +2,12 @@
 
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import styles from "./AppSidebar.module.css";
-import { achievementLabel, useUnreadAchievementCount } from "../AchievementNotices";
+import { achievementLabel, useSettingsCount, useUnreadAchievementCount } from "../AchievementNotices";
 import { NotificationBadge } from "../NotificationBadge";
 import Image from "next/image";
 import Link from "next/link";
+import { useGuest } from "../guest/GuestProvider";
+import { LockKeyhole, LogIn } from "lucide-react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
@@ -104,6 +106,7 @@ function BrandMark({ compact = false }: { compact?: boolean }) {
 }
 
 function useNavigationGroups() {
+  const { guest } = useGuest();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const practice = pathname === "/puzzles" && searchParams.get("tab") === "practice";
@@ -114,6 +117,7 @@ function useNavigationGroups() {
       const isPuzzles = item.href === "/puzzles";
       return {
         ...item,
+        icon: guest && item.href === "/games" ? LockKeyhole : item.icon,
         active: isRouteActive(pathname, item.href),
         badge: isPuzzles ? (practice ? "Practice" : "Daily") : item.badge,
         href: isPuzzles && practice ? "/puzzles?tab=practice" : item.href,
@@ -217,7 +221,9 @@ function SidebarContent({ onNavigate, desktop = false, compact = false, unread }
   compact?: boolean;
 }) {
   const groups = useNavigationGroups();
-  const settingsActive = usePathname() === "/settings";
+  const { guest, prompt } = useGuest();
+  const settingsCount = useSettingsCount();
+  const settingsActive = usePathname().startsWith("/settings");
   return (
     <div className={styles.content} data-compact={compact} data-sidebar-scroll>
       <div className={styles.scroll}>
@@ -262,10 +268,14 @@ function SidebarContent({ onNavigate, desktop = false, compact = false, unread }
       </div>
 
       <div className={styles.dock}>
+        {guest && <button className={styles.item} aria-label="Guest · Log in or sign up" onClick={() => { onNavigate(); prompt("account"); }}>
+          <span className={styles.icon}><LogIn size={19}/></span>
+          {!compact && <span className="text-left">Guest · Log in</span>}
+        </button>}
         <Link href="/settings" onClick={onNavigate} className={styles.item}
           aria-current={settingsActive ? "page" : undefined}
-          aria-label="Settings" title={compact ? "Settings" : undefined}>
-          <span className={styles.icon}><Settings size={19} aria-hidden /></span>
+          aria-label={settingsCount ? "Settings, " + settingsCount + " new rewards" : "Settings"} title={compact ? "Settings" : undefined}>
+          <span className={styles.icon}><Settings size={19} aria-hidden /><NotificationBadge count={settingsCount} /></span>
           {!compact && "Settings"}
         </Link>
       </div>
@@ -277,6 +287,7 @@ export default function AppSidebar() {
   const pathname = usePathname();
   const count = useUnreadAchievementCount();
   const unread = pathname === "/dashboard" ? 0 : count;
+  const total = unread + useSettingsCount();
   const [compact, setCompact] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
@@ -329,13 +340,13 @@ export default function AppSidebar() {
         <button
           type="button"
           onClick={() => setIsMenuOpen(true)}
-          aria-label={unread ? "Open navigation menu · " + achievementLabel(unread) : "Open navigation menu"}
+          aria-label={total ? "Open navigation menu, " + total + " new rewards" : "Open navigation menu"}
           aria-expanded={isMenuOpen}
           aria-controls="mobile-sidebar"
           className={`${styles.toggle} relative`}
         >
           <Menu size={20} strokeWidth={2} aria-hidden="true" />
-          <NotificationBadge count={unread} label={achievementLabel(unread)} />
+          <NotificationBadge count={total} />
         </button>
       </header>
 

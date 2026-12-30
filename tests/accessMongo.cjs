@@ -103,11 +103,22 @@ test("verified signup, password reset, session revocation, activity and usage li
   assert.notEqual(stored.resetHash, token);
   await User.updateOne({ _id: userId }, { resetExpiresAt: new Date(0) });
   await assert.rejects(change(), { statusCode: 400 });
-  await User.updateOne({ _id: userId }, { resetExpiresAt: stored.resetExpiresAt });
+  await User.updateOne({ _id: userId }, { $set: {
+    resetExpiresAt: stored.resetExpiresAt,
+    "devAccess.session.hash": "old-grant",
+    "devAccess.challenge.value": "old-challenge",
+    "devAccess.credential.id": "registered-key",
+    "developer.session": { role: "User", key: "old-preview" },
+  } });
   const changes = await Promise.allSettled([change(), change()]);
   assert.equal(changes.filter(c => c.status === "fulfilled").length, 1);
   await assert.rejects(change(), { statusCode: 400 });
-  assert.equal((await User.findById(userId)).sessionVersion, 1);
+  const afterReset = await User.findById(userId).select("sessionVersion devAccess developer").lean();
+  assert.equal(afterReset.sessionVersion, 1);
+  assert.equal(afterReset.devAccess.session, undefined);
+  assert.equal(afterReset.devAccess.challenge, undefined);
+  assert.equal(afterReset.devAccess.credential.id, "registered-key");
+  assert.equal(afterReset.developer?.session, undefined);
   await assert.rejects(getAuthUser(), { statusCode: 401 });
   const signIn = require("../src/app/api/auth/login/route.ts").POST;
   await assert.rejects(signIn(auth), { statusCode: 401 });

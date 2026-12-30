@@ -2,9 +2,10 @@
 
 import { apiFetch } from "@/app/clientRequests";
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { heroes } from "../test/WarriorArt";
-import { Warrior } from "../test/Warriors";
 import { useAccess } from "../AccessSession";
+import { useGuest } from "./guest/GuestProvider";
+import { heroes } from "../warriors/WarriorArt";
+import { Warrior } from "../warriors/Warriors";
 import { availableBuddy, selectBuddy, useBuddy, useBuddyProgress } from "./useBuddy";
 import { useToTSize } from "./useToTSize";
 import { buddyNames, chatVoice, greetings } from "../buddyChat";
@@ -56,6 +57,8 @@ export function Buddy({ name, mood }: { name: string; mood: MascotMood }) {
 }
 
 export default function ToTChat({ mood }: { mood: MascotMood }) {
+  const { guest, prompt } = useGuest();
+  const saved = useBuddy();
   const size = useToTSize();
   useLayoutEffect(() => {
     document.documentElement.style.setProperty("--tot-scale", String(size / 100));
@@ -63,6 +66,10 @@ export default function ToTChat({ mood }: { mood: MascotMood }) {
   const path = usePathname();
   const [, section, id] = path.split("/");
   if (!["analysis", "games", "openings", "puzzles", "dashboard", "settings"].includes(section)) return null;
+  if (guest) return <button aria-label="Ask Coach · Log in or sign up" aria-haspopup="dialog"
+    onClick={() => prompt("coach")} className={`${styles.launcher} fixed right-4 bottom-4 z-50 cursor-pointer rounded-full`}>
+    <Buddy name={availableBuddy(saved)} mood={mood} />
+  </button>;
   const gameId = section === "games" && /^[a-f0-9]{24}$/i.test(id) ? id : undefined;
   return <Conversation mood={mood} gameId={gameId} />;
 }
@@ -127,8 +134,8 @@ function Conversation({ mood, gameId }: { mood: MascotMood; gameId?: string }) {
   const saved = useBuddy();
   const limited = useAccess()?.limited !== false;
   const [open, setOpen] = useState(false);
-  const { completed, isMember } = useBuddyProgress(open || saved === "The Eternal Pawn");
-  const name = buddyNames.find(b => b === availableBuddy(saved, completed, isMember)) ?? "ToT";
+  const { completed, isMember, preferences } = useBuddyProgress(open || saved === "The Eternal Pawn");
+  const name = buddyNames.find(b => b === availableBuddy(saved, completed, isMember, preferences)) ?? "ToT";
   const { launcher, style } = useToTPlacement();
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
@@ -177,7 +184,7 @@ function Conversation({ mood, gameId }: { mood: MascotMood; gameId?: string }) {
   }
 
   function cycle(direction: number) {
-    const choices = buddyNames.filter(buddy => availableBuddy(buddy, completed, isMember) === buddy);
+    const choices = buddyNames.filter(buddy => availableBuddy(buddy, completed, isMember, preferences) === buddy);
     selectBuddy(choices[(choices.indexOf(name) + direction + choices.length) % choices.length]);
   }
   const input = useRef<HTMLInputElement>(null);
@@ -303,5 +310,6 @@ function Conversation({ mood, gameId }: { mood: MascotMood; gameId?: string }) {
       </section>
     </>
   );
+  if (!availableBuddy(name, completed, isMember, preferences)) return null;
   return modal ? createPortal(chat, modal) : chat;
 }

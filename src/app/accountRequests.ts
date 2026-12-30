@@ -1,6 +1,8 @@
 "use client";
 
 import type { DashboardData } from "./api/dashboard/route";
+import type { Notices } from "./components/AchievementNotices";
+import { isDeveloper } from "@/types/user";
 import type { Access } from "@/types/access";
 import { resetClientRequests } from "./clientRequests";
 
@@ -29,7 +31,7 @@ function sharedRead<T>(maxAge: number) {
 type DashboardResponse = DashboardData & { access: Access };
 const report = sharedRead<DashboardResponse>(2000);
 const access = sharedRead<Access>(30_000);
-const notices = sharedRead<DashboardData["achievements"]>(30_000);
+const notices = sharedRead<Notices>(30_000);
 
 function zoneHeaders() {
   return { "X-Time-Zone": Intl.DateTimeFormat().resolvedOptions().timeZone };
@@ -75,9 +77,13 @@ export function loadAccess(mode: "startup" | "check" | "refresh" = "check") {
 export function loadAchievements(initial = false) {
   return notices.read(async () => {
     if (initial && startingOnDashboard()) {
-      try { return (await loadDashboard()).achievements; }
+      try {
+        const dashboard = await loadDashboard();
+        // Developer deliveries and scheduled notices are scoped to the active workspace.
+        if (!dashboard.simulation && !isDeveloper(dashboard.role)) return dashboard.achievements;
+      }
       catch (error) { if (error instanceof Error && error.cause === 401) throw error; }
     }
-    return json<DashboardData["achievements"]>("/api/achievements");
+    return json<Notices>("/api/achievements");
   });
 }

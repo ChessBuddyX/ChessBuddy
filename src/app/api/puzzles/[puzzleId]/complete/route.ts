@@ -1,4 +1,6 @@
 import { LimitError, recordActivity, withQuota } from "@/backend/lib/access";
+import { isAchievement, levelUnlocks } from "@/lib/rewards";
+import { completePreview } from "@/backend/lib/developer/practice";
 import { NextRequest, NextResponse } from "next/server";
 import mongoose from "mongoose";
 
@@ -67,6 +69,11 @@ export const POST = withAuth<[RouteContext]>(
 
       const { puzzleId } = await context.params;
 
+      if (/^preview-\d+$/.test(puzzleId)) {
+        const preview = await request.json().catch(() => null);
+        if (!isCompletePuzzleBody(preview)) return NextResponse.json({ success: false }, { status: 400 });
+        return await completePreview(user, puzzleId, preview.moves);
+      }
       if (!mongoose.isValidObjectId(puzzleId)) {
         return NextResponse.json(
           {
@@ -220,7 +227,7 @@ export const POST = withAuth<[RouteContext]>(
         if (solved) {
           const solvedAt = new Date();
           const day = solvedAt.toISOString().slice(0, 10);
-          const updateResult = await withQuota(user.userId, "practice", 1, async () =>
+          const updateResult = await withQuota(user, "practice", 1, async () =>
             UserPuzzleProgressModel.updateOne(
               {
                 userId: user.userId,
@@ -230,7 +237,7 @@ export const POST = withAuth<[RouteContext]>(
                 },
               },
               {
-                ...(milestone && { $set: { puzzleRating: milestone } }),
+                ...(milestone && { $set: { puzzleRating: milestone, ["levelDates." + queue.batchNumber]: new Date() } }),
                 ...(puzzle.source === "mistake" && {
                   $push: { personalSolves: {
                     puzzleId: puzzleObjectId,
@@ -242,7 +249,10 @@ export const POST = withAuth<[RouteContext]>(
                 }),
                 $addToSet: {
                   "practiceQueue.completedPuzzleIds": puzzleObjectId,
-                  ...(milestone && { unreadLevels: queue.batchNumber }),
+                  ...(milestone && {
+                    unreadLevels: queue.batchNumber,
+                    unreadRewards: { $each: levelUnlocks(queue.batchNumber).filter(id => !isAchievement(id)) },
+                  }),
                 },
                 $inc: {
                   ...(puzzle.source !== "mistake" && { ["practiceDays." + day]: 1 }),

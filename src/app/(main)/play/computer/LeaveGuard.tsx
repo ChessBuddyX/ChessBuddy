@@ -1,5 +1,6 @@
 import { apiFetch } from "@/app/clientRequests";
 import { useEffect, useRef, useState } from "react";
+import { useGuest } from "@/app/components/guest/GuestProvider";
 import { Flag, TriangleAlert } from "lucide-react";
 import type { LiveGame } from "./liveGame";
 
@@ -9,6 +10,7 @@ export default function LeaveGuard({ game, resign }: {
   game: LiveGame;
   resign: (proceed?: () => void) => void;
 }) {
+  const { guest } = useGuest();
   const [intent, ask] = useState<Intent | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
 
@@ -20,6 +22,7 @@ export default function LeaveGuard({ game, resign }: {
   }, [intent]);
 
   useEffect(() => {
+    if (guest) return;
     const original = location.href;
     const state = history.state;
     const nav = (window as Window & { navigation?: { currentEntry?: { index: number } } }).navigation;
@@ -84,7 +87,7 @@ export default function LeaveGuard({ game, resign }: {
       window.removeEventListener("pagehide", depart);
       window.removeEventListener("pageshow", restore);
     };
-  }, [game]);
+  }, [game, guest]);
 
   return <>
     <button className="inline-flex min-h-8 items-center gap-1 rounded-md border border-border px-2 text-xs hover:border-gold hover:text-gold"
@@ -96,7 +99,7 @@ export default function LeaveGuard({ game, resign }: {
         <TriangleAlert size={16} className="text-gold" />{intent.proceed ? "Leave this game?" : "Resign this game?"}
       </h2>
       <p id="leave-info" className="my-2 text-xs text-muted">
-        {intent.proceed ? "Leaving" : "Resigning"} ends the game and counts as a loss.
+        {intent.proceed ? "Leaving" : "Resigning"} {guest ? "ends this unsaved game." : "ends the game and counts as a loss."}
       </p>
       <div className="grid grid-cols-2 gap-2 [&>button]:rounded-md [&>button]:border [&>button]:border-border [&>button]:py-2 [&>button]:text-xs [&>button]:font-semibold [&>button:hover]:bg-gold [&>button:hover]:text-primary-foreground">
         <button onClick={() => ask(null)}>No</button>

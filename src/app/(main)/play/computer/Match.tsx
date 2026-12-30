@@ -1,6 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useGuest } from "@/app/components/guest/GuestProvider";
+import { useBoardPreferences } from "@/app/components/chess/BoardSettings";
+import useChessEngine from "@/app/hooks/chess/useChessEngine";
 import GameResult from "./GameResult";
 import { DEFAULT_POSITION } from "chess.js";
 import { ChevronLeft, ChevronRight, ChevronsRight } from "lucide-react";
@@ -39,6 +42,7 @@ export default function Match({ setup, source, leave, rematch }: {
   source: string;
   setup: MatchSetup & { started: number }; leave: () => void; rematch: () => void;
 }) {
+  const [prefs] = useBoardPreferences(false);
   const [game] = useState(() => new LiveGame(setup, setup.started));
   useLayoutEffect(() => {
     // Next.js preserves hidden routes. Keep replay available only for this visit.
@@ -75,16 +79,20 @@ export default function Match({ setup, source, leave, rematch }: {
   const ply = cursor ?? moves.length;
   const live = ply === moves.length;
   const last = moves[ply - 1];
+  const { guest } = useGuest();
+  const [hintFen, hint] = useState("");
+  const canHint = guest && live && !result && !paused && turn === human;
+  const { bestLine } = useChessEngine({ fen: view.fen, turn, enabled: canHint && hintFen === view.fen, maxDepth: 10, multiPV: 1 });
   const playerMoves = Math.floor((moves.length + (human === "w" ? 1 : 0)) / 2);
 
   const act = useCallback((action: Parameters<LiveGame["act"]>[0]) => {
     if (!game.act(action, Date.now())) return false;
     const next = game.snapshot();
-    if (next.result) playBotEndSound(next.record?.ending === "board");
+    if (prefs.sound && next.result) playBotEndSound(next.record?.ending === "board");
     update(next);
     if (next.result || next.paused) seek(null);
     return true;
-  }, [game]);
+  }, [game, prefs.sound]);
 
   useEffect(() => {
     if (result) return;
@@ -102,10 +110,10 @@ export default function Match({ setup, source, leave, rematch }: {
     const timer = window.setTimeout(() => {
       if (Date.now() >= deadline) return;
       warned.current = true;
-      playBotTimeWarning();
+      if (prefs.sound) playBotTimeWarning();
     }, Math.max(0, deadline - Date.now() - 10_000));
     return () => window.clearTimeout(timer);
-  }, [deadline, human, paused, result, turn]);
+  }, [deadline, human, paused, prefs.sound, result, turn]);
 
   useEffect(() => {
     if (result || paused || deadline === null) return;
@@ -136,6 +144,7 @@ export default function Match({ setup, source, leave, rematch }: {
       {!me && <span className="text-sm text-muted">{bot.rating}</span>}
       {deadline === null ? <span className="ml-auto text-xs text-muted">No Timer</span> :
         <Clock ms={view.clocks[color]} deadline={!result && !paused && color === turn ? deadline : undefined} />}
+      {me && canHint && <button className="rounded-lg border border-border px-2 py-1 text-xs text-primary" onClick={() => hint(hintFen === view.fen ? "" : view.fen)}>{hintFen === view.fen ? "Hide hint" : "Hint"}</button>}
       {me && result && record && <GameResult record={record} result={result} onSaved={onSaved} leave={leave} rematch={rematch} />}
       {me && !result && <LeaveGuard game={game} resign={proceed => {
         if (act("resign")) destination.current = proceed;
@@ -147,7 +156,7 @@ export default function Match({ setup, source, leave, rematch }: {
     <div data-match-board className="mx-auto w-full min-w-0 max-w-[min(640px,calc(100dvh-175px))] max-sm:max-w-full lg:mr-0 lg:max-w-[min(580px,calc(100dvh-205px))]">
       {player(human === "w" ? "b" : "w")}
       <ChessBoard position={last?.fen ?? DEFAULT_POSITION} boardOrientation={setup.side}
-        captureHistory={false} enableToT={false} showAccuracy={false}
+        bestMove={bestLine.split(" ")[0]} captureHistory={false} enableToT={false} showAccuracy={false}
         lastMove={last ? { from: last.lan.slice(0,2), to: last.lan.slice(2,4) } : null}
         isDraggable={live && !result && human === turn}
         onPieceDrop={(from, to, promotion) => live && act({ lan: from + to + (promotion ?? ""), human: true })} />

@@ -1,20 +1,7 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 
-const modes = [
-  {
-    piece: "♞︎",
-    title: "Local match",
-    text: "Share a board with a friend on this device.",
-    accent: "purple",
-  },
-  {
-    piece: "♜︎",
-    title: "Online chess",
-    text: "Find an opponent and play online.",
-    accent: "gold",
-  },
-] as const;
+export const metadata = { title: "Play" };
 
 export default function PlayChessPage() {
   return (
@@ -54,14 +41,14 @@ export default function PlayChessPage() {
           <h2 className="font-serif text-xl font-semibold">Analysis board</h2>
           <p className="mt-2 max-w-md text-sm leading-relaxed text-muted">
             Play both sides, import a PGN or explore variations with Stockfish.
-            Your saved games are here too.
+            Find saved games in My Games.
           </p>
         </div>
         <Link
           className="group inline-flex items-center gap-3 rounded-xl bg-gold px-5 py-3 text-sm font-bold text-primary-foreground hover:brightness-110"
-          href="/games"
+          href="/analysis"
         >
-          Open games
+          Open analysis
           <ArrowRight
             aria-hidden="true"
             size={17}
@@ -70,63 +57,13 @@ export default function PlayChessPage() {
         </Link>
       </div>
 
-      <h2 className="mb-4 text-lg font-semibold">Coming soon</h2>
-      <div className="grid gap-4 sm:grid-cols-2">
-        {modes.map(({ piece, title, text, accent }, index) => {
-          const purple = accent === "purple";
-          return (
-            <article
-              key={title}
-              className={`group relative isolate overflow-hidden rounded-xl border bg-surface p-5 transition-colors duration-300 ${
-                purple
-                  ? "border-purple/25 hover:border-purple/50"
-                  : "border-gold/20 hover:border-gold/45"
-              }`}
-            >
-              <div
-                aria-hidden="true"
-                className={`pointer-events-none absolute -right-12 -top-16 -z-10 size-44 rounded-full blur-3xl ${
-                  purple ? "bg-purple/20" : "bg-gold/10"
-                }`}
-              />
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-1.5 -z-10 rounded-lg border border-white/5"
-              />
-              <span
-                aria-hidden="true"
-                className={`pointer-events-none absolute -bottom-6 -right-3 -z-10 select-none font-serif text-[116px] leading-none motion-safe:transition-transform motion-safe:duration-500 motion-safe:group-hover:-translate-y-1 ${
-                  purple ? "text-purple/10" : "text-gold/5"
-                }`}
-              >
-                {piece}
-              </span>
-
-              {/* Keep the original 22px icon row so the card height stays compact. */}
-              <div aria-hidden="true" className="flex h-5.5 items-center justify-between">
-                <span
-                  className={`grid size-8 place-items-center rounded-lg border font-serif text-[23px] leading-none shadow-inner ${
-                    purple
-                      ? "border-purple/30 bg-purple/10 text-purple"
-                      : "border-gold/25 bg-gold/10 text-gold"
-                  }`}
-                >
-                  {piece}
-                </span>
-                <span className="font-mono text-[11px] tracking-widest text-muted">
-                  0{index + 1}{" "}
-                  <span className={purple ? "text-purple" : "text-gold"}>/</span>{" "}
-                  0{modes.length}
-                </span>
-              </div>
-              <h3 className="mt-4 font-serif text-lg font-semibold leading-6 tracking-tight">
-                {title}
-              </h3>
-              <p className="mt-1 text-sm leading-relaxed text-muted">{text}</p>
-            </article>
-          );
-        })}
-      </div>
+      <Link href="/play/local" className="mb-8 flex items-center gap-4 rounded-2xl border border-border bg-surface p-6 hover:border-primary">
+        <span aria-hidden className="text-5xl text-primary">♞</span>
+        <div className="flex-1"><h2 className="text-xl font-semibold">Local match</h2>
+          <p className="mt-1 text-sm text-muted">Share a board with a friend on this device.</p></div>
+        <ArrowRight size={20} />
+      </Link>
+      <p className="text-sm text-muted">Coming soon · Online chess</p>
     </div>
   );
 }

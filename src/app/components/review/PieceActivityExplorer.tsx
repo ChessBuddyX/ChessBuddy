@@ -6,6 +6,7 @@ import { Chess, SQUARES, type PieceSymbol, type Square } from "chess.js";
 import { defaultPieces } from "react-chessboard";
 import { ChevronLeft, ChevronRight, ExternalLink } from "lucide-react";
 import ChessBoard from "@/app/components/chess/ChessBoard";
+import { useAdaptivePieces } from "../chess/AdaptivePieces";
 import { piecesFor } from "../chess/ChapterPieces";
 import { useTheme } from "@/app/useTheme";
 import ExplorerSection from "./ExplorerSection";
@@ -28,8 +29,8 @@ const views = {
 type View = keyof typeof views;
 
 export default function PieceActivityExplorer({ activity, color, positions, gameId }: Props) {
-  const { pieceTheme } = useTheme();
-  const pieces = pieceTheme ? piecesFor(pieceTheme) : defaultPieces;
+  const { pieceTheme, boardState } = useTheme();
+  const pieces = useAdaptivePieces(pieceTheme ? piecesFor(pieceTheme, color) : defaultPieces);
   const side = color === "white" ? "w" : "b";
   const history = useMemo(() => pieceTurns(positions, side), [positions, side]);
   const [type, setType] = useState<PieceSymbol>(() =>
@@ -128,7 +129,7 @@ export default function PieceActivityExplorer({ activity, color, positions, game
               onClick={() => choosePiece(piece)}
               className="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-border bg-background/60 p-2 hover:border-gold/50 aria-pressed:border-gold aria-pressed:bg-gold/10 sm:flex-row sm:gap-2"
             >
-              <span aria-hidden="true" className="size-9 shrink-0 rounded-lg bg-[#e6d8c6] p-0.5">
+              <span aria-hidden="true" data-board-state={boardState} className="size-9 shrink-0 rounded-lg bg-[#e6d8c6] p-0.5">
                 <Icon svgStyle={{ width: "100%", height: "100%" }} />
               </span>
               <span className="text-xs font-semibold sm:text-left">

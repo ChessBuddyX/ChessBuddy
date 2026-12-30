@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import type { Square } from "chess.js";
 import { defaultPieces } from "react-chessboard";
 import { useTheme } from "../../useTheme";
+import { useAdaptivePieces } from "../chess/AdaptivePieces";
 import { piecesFor } from "./ChapterPieces";
 import s from "./DragStage.module.css";
 
@@ -16,7 +17,8 @@ type Drag = {
 };
 
 // Keep pointer updates local so the boards only change on a successful drop.
-export default function DragStage({ children, drop, className }: {
+export default function DragStage({ children, drop, className, orientation }: {
+  orientation: "white" | "black";
   className: string;
   children: ReactNode;
   drop: (to: Square, code: string, from?: Square) => void;
@@ -64,11 +66,11 @@ export default function DragStage({ children, drop, className }: {
     if (to && to !== drag.from) drop(to, drag.code, drag.from);
   }
 
-  const { pieceTheme } = useTheme();
-  const army = pieceTheme ? piecesFor(pieceTheme) : defaultPieces;
+  const { pieceTheme, boardState } = useTheme();
+  const army = useAdaptivePieces(pieceTheme ? piecesFor(pieceTheme, orientation) : defaultPieces);
   const Icon = ghost && army[(ghost.code === ghost.code.toUpperCase() ? "w" : "b") + ghost.code.toUpperCase()];
   return (
-    <div className={className} onPointerDown={start} onPointerMove={move} onPointerUp={finish}
+    <div className={className} data-board-state={boardState} onPointerDown={start} onPointerMove={move} onPointerUp={finish}
       onPointerCancel={finish} onLostPointerCapture={finish}
       onClickCapture={event => {
         if (skipClick.current && event.detail > 0) event.stopPropagation();

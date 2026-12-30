@@ -1,4 +1,5 @@
 
+import type { Player } from "../developer/scope";
 import { getAccess, LimitError, recordActivity, reviewDay, withQuota } from "@/backend/lib/access";
 import mongoose from "mongoose";
 import { NextResponse } from "next/server";
@@ -30,10 +31,6 @@ import type {
 // --------------------------------------------------
 // TYPES
 // --------------------------------------------------
-
-interface AuthUser {
-  userId: string;
-}
 
 interface RouteContext {
   params: Promise<{ gameId: string }>;
@@ -509,7 +506,7 @@ function createEmptyPlayerPhases() {
 
 export async function saveGameReview(
   request: Request,
-  user: AuthUser,
+  user: Player,
   context: RouteContext,
 ) {
   try {
@@ -563,7 +560,7 @@ export async function saveGameReview(
     }
 
     const data = parsed.data;
-    const access = await getAccess(user.userId);
+    const access = await getAccess(user);
     if (access.limited && data.depth === ADVANCED_REVIEW_DEPTH) {
       return NextResponse.json({ error: ADVANCED_LOCK_MESSAGE, message: ADVANCED_LOCK_MESSAGE }, { status: 403 });
     }
@@ -774,7 +771,7 @@ export async function saveGameReview(
 
     // Depth belongs to the result, never the lookup. Replace both players
     // and their coaching together only after the new analysis is complete.
-    const review = await withQuota(user.userId, "reviews", 1, async () => GameReview.findOneAndUpdate(
+    const review = await withQuota(user, "reviews", 1, async () => GameReview.findOneAndUpdate(
       {
         gameId: game._id,
         userId: user.userId,

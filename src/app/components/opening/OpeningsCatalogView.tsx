@@ -1,6 +1,7 @@
 "use client";
 
 import OriginMenu from "@/app/components/OriginMenu";
+import { Locked, SampleRows, useGuest } from "../guest/GuestProvider";
 import styles from "./Study.module.css";
 import { useAccess } from "@/app/AccessSession";
 import { FREE_CHOICES, TRIAL_ENDED_MESSAGE } from "@/types/access";
@@ -62,8 +63,9 @@ export default function OpeningsCatalogView({
   trapCountsBySlug = {},
   totalTraps = 0,
 }: OpeningsCatalogViewProps) {
+  const { guest } = useGuest();
   const access = useAccess();
-  const limited = access?.limited !== false;
+  const limited = !guest && access?.limited !== false;
   const starters = openings.slice(0, FREE_CHOICES);
   const locked = (slug: string) => limited && !starters.some(opening => opening.slug === slug);
   const [query, setQuery] = useState("");
@@ -375,6 +377,11 @@ export default function OpeningsCatalogView({
         )}
 
         {/* Best against Section */}
+        {guest ? <section id="responses" className="mt-10 scroll-mt-20">
+          <Locked feature="lines" title="Recommended replies">
+            <SampleRows rows={["Sicilian Defense", "French Defense", "Queen’s Gambit Declined"]} />
+          </Locked>
+        </section> : (
         <section
           id="responses"
           className="mt-12 scroll-mt-20 border-t border-border pt-6"
@@ -449,7 +456,7 @@ export default function OpeningsCatalogView({
               </div>
             ))}
           </div>
-        </section>
+        </section>)}
       </div>
     </div>
   );

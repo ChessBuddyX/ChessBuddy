@@ -38,10 +38,10 @@ const cuts: Record<Kind, string> = {
   P: "M50 32a10 10 0 1 1 0 20 10 10 0 1 1 0-20M50 52V66M38 67H62",
 };
 
-function Woodblock({ kind, white }: PieceProps) {
+function Woodblock({ kind, white, flipped = false }: PieceProps & { flipped?: boolean }) {
   const ink = white ? "#43251e" : "#ffe1ac";
   return <>
-    <g transform={white ? undefined : "rotate(180 50 50)"} stroke={ink} strokeWidth="3">
+    <g transform={white !== flipped ? undefined : "rotate(180 50 50)"} stroke={ink} strokeWidth="3">
       <path fill={white ? "#bf8551" : "#190f16"} d="M13 91 22 24 50 10 78 24 87 91Z"/>
       <path fill={white ? "#ffdda1" : "#48242a"} d="M13 84 22 24 50 10 78 24 87 84Z"/>
       <path d="M22 79 29 30 50 19 71 30 78 79" strokeWidth="2" opacity=".36" fill="none"/>
@@ -102,11 +102,24 @@ function Porcelain({ kind, white }: PieceProps) {
   </g>;
 }
 
-export const sets = [
+export const woodblockSet = { name: "Woodblock", detail: "Carved tiles", Art: Woodblock };
+
+function imageSet(name: string, folder: string, staunton = false) {
+  function Art({ kind, white }: PieceProps) {
+    const code = (white ? "w" : "b") + kind;
+    const file = staunton ? "staunton/" + folder + "/" + code + ".png"
+      : "lichess/" + folder + "/" + code + ".svg";
+    return <image href={"/images/board-demo/" + file} width="100"
+      height={staunton ? 128 : 100} y={staunton ? -40 : 0} pointerEvents="none" />;
+  }
+  return { name, staunton, detail: staunton ? "3D" : "2D", Art };
+}
+
+export const builtInSets = [
   engravedSet("Regency", "Crowned spires"),
   engravedSet("Luna", "Rounded forms"),
   { name: "Medallion", detail: "Round tokens", Art: Medallion },
-  { name: "Woodblock", detail: "Carved tiles", Art: Woodblock },
+  woodblockSet,
   { name: "Porcelain", detail: "Satin glaze", Art: Porcelain },
   engravedSet("Deco", "Stepped bases"),
   engravedSet("Vienna", "Turned collars"),
@@ -119,13 +132,23 @@ export const sets = [
   engravedSet("Porcelain Ink", "Fine outlines"),
 ];
 
+export const sets = [
+  ...builtInSets,
+  imageSet("Staunton Wood", "Wood", true),
+  imageSet("Staunton Glass", "Glass", true),
+  imageSet("Staunton Metal", "Metal", true),
+  imageSet("Fantasy", "fantasy"),
+  imageSet("Spatial", "spatial"),
+  imageSet("Celtic", "celtic"),
+];
+
 export type PieceSet = (typeof sets)[number];
 
-export function Piece({ code, set, style }: { code: string; set: PieceSet; style?: CSSProperties }) {
+export function Piece({ code, set, style, flipped }: { flipped?: boolean;  code: string; set: PieceSet; style?: CSSProperties }) {
   const kind = code.toUpperCase() as Kind;
   const Art = set.Art;
-  return <svg data-art={set.name} width="100%" height="100%" style={style}
+  return <svg data-art={set.name} width="100%" height="100%" style={{ overflow: "visible", ...style }}
     viewBox="0 0 100 100" aria-hidden strokeLinejoin="round" strokeLinecap="round">
-    <Art kind={kind} white={code === kind}/>
+    <Art kind={kind} white={code === kind} flipped={flipped}/>
   </svg>;
 }

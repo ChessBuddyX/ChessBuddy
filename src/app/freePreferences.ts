@@ -6,7 +6,7 @@ export const buddyKey = "chessbuddy.buddy";
 export const pictureKey = (username: string) => "chessbuddy.profile." + username + ".picture";
 
 // Only run after the server confirms this account has finished the trial.
-export function resetLockedPreferences(storage: Storage, username?: string) {
+export function resetLockedPreferences(storage: Pick<Storage, "getItem" | "setItem">, username?: string) {
   const buddy = storage.getItem(buddyKey);
   if (buddy && buddy !== "ToT") storage.setItem(buddyKey, "ToT");
   if (username && Number(storage.getItem(pictureKey(username))) >= FREE_CHOICES) {
@@ -27,5 +27,7 @@ export function resetLockedPreferences(storage: Storage, username?: string) {
     saved.boardMode = "theme";
   }
   if (lockedPieces) saved.pieces = null;
-  if (lockedTheme || lockedPieces) storage.setItem(themeKey, JSON.stringify(saved));
+  const lockedBoard = saved.board != null;
+  if (lockedBoard) saved.board = null;
+  if (lockedTheme || lockedPieces || lockedBoard) storage.setItem(themeKey, JSON.stringify(saved));
 }

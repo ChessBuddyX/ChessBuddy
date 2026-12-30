@@ -1,5 +1,9 @@
 import { apiFetch } from "@/app/clientRequests";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Chess } from "chess.js";
+import { bots } from "@/lib/bots";
+import { downloadPgn } from "@/app/components/chess/downloadPgn";
+import { useGuest } from "@/app/components/guest/GuestProvider";
 import Link from "next/link";
 import { EarnedBadges } from "@/app/components/BotMastery";
 import { achievementsChanged } from "@/app/components/AchievementNotices";
@@ -17,9 +21,18 @@ type Props = {
 };
 
 export default function GameResult({ result, record, onSaved, leave, rematch }: Props) {
+  const { guest, prompt } = useGuest();
+  function exportGame() {
+    const game = new Chess();
+    for (const { lan } of record.moves) game.move(lan);
+    game.setHeader("White", record.side === "white" ? "Player" : bots[record.bot].name);
+    game.setHeader("Black", record.side === "black" ? "Player" : bots[record.bot].name);
+    game.setHeader("Result", result.result);
+    downloadPgn(game.pgn());
+  }
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(true);
-  const [save, setSave] = useState<{ status: "saving" | "failed" } | { status: "saved"; id: string }>({ status: "saving" });
+  const [save, setSave] = useState<{ status: "local" | "saving" | "failed" } | { status: "saved"; id: string }>({ status: guest ? "local" : "saving" });
   const winner = result.result === "1-0" ? "White Won" : result.result === "0-1" ? "Black Won" : "Draw";
   const reason = record.ending === "timeout" ? "On time" : "By " + result.reason;
   const [stats, setStats] = useState<Mastery[number]>();
@@ -27,7 +40,7 @@ export default function GameResult({ result, record, onSaved, leave, rematch }: 
 
   // Saving is independent of the dialog. Closing it to replay moves never cancels or repeats the write.
   useEffect(() => {
-    if (save.status !== "saving") return;
+    if (guest || save.status !== "saving") return;
     let active = true;
     apiFetch("/api/games", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ botGame: record }), keepalive: record.moves.length < 1000 })
@@ -44,7 +57,7 @@ export default function GameResult({ result, record, onSaved, leave, rematch }: 
       })
       .catch(() => { if (active) setSave({ status: "failed" }); });
     return () => { active = false; };
-  }, [record, save.status, onSaved]);
+  }, [guest, record, save.status, onSaved]);
 
   useLayoutEffect(() => {
     const popup = dialog.current;
@@ -90,7 +103,14 @@ export default function GameResult({ result, record, onSaved, leave, rematch }: 
         Bot mastery unlocked
         <EarnedBadges stats={stats} game={record.id} />
       </div>}
-      {save.status === "saved" ?
+      {save.status === "local" ? <div className="grid gap-2">
+        <p className="text-xs text-muted">This game hasn’t been saved.</p>
+        <button className={button + " text-primary"} onClick={() => guest ? prompt("save") : setSave({ status: "saving" })}>
+          {guest ? "Log in to save game" : "Save to My Games"}
+        </button>
+        {guest && <button className={button} onClick={() => prompt("review")}>Unlock game review</button>}
+        <button className={button} onClick={exportGame}>Download PGN</button>
+      </div> : save.status === "saved" ?
         <Link href={"/games/" + encodeURIComponent(save.id) + "?tab=review"}
           className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-gold font-bold text-primary-foreground hover:brightness-110">
           <ClipboardCheck size={20} /> Game Review
@@ -102,8 +122,8 @@ export default function GameResult({ result, record, onSaved, leave, rematch }: 
           <LoaderCircle className="motion-safe:animate-spin" size={16}/> Saving game…
         </p>}
       <div className="mt-2 grid grid-cols-2 gap-2">
-        <button className={button} disabled={save.status !== "saved"} onClick={leave}>New Game</button>
-        <button className={button} disabled={save.status !== "saved"} onClick={rematch}>Rematch</button>
+        <button className={button} disabled={save.status !== "saved" && save.status !== "local"} onClick={leave}>New Game</button>
+        <button className={button} disabled={save.status !== "saved" && save.status !== "local"} onClick={rematch}>Rematch</button>
       </div>
     </dialog>
     {!revealed && stats?.legendaryGame === record.id &&

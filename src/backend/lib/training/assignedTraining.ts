@@ -61,7 +61,7 @@ export async function removeGameTraining(userId: string, gameId: string, session
   const day = now.toISOString().slice(0, 10);
   const filter = { userId, "exercises.href": href };
   await TrainingDay.updateMany({ ...filter, day: { $ne: day } },
-    { $pull: { exercises: { href } } }, { session });
+    { $pull: { exercises: { href } } }, { session: session ?? undefined });
   const today = await TrainingDay.findOne({ ...filter, day }).session(session).lean();
   if (!today) return;
 
@@ -72,7 +72,7 @@ export async function removeGameTraining(userId: string, gameId: string, session
     used.add(replacement.fen);
     const path = "exercises." + slot;
     await TrainingDay.updateOne({ _id: today._id, userId, [path + ".href"]: item.href },
-      { $set: { [path]: replacement } }, { session });
+      { $set: { [path]: replacement } }, { session: session ?? undefined });
   }
 }
 

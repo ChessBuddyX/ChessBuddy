@@ -1,3 +1,4 @@
+import type { Player } from "./developer/scope";
 import { connectDB } from "./mongodb";
 import { createAppError } from "./errors/createAppError";
 import { ANALYSIS_VERSION } from "./game-review/config";
@@ -67,7 +68,16 @@ function needsHistory(user: Pick<Account, "trialDays" | "trialHistoryLimit">) {
   return user.trialDays == null || (user.trialDays.length >= previousLimit && user.trialDays.length < TRIAL_DAYS);
 }
 
-export async function getAccess(userId: string, zone?: string) {
+export async function getAccess(player: string | Player, zone?: string) {
+  // playerFor has verified this workspace. Practice IDs have no User document,
+  // and must never consume the developer's trial or daily quota.
+  if (typeof player !== "string" && player.simulation) {
+    const { role } = player.simulation;
+    if (role !== "User" && role !== "Member" && role !== "Dev") throw createAppError("Invalid simulation.", 403);
+    const access = accountAccess(role === "Member" ? "member" : role === "Dev" ? "dev" : "user", [], zone ?? "Asia/Kolkata");
+    return { ...access, username: "Practice player" };
+  }
+  const userId = typeof player === "string" ? player : player.userId;
   await connectDB();
   let user = await User.findById(userId).select(fields).lean();
   if (!user) throw createAppError("Account not found.", 401);
@@ -108,13 +118,14 @@ export class LimitError extends Error {
 // Reserve the whole request before saving. The conditional increment serializes
 // concurrent tabs. Refund failed writes only inside the original window.
 export async function withQuota<T>(
-  userId: string, feature: Feature, amount: number, save: () => Promise<T>,
+  player: string | Player, feature: Feature, amount: number, save: () => Promise<T>,
   charged: (result: T) => number = () => amount,
   access?: Pick<Access, "limited" | "period">,
 ) {
   if (!amount) return save();
-  const { limited, period } = access ?? await getAccess(userId);
+  const { limited, period } = access ?? await getAccess(player);
   if (!limited) return save();
+  const userId = typeof player === "string" ? player : player.userId;
   const key = "usage." + feature;
   await User.updateOne({
     _id: userId, $or: [{ "usage.period": null }, { "usage.period": { $lt: period } }],

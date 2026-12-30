@@ -1,9 +1,16 @@
+import { Suspense } from "react";
 import { WorkspaceGame } from "@/app/components/chess/ChessWorkspace";
 import { validatePosition } from "@/app/components/chess/analysisPosition";
 
 export const metadata = { title: "Analysis" };
 
-export default async function AnalysisPage({ searchParams }: PageProps<"/analysis">) {
+export default function AnalysisPage(props: PageProps<"/analysis">) {
+  return <Suspense fallback={<p className="cb-loading" role="status">Loading analysis…</p>}>
+    <AnalysisBoard {...props} />
+  </Suspense>;
+}
+
+async function AnalysisBoard({ searchParams }: PageProps<"/analysis">) {
   const { fen, move, side } = await searchParams;
   let initialFen: string | undefined;
   if (typeof fen === "string" && fen.length <= 150) {

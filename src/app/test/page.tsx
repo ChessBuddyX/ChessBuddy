@@ -1,39 +1,25 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import { ArrowDown, ArrowUp, ChessKnight, Moon, Sun } from "lucide-react";
 import { useTheme } from "../useTheme";
 import { palettes, themes } from "../themes";
-import { mobilePalettes } from "../components/chess/BoardSettings";
+import { mobilePalettes, useBoardPreferences } from "../components/chess/BoardSettings";
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import DashboardLab from "./DashboardLab";
+import BoardDemo from "./BoardDemo";
 import Experiments from "./Experiments";
 import s from "./page.module.css";
 
-function savedPalette(): keyof typeof palettes | null {
-  try {
-    const name = JSON.parse(localStorage.getItem("chessbuddy.board.v1") ?? "{}")?.palette;
-    return typeof name === "string" && Object.hasOwn(palettes, name) ? name as keyof typeof palettes : null;
-  } catch {
-    return null;
-  }
-}
-
-function subscribePalette(notify: () => void) {
-  window.addEventListener("storage", notify);
-  return () => window.removeEventListener("storage", notify);
-}
-
 export default function TestPage() {
-  const { theme, matchBoard } = useTheme();
+  const { theme, matchBoard, boardColors, boardTheme } = useTheme();
   const [alternate, setAlternate] = useState(false);
   const preview = alternate ? themes.find(option => option.light !== theme.light) : undefined;
   const active = preview ?? theme;
   const mobile = useMediaQuery("(width < 64rem)");
-  const palette = useSyncExternalStore(subscribePalette, savedPalette, () => null);
-  const board = matchBoard ? active.board :
-    mobile ? mobilePalettes[palette ?? "Violet"] : palettes[palette ?? "Walnut"];
+  const [{ palette }] = useBoardPreferences(mobile);
+  const board = matchBoard ? preview?.board ?? boardColors : (mobile ? mobilePalettes : palettes)[palette];
   return (
     <main id="experiments" className={s.page} data-theme={preview?.name}
       style={{ "--board-a": board[0], "--board-b": board[1] } as CSSProperties}>
@@ -55,7 +41,7 @@ export default function TestPage() {
               <h1 id="experiments-title"><span>01</span> Experiments</h1>
               <p>Load an endgame or move pieces on the attack map to compare positions.</p>
             </div>
-            <a href="#dashboard">Dashboard <ArrowDown /></a>
+            <a href="#board-demo">3D pieces <ArrowDown /></a>
           </div>
           <Experiments />
         </section>
@@ -69,6 +55,7 @@ export default function TestPage() {
           </div>
           <DashboardLab />
         </section>
+        <BoardDemo board={board} texture={matchBoard && !preview ? boardTheme?.texture : undefined} />
         <footer className={s.foot}>
           <Link href="/test/reef">Explore the bot gallery →</Link>
           <p>These previews are local to this page. Your analysis and saved games stay unchanged.</p>

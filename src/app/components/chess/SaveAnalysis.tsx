@@ -1,6 +1,7 @@
 "use client";
 
 import { api } from "@/app/apiClient";
+import { useGuest } from "../guest/GuestProvider";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition, type FormEvent } from "react";
 import type { SavedGameData } from "@/app/hooks/chess/useChessGame";
@@ -10,6 +11,7 @@ type Analysis = SavedGameData & {
 };
 
 export default function SaveAnalysis({ analysis }: { analysis: Analysis }) {
+  const { guest, prompt } = useGuest();
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const [saving, setSaving] = useState(false);
@@ -22,6 +24,7 @@ export default function SaveAnalysis({ analysis }: { analysis: Analysis }) {
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (guest) return prompt("save");
     if (saving) return;
     const title = String(new FormData(event.currentTarget).get("title")).trim();
     if (!title) {
@@ -49,6 +52,7 @@ export default function SaveAnalysis({ analysis }: { analysis: Analysis }) {
       <button type="button" aria-label="Save to My Games" aria-haspopup="dialog" disabled={opening || saving}
         className="cursor-pointer whitespace-nowrap rounded-xl bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground hover:opacity-90 max-lg:px-2"
         onClick={() => {
+          if (guest) return prompt("save");
           setError("");
           dialog.current?.showModal();
           dialog.current?.querySelector("input")?.select();

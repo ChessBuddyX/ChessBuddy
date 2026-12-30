@@ -1,9 +1,9 @@
 "use client";
 
 import { apiFetch } from "@/app/clientRequests";
-import { useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { authDestination, guestCookie, guestDestination } from "@/lib/guest";
 
 import {
   loginSchema,
@@ -23,10 +23,19 @@ interface FormValues {
 
 interface AuthFormProps {
   mode: AuthMode;
+  onSuccess?: () => void;
+  onSwitch?: (mode: "login" | "signup") => void;
 }
 
-export default function AuthForm({ mode }: AuthFormProps) {
-  const router = useRouter();
+export default function AuthForm({ mode, onSuccess, onSwitch }: AuthFormProps) {
+  function destination() {
+    return authDestination(new URLSearchParams(window.location.search).get("next"));
+  }
+  function enterGuest() {
+    document.cookie = guestCookie + "=1; Path=/; SameSite=Lax";
+    const next = destination();
+    window.location.replace(guestDestination(new URL(next, location.origin).pathname) && next !== "/" ? next : "/dashboard");
+  }
 
   const [values, setValues] = useState<FormValues>({
     username: "",
@@ -42,8 +51,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [serverError, setServerError] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [opening, startTransition] = useTransition();
-  const isLoading = submitting || opening;
+  const isLoading = submitting;
 
   const isSignup = mode === "signup";
   const forgot = mode === "forgot";
@@ -154,19 +162,8 @@ export default function AuthForm({ mode }: AuthFormProps) {
         setDone(true);
         return;
       }
-      const nextPath = new URLSearchParams(window.location.search).get("next");
-
-      const safeNextPath =
-        nextPath &&
-        nextPath.startsWith("/") &&
-        !nextPath.startsWith("//") &&
-        !nextPath.includes("\\") &&
-        !nextPath.startsWith("/login") &&
-        !nextPath.startsWith("/signup")
-          ? nextPath
-          : "/";
-
-      startTransition(() => router.replace(safeNextPath));
+      if (onSuccess) onSuccess();
+      else window.location.replace(destination());
     } catch {
       setServerError(
         "Unable to connect. Please check your internet connection.",
@@ -343,7 +340,8 @@ export default function AuthForm({ mode }: AuthFormProps) {
           </div>
         )}
 
-        {mode === "login" && <Link href="/forgot-password" className="block text-right text-sm font-semibold text-primary">Forgot password?</Link>}
+        {mode === "login" && <Link href="/forgot-password" onClick={event => event.currentTarget.closest("dialog")?.close()}
+          className="block text-right text-sm font-semibold text-primary">Forgot password?</Link>}
         </fieldset>}
         {serverError && (
           <div
@@ -373,13 +371,19 @@ export default function AuthForm({ mode }: AuthFormProps) {
         <Link href="/login">Back to login</Link>
       </div> : <div className="mt-7 text-center text-sm text-foreground/55">
         {isSignup ? "Already have an account?" : "Don't have an account?"}{" "}
-        <Link
-          href={isSignup ? "/login" : "/signup"}
+        {onSwitch ? <button type="button" className="font-semibold text-primary hover:underline" onClick={() => onSwitch(isSignup ? "login" : "signup")}>
+          {isSignup ? "Log in" : "Sign up"}
+        </button> : <button type="button"
+          onClick={() => location.assign((isSignup ? "/login" : "/signup") + location.search)}
           className="font-semibold text-primary hover:underline"
         >
           {isSignup ? "Log in" : "Sign up"}
-        </Link>
+        </button>}
       </div>}
+      {!forgot && !reset && !onSuccess && <button type="button" onClick={enterGuest} disabled={isLoading}
+        className="mt-5 w-full rounded-xl border border-border px-4 py-3 text-sm font-semibold hover:bg-surface-elevated">
+        Continue as Guest
+      </button>}
 
       <p className="mt-8 text-center text-xs leading-5 text-foreground/40">
         By continuing, you agree to use ChessBuddy responsibly and respectfully.

@@ -6,8 +6,9 @@ import {
 import { ChapterBadge } from "@/app/components/puzzles/VillageCard";
 import { chapters, levels } from "@/app/components/puzzles/village";
 import { availableBuddy } from "@/app/components/useBuddy";
-import { heroes } from "@/app/test/WarriorArt";
-import { Warrior } from "@/app/test/Warriors";
+import { heroes } from "@/app/warriors/WarriorArt";
+import { Warrior } from "@/app/warriors/Warriors";
+import { allowed, type Overlay } from "@/lib/developer";
 import type { UserRole } from "@/types/user";
 import { Trend } from "./Charts";
 import ProfileFlip from "./ProfileFlip";
@@ -16,28 +17,31 @@ import { ActivityHeatmap, ImprovementReport, SkillRadar } from "./ProfileInsight
 import { activityStats, type ActivityDay, type ProfileReport } from "./profileData";
 import s from "./Profile.module.css";
 
-const roleIcons = { user: UserRound, member: Crown, dev: CodeXml };
+const roleIcons = { guest: UserRound, user: UserRound, member: Crown, dev: CodeXml };
 
 type Player = {
   username: string;
-  role: UserRole;
+  preferences?: Overlay;
+  role: UserRole | "guest";
   rating: number;
   completedLevels: number;
   previewHandle?: string;
 };
 
-function PlayerIdentity({ username, subtitle, role }: Pick<Player, "username" | "role"> & { subtitle?: string }) {
-  const Icon = roleIcons[role];
+function PlayerIdentity({ username, subtitle, role, preferences }: Pick<Player, "username" | "role" | "preferences"> & { subtitle?: string }) {
+  const label = role === "admin" ? "dev" : role;
+  const Icon = roleIcons[label];
   return <div className={s.identity}>
-    <h3>{username}</h3>
+    <h3 style={{ color: preferences?.color }}>{username}</h3>
+    {preferences?.title && <span>{preferences.title}</span>}
     {subtitle && <span aria-live="polite">{subtitle}</span>}
-    <strong className={s.role}><Icon size={14} />{role}</strong>
+    <strong className={s.role}><Icon size={14} />{label}</strong>
   </div>;
 }
 
 function PreviewCard({ player, streak }: { player: Player; streak: number }) {
   const { username, role, completedLevels, previewHandle } = player;
-  const options = heroes.filter(hero => availableBuddy(hero.name, completedLevels) === hero.name);
+  const options = heroes.filter(hero => availableBuddy(hero.name, completedLevels, role === "member", player.preferences) === hero.name);
   const [avatar, choose] = useState("Ember Fox");
   const hero = options.find(item => item.name === avatar) ?? options[0];
   function cycle(step: number) {
@@ -46,12 +50,12 @@ function PreviewCard({ player, streak }: { player: Player; streak: number }) {
     choose(name);
   }
   return <aside className={s.player} aria-label={previewHandle ? "Sample player profile" : "Player profile"}>
-    <div className={s.portrait}>
+    {hero && <div className={s.portrait}>
       <button aria-label="Previous avatar" onClick={() => cycle(-1)}><ChevronLeft size={16} /></button>
       <div className={s.avatar}><Warrior hero={hero} mood="idle" /></div>
       <button aria-label="Next avatar" onClick={() => cycle(1)}><ChevronRight size={16} /></button>
-    </div>
-    <PlayerIdentity username={username} role={role} subtitle={previewHandle ?? hero.name} />
+    </div>}
+    <PlayerIdentity preferences={player.preferences} username={username} role={role} subtitle={previewHandle ?? hero?.name} />
     <PlayerProgress player={player} streak={streak} />
   </aside>;
 }
@@ -67,7 +71,7 @@ function PlayerProgress({ player, streak }: { player: Player; streak: number }) 
       <h4>Chapter badges</h4>
       <div className={s.badges}>
         {chapters.slice(0, previewHandle ? 3 : chapters.length).map(chapter => {
-          const locked = completedLevels < chapter.last;
+          const locked = !allowed(player.preferences, "badge-" + chapter.number, completedLevels >= chapter.last);
           const label = chapter.title + (locked ? " locked" : " earned");
           return <span key={chapter.number} title={label} role="img" aria-label={label}>
             <ChapterBadge chapter={chapter} locked={locked} />
@@ -134,10 +138,10 @@ export default function ProfileView({ player, report, activity, changePeriod, tr
   reviews, focus, empty, preview }: ProfileProps) {
   const { days } = report;
   const Title = preview ? "h3" : "h1";
-  const streak = activityStats(activity).streak;
+  const streak = player.preferences?.streak ?? activityStats(activity).streak;
   const sideCard = <ProfileFlip key={player.username} username={preview ? undefined : player.username}
     completed={player.completedLevels}
-    identity={<PlayerIdentity username={player.username} role={player.role} subtitle={player.previewHandle} />}
+    identity={<PlayerIdentity preferences={player.preferences} username={player.username} role={player.role} subtitle={player.previewHandle} />}
     progress={<PlayerProgress player={player} streak={streak} />} />;
   return <div className={s.profile} data-dashboard-lab={preview ? "" : undefined}>
     <div className={s.body} data-layout={preview?.layout ?? "Side card"}>

@@ -56,7 +56,7 @@ export const GET = withAuth<[RouteContext]>(
       );
     }
 
-    const { remaining } = await getAccess(user.userId);
+    const { remaining } = await getAccess(user);
     if (remaining && puzzle.dailyKey !== getPuzzleDateKey()) {
       const progress = await Progress.findOne({ userId: user.userId }).select("practiceQueue").lean();
       const queue = progress?.practiceQueue;

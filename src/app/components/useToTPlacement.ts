@@ -1,5 +1,6 @@
 "use client";
 
+import { playerStorage } from "@/app/playerStorage";
 import { useLayoutEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 
 type Point = { x: number; y: number };
@@ -25,7 +26,7 @@ function placement(button: HTMLButtonElement, left: number, top: number): Point 
 
 function readPosition(key: string): Point | null {
   try {
-    const point = JSON.parse(localStorage.getItem(key) ?? "null");
+    const point = JSON.parse(playerStorage.getItem(key) ?? "null");
     if (Number.isFinite(point?.x) && Number.isFinite(point?.y)) {
       return { x: clamp(point.x), y: clamp(point.y) };
     }
@@ -56,8 +57,8 @@ export function useToTPlacement() {
   function save(next: Point | null) {
     setPoint(next);
     try {
-      if (next) localStorage.setItem(storageKey.current, JSON.stringify(next));
-      else localStorage.removeItem(storageKey.current);
+      if (next) playerStorage.setItem(storageKey.current, JSON.stringify(next));
+      else playerStorage.removeItem(storageKey.current);
     } catch {
       // Still allow dragging for the current session.
     }

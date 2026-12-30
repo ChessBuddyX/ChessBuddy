@@ -9,7 +9,7 @@ import EvalBar from "../components/Engine/EvalBar";
 import { useTheme } from "../useTheme";
 
 export default function TestingPage() {
-  const { theme, matchBoard } = useTheme();
+  const { boardColors, boardState, matchBoard } = useTheme();
   const engine = useMemo(() => new Engine(), []);
 
   const [chessGame] = useState(() => new Chess());
@@ -84,8 +84,8 @@ export default function TestingPage() {
 
   const chessboardOptions = {
     ...(matchBoard && {
-      lightSquareStyle: { backgroundColor: theme.board[0] },
-      darkSquareStyle: { backgroundColor: theme.board[1] },
+      lightSquareStyle: { backgroundColor: boardColors[0] },
+      darkSquareStyle: { backgroundColor: boardColors[1] },
     }),
     arrows: bestMove
       ? [
@@ -121,7 +121,7 @@ export default function TestingPage() {
       <div className="flex w-[min(600px,calc(100vw-32px),calc(100svh-190px))] max-w-full items-stretch gap-4">
         <EvalBar evaluation={positionEvaluation} mate={possibleMate !== "" ? Number(possibleMate) : null} />
 
-        <div className="neo-board min-w-0 flex-1 rounded-lg">
+        <div data-board-state={boardState} className="neo-board min-w-0 flex-1 rounded-lg">
           <Chessboard options={chessboardOptions} />
         </div>
       </div>

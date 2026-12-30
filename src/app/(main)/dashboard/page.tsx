@@ -1,6 +1,8 @@
 "use client";
 
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { GuestDashboard } from "@/app/components/guest/GuestPages";
+import { useGuest } from "@/app/components/guest/GuestProvider";
 import Profile from "./Profile";
 import "./mobile.css";
 import Link from "next/link";
@@ -21,10 +23,16 @@ import Performance, { Practice, Training } from "./Performance";
 import { dateLabel } from "./Charts";
 import type { Insights } from "@/backend/lib/training/insights";
 
+const RewardInbox = lazy(() => import("./RewardInbox"));
 const Achievements = lazy(() => import("./Achievements"));
 const tabs = ["Profile", "Performance", "Weaknesses", "Training", "Achievements"] as const;
 
 export default function Dashboard() {
+  const { guest } = useGuest();
+  return guest ? <GuestDashboard /> : <PlayerDashboard />;
+}
+
+function PlayerDashboard() {
   const [snapshot, setData] = useState<DashboardData>();
   // A dashboard request that started before a solve can finish after it.
   const [confirmed, setConfirmed] = useState<Record<number, string>>({});
@@ -79,6 +87,12 @@ export default function Dashboard() {
     return () => { active = false; };
   }, [request]);
 
+  useEffect(() => {
+    if (typeof BroadcastChannel === "undefined") return;
+    const channel = new BroadcastChannel("cb-rewards");
+    channel.onmessage = event => { if (event.data !== "visited") refresh(); };
+    return () => channel.close();
+  }, []);
   const today = data?.activity.at(-1)?.date;
   useEffect(() => {
     if (!today) return;
@@ -142,7 +156,7 @@ export default function Dashboard() {
             </div>
           )}
           {data && <div className={revealed ? undefined : styles.entering}>
-            {achievements && <Achievements completed={data.completedLevels} />}
+            {achievements && <><RewardInbox /><Achievements preferences={data.preferences} completed={data.completedLevels} /></>}
             <Reports unread={unread} data={data} days={days} tab={tab} navigate={navigate} refresh={refresh} onSolved={completeExercise} />
           </div>}
         </div>

@@ -7,7 +7,7 @@ import { userRoles, type UserRole } from "@/types/user";
 import { NewTag, NotificationBadge } from "../components/NotificationBadge";
 import ProfileView, { PracticeCard } from "../(main)/dashboard/ProfileView";
 import s from "../(main)/dashboard/Profile.module.css";
-import { activity, focus, reports } from "./dashboardSample";
+import { activity, focus, reports } from "../../../tests/dashboardSample";
 
 const layouts = [
   { name: "Side card", icon: PanelLeft },

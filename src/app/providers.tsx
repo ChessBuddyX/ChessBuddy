@@ -10,6 +10,10 @@ import { ToTReactionContext } from "./components/useToTReaction";
 import type { MascotMood } from "./components/ToTMascot";
 import ToTChat from "./components/ToTChat";
 import { useBoardAudio } from "./hooks/chess/useMoveSound";
+import { DeveloperShortcut, SimulationBanner } from "./components/DeveloperEntry";
+import { useGuest } from "./components/guest/GuestProvider";
+import { simulationKey } from "./playerStorage";
+import Presence from "./components/Presence";
 
 export default function Providers({
   children,
@@ -18,6 +22,7 @@ export default function Providers({
 }) {
   const [mood, setMood] = useState<MascotMood>("idle");
   useEffect(installButtonGuard, []);
+  const { guest } = useGuest();
   useBoardAudio();
   return (
     <ReviewManagerProvider>
@@ -26,7 +31,9 @@ export default function Providers({
       </ToTReactionContext.Provider>
       <Suspense fallback={null}>
         <AccessSession />
-        <ThemeSession />
+        <ThemeSession key={String(guest)} />
+        {!guest && <><Presence /><DeveloperShortcut /></>}
+        {(!guest || simulationKey) && <SimulationBanner />}
         <ToTChat mood={mood} />
       </Suspense>
     </ReviewManagerProvider>

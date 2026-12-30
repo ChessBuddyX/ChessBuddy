@@ -9,13 +9,13 @@ const { TRIAL_DAYS, accountAccess, practiceAllowed, usagePeriod, validZone } = r
 const active = Array.from({ length: 30 }, (_, i) => new Date(Date.UTC(2026, 0, 1 + 2 * i)).toISOString().slice(0, 10));
 const player = { username: "sample", email: "sample@example.com", passwordHash: "sample" };
 
-test("new and existing players default to user and only the three roles are valid", async () => {
+test("new and existing players default to user and only the four account roles are valid", async () => {
   assert.equal(new User(player).role, "user");
   assert.equal(User.hydrate(player).role, "user");
-  for (const role of ["user", "member", "dev"]) {
+  for (const role of ["user", "member", "dev", "admin"]) {
     await new User({ ...player, role }).validate();
   }
-  await assert.rejects(new User({ ...player, role: "admin" }).validate(), /role/);
+  await assert.rejects(new User({ ...player, role: "owner" }).validate(), /role/);
 });
 
 test("only 30 distinct Activity Map days count, even with long gaps and repeated activity", () => {
@@ -166,6 +166,8 @@ test("expired choices reset on app startup and available choices are preserved",
 });
 
 test("public signup does not accept a self-assigned role", () => {
-  const input = signupSchema.parse({ ...player, password: "preview123", confirmPassword: "preview123", role: "dev" });
-  assert.equal(Object.hasOwn(input, "role"), false);
+  for (const role of ["dev", "admin"]) {
+    const input = signupSchema.parse({ ...player, password: "preview123", confirmPassword: "preview123", role });
+    assert.equal(Object.hasOwn(input, "role"), false);
+  }
 });

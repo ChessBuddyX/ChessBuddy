@@ -42,7 +42,7 @@ export async function dashboard(userId: string) {
       userId, status: "completed", analysisVersion: ANALYSIS_VERSION,
       $or: [{ reviewedAt: { $gte: cutoff } }, { reviewedAt: null, createdAt: { $gte: cutoff } }],
     }).select(fields).lean(),
-    Progress.findOne({ userId }).select("practiceQueue puzzleRating personalSolves dailyCompletions.dateKey practiceDays recallDays repetitions unreadLevels").lean(),
+    Progress.findOne({ userId }).select("practiceQueue puzzleRating personalSolves dailyCompletions.dateKey practiceDays recallDays repetitions unreadLevels unreadRewards").lean(),
   ]);
   const allSolves = progress?.personalSolves ?? [];
   const excludedPuzzles = excludedPersonalPuzzles(reviews);
@@ -127,7 +127,7 @@ export async function dashboard(userId: string) {
       daily: daily.has(date), personal: personal.get(date) ?? 0,
       practice: count(progress?.practiceDays, date), recalls: count(progress?.recallDays, date),
     })),
-    achievements: { levels: progress?.unreadLevels ?? [], bots: owner?.botAwards ?? {} },
+    achievements: { levels: progress?.unreadLevels ?? [], bots: owner?.botAwards ?? {}, natural: progress?.unreadRewards },
     username: owner?.username,
     role: owner?.role ?? "user",
     completedLevels: Math.floor(completed / LEVEL_SIZE),

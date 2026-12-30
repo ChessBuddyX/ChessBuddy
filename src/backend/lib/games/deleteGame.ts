@@ -21,7 +21,7 @@ async function removeOwnedGame(userId: string, gameId: string, session: ClientSe
     $or: [
       { sourceGameId: game._id },
       { "personal.gameId": gameId },
-      { sourceReviewId: { $in: reviewIds } },
+      { sourceReviewId: { $in: reviewIds.map(String) } },
     ],
   };
   const puzzleIds = await Puzzle.distinct("_id", puzzles).session(session);
@@ -34,14 +34,14 @@ async function removeOwnedGame(userId: string, gameId: string, session: ClientSe
     for (const [bot, match] of Object.entries(account?.legendaryBots ?? {})) {
       if (match !== game.externalGameId) continue;
       const key = "legendaryBots." + bot;
-      await User.updateOne({ _id: userId, [key]: match }, { $set: { [key]: "earned" } }, { session });
+      await User.updateOne({ _id: userId, [key]: match }, { $set: { [key]: "earned" } }, { session: session ?? undefined });
     }
   }
 
   // Keep the game until cleanup succeeds so standalone MongoDB can retry a failure.
-  await Puzzle.deleteMany(puzzles, { session });
-  await GameReview.deleteMany(reviews, { session });
-  const result = await Game.deleteOne(owner, { session });
+  await Puzzle.deleteMany(puzzles, { session: session ?? undefined });
+  await GameReview.deleteMany(reviews, { session: session ?? undefined });
+  const result = await Game.deleteOne(owner, { session: session ?? undefined });
   return result.deletedCount === 1;
 }
 

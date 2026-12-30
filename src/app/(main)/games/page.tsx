@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, LoaderCircle, Trash2 } from "lucide-react";
 import { api } from "@/app/apiClient";
+import { GuestGames } from "@/app/components/guest/GuestPages";
 import PgnTextImport from "@/app/components/chess/PgnTextImport";
 import ChessComImport from "@/app/components/chess/ChessComImport";
 import { gameDeleted, onGameDeleted } from "@/app/gameDeletion";
@@ -97,6 +98,10 @@ function formatDate(date: string) {
 }
 
 export default function GamesPage() {
+  return <GuestGames><Library /></GuestGames>;
+}
+
+function Library() {
   const router = useRouter();
   const profileName = useChessComName();
 

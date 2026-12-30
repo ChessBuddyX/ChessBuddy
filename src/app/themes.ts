@@ -5,9 +5,11 @@ export const palettes = {
   Ocean: ["#dceaf0", "#537994"],
 };
 
+export const defaultTheme = { name: "Royal Gold", light: false, board: ["#E7D9C7", "#727272"] } as const;
+
 export const themes = [
   { name: "OG Purple", light: false, board: ["#E7D9C7", "#72527F"] },
-  { name: "Royal Gold", light: false, board: ["#E7D9C7", "#727272"] },
+  defaultTheme,
   { name: "Royal Red", light: false, board: ["#E7D9C7", "#727272"] },
   { name: "Evergreen", light: false, board: ["#D0DCD8", "#65947A"] },
   { name: "Midnight", light: false, board: ["#CFD7E3", "#6478AB"] },
@@ -23,6 +25,7 @@ export const themes = [
 ] as const;
 
 export const themeKey = "chessbuddy.theme";
+export const boardKey = "chessbuddy.board.v1";
 
 // The board, its material and both armies travel together as one chapter reward.
 export const chapterThemes = [
@@ -59,3 +62,34 @@ export const chapterThemes = [
 ] as const;
 
 export type ChapterTheme = (typeof chapterThemes)[number];
+
+function imageBoard(collection: "staunton" | "lichess", name: string, file: string, light: string, dark: string) {
+  const staunton = collection === "staunton";
+  const texture = `url("/images/board-demo/${collection}/boards/${file}")`;
+  return {
+    name, board: [light, dark] as const, collection,
+    texture: undefined,
+    // Staunton's playable area runs from y=7 to y=935 in a 958px render.
+    surface: { backgroundImage: texture, backgroundRepeat: "no-repeat",
+      backgroundSize: staunton ? `100% ${958 / 928 * 100}%` : "100% 100%",
+      backgroundPosition: staunton ? `center ${7 / (958 - 928) * 100}%` : "center" },
+  };
+}
+
+export const imageBoards = [
+  imageBoard("staunton", "Wood Glass", "Wood-Glass.png", "#dad1cc", "#e1c3a3"),
+  imageBoard("staunton", "Light Wood", "Light-Wood.png", "#d2b18a", "#b78356"),
+  imageBoard("staunton", "Brushed Aluminium", "Brushed-Aluminium.png", "#5a5d60", "#4d5155"),
+  imageBoard("staunton", "Black White Aluminium", "Black-White-Aluminium.png", "#b8bab7", "#707270"),
+  imageBoard("lichess", "Maple", "maple.jpg", "#d3a879", "#c48b5a"),
+  imageBoard("lichess", "Metal", "metal.jpg", "#bcbcbc", "#9a9a9a"),
+  imageBoard("lichess", "Wood 3", "wood3.jpg", "#b4a697", "#967b5b"),
+  imageBoard("lichess", "Wood 4", "wood4.jpg", "#b59363", "#8e6640"),
+  imageBoard("lichess", "Blue", "blue.png", "#cdd5da", "#9db0b9"),
+  imageBoard("lichess", "Blue 3", "blue3.jpg", "#afc1d2", "#6c95b9"),
+  imageBoard("lichess", "Green", "green.png", "#e5ecc4", "#a0b97f"),
+  imageBoard("lichess", "Gray", "grey.jpg", "#a2a2a2", "#8e8e8e"),
+  imageBoard("lichess", "Canvas", "canvas2.jpg", "#b9bfd2", "#8491aa"),
+  imageBoard("lichess", "Olive", "olive.jpg", "#a49c8a", "#8c8472"),
+];
+export type BoardTheme = ChapterTheme | (typeof imageBoards)[number];

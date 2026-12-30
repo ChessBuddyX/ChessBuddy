@@ -16,7 +16,8 @@ const input = z.discriminatedUnion("action", [
   ).min(1).max(100) }),
 ]);
 
-export const POST = withAuth(async (request, { userId }) => {
+export const POST = withAuth(async (request, user) => {
+  const { userId } = user;
   const parsed = input.safeParse(await request.json().catch(() => null));
   if (!parsed.success) throw importError("Check your Chess.com username or game selection.", 400);
   const body = parsed.data;
@@ -54,7 +55,7 @@ export const POST = withAuth(async (request, { userId }) => {
   if (selection.length !== ids.size) throw importError("The list changed. Find games again and retry.", 409);
   const pending = selection.filter(({ summary }) => !existing.has(summary.id));
   const failed: string[] = [];
-  const { imported, error } = await withQuota(userId, "imports", pending.length, async () => {
+  const { imported, error } = await withQuota(user, "imports", pending.length, async () => {
     let imported = 0;
     let error: unknown;
     // Save older games first so the newest games lead My Games. Bound the

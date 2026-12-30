@@ -1,6 +1,9 @@
 import { getAccess } from "@/backend/lib/access";
 import { getAuthUser } from "@/backend/lib/auth/getAuthUser";
 import { redirect, notFound } from "next/navigation";
+import { cookies } from "next/headers";
+import { guestOpening } from "@/lib/guestOpenings";
+import { guestCookie } from "@/lib/guest";
 import { Suspense } from "react";
 
 import OpeningTrainer from "@/app/components/opening/OpeningTrainer";
@@ -16,6 +19,8 @@ interface OpeningDetailPageProps {
     tab?: string;
   }>;
 }
+
+export const metadata = { title: "Opening Trainer" };
 
 export default function OpeningDetailPage(props: OpeningDetailPageProps) {
   return (
@@ -44,12 +49,13 @@ async function OpeningDetail({
     notFound();
   }
 
+  const user = (await cookies()).get(guestCookie)?.value === "1" ? null : await getAuthUser().catch(() => null);
+  const guest = !user;
   const starter = starterOpenings.some(item => item.slug === slug);
-  const { userId } = await getAuthUser();
-  const { limited } = await getAccess(userId);
+  const limited = user !== null && (await getAccess(user.userId)).limited;
   if (limited && !starter) redirect("/openings");
 
-  const recommendations = getRecommendationsForOpening(slug).filter(rec =>
+  const recommendations = guest ? [] : getRecommendationsForOpening(slug).filter(rec =>
     !limited || !rec.recommendedSlug || starterOpenings.some(item => item.slug === rec.recommendedSlug)
   );
   const traps = getTrapsForOpening(slug);
@@ -57,7 +63,7 @@ async function OpeningDetail({
   return (
     <OpeningTrainer
       starter={starter}
-      opening={opening}
+      opening={guest ? guestOpening(opening) : opening}
       recommendations={recommendations}
       traps={traps}
       initialTab={tab}

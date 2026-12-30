@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { useTheme } from "@/app/useTheme";
+import { allowed } from "@/lib/developer";
 import { useEffect, useState } from "react";
 import { ArrowRight, Award } from "lucide-react";
 import { achievementsHref, levelRewards, levels } from "./village";
@@ -21,7 +23,9 @@ export default function LevelUnlock({ completed, rating, attempts = 0, hints, fi
 }) {
   const next = levels[completed];
   const cleared = levels[completed - 1];
-  const rewards = cleared ? levelRewards(cleared) : [];
+  const { preferences } = useTheme();
+  const rewards = cleared ? levelRewards(cleared).filter(item => allowed(preferences, item.kind === "card"
+    ? "house-" + completed : item.kind === "badge" ? "badge-" + cleared.chapter.number : "mythic", true)) : [];
   const enteringChapter = next && next.number === next.chapter.first;
   const mate = !!cleared && boardReaction(undefined, finalPosition) === "checkmate";
   const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");

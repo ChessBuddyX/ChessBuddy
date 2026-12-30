@@ -91,6 +91,8 @@ const userPuzzleProgressSchema = new Schema<UserPuzzleProgress>(
       required: true,
     },
     puzzleRating: { type: Number, default: 300 },
+    levelDates: { type: Schema.Types.Mixed, select: false },
+    unreadRewards: { type: [String], select: false, default: undefined },
     unreadLevels: { type: [Number], select: false, default: undefined },
     practiceDays: { type: Map, of: Number },
     recallDays: { type: Map, of: Number },
@@ -152,7 +154,7 @@ userPuzzleProgressSchema.index(
   { unique: true },
 );
 
-if (models.UserPuzzleProgress && ["unreadLevels", "personalActivity"].some(path => !models.UserPuzzleProgress.schema.path(path))) {
+if (models.UserPuzzleProgress && ["unreadLevels", "personalActivity", "levelDates"].some(path => !models.UserPuzzleProgress.schema.path(path))) {
   mongoose.deleteModel("UserPuzzleProgress");
 }
 

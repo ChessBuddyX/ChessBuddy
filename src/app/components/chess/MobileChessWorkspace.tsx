@@ -1,5 +1,6 @@
 "use client";
 
+import { playerStorage } from "@/app/playerStorage";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowUpDown, BookOpen, ChartNoAxesCombined, ChevronLeft, ChevronRight,
@@ -45,7 +46,7 @@ function SplitHandle() {
   const initial = across ? 55 : 72;
   const [custom, setCustom] = useState(() => {
     try {
-      const saved = Number(localStorage.getItem(splitKey));
+      const saved = Number(playerStorage.getItem(splitKey));
       if (saved >= 35 && saved <= 75) return saved;
     } catch { /* Storage is optional. */ }
     return undefined;
@@ -63,8 +64,8 @@ function SplitHandle() {
     setCustom(next);
     if (commit) {
       try {
-        if (next === undefined) localStorage.removeItem(splitKey);
-        else localStorage.setItem(splitKey, String(next));
+        if (next === undefined) playerStorage.removeItem(splitKey);
+        else playerStorage.setItem(splitKey, String(next));
       } catch { /* Keep the in-memory size. */ }
     }
   }

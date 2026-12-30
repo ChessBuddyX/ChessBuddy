@@ -3,6 +3,8 @@ import { getOpeningsCatalog } from "@/backend/lib/openings/openingCatalog";
 import { BEST_AGAINST_RECOMMENDATIONS } from "@/backend/lib/openings/openingInsights";
 import { OPENING_TRAPS } from "@/backend/lib/openings/openingTraps";
 
+export const metadata = { title: "Openings" };
+
 export default function OpeningsPage() {
   const openings = getOpeningsCatalog();
   const trapCountsBySlug: Record<string, number> = {};

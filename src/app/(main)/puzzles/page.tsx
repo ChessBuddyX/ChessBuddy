@@ -1,6 +1,8 @@
 "use client";
 
 import { Allowance, refreshAccess, refreshActivity, useAccess } from "@/app/AccessSession";
+import { useGuest } from "@/app/components/guest/GuestProvider";
+import GuestPuzzles from "./GuestPuzzles";
 import styles from "./Puzzles.module.css";
 import { api } from "@/app/apiClient";
 import Link from "next/link";
@@ -31,6 +33,7 @@ import ChessBoard, {
 
 import PracticeVillage from "@/app/components/puzzles/PracticeVillage";
 import LevelUnlock from "@/app/components/puzzles/LevelUnlock";
+import { loadRewardProgress } from "@/app/useTheme";
 import { achievementsChanged } from "@/app/components/AchievementNotices";
 import { levels } from "@/app/components/puzzles/village";
 import ReviewPractice from "@/app/components/review/ReviewPractice";
@@ -606,6 +609,7 @@ function PuzzlesPageContent() {
 
       if (data.milestone && !data.alreadyCompleted) {
         achievementsChanged();
+        void loadRewardProgress().catch(() => {});
         if (requestVersion === puzzleLoadVersionRef.current) {
           pendingCompletion.current = { completed: level, finalPosition, attempts, hints };
           setVillageLoading(true);
@@ -966,7 +970,7 @@ function PuzzlesPageContent() {
       if (!isCorrect) {
         if (!puzzleCompleted && puzzle._id) {
           missesRef.current++;
-          if (!scheduledRef.current) {
+          if (!scheduledRef.current && !puzzle._id.startsWith("preview-")) {
             const moves = [...chess.history({ verbose: true }).map((m) => m.lan), playedUci];
             const body = { puzzleId: puzzle._id, moves, mode: puzzle.reviewDay ? "recall" : activePuzzleKindRef.current };
             scheduledRef.current = api.post("/api/puzzles/repetition", body, { fetchOptions: { keepalive: true } })
@@ -1651,6 +1655,7 @@ function PuzzlesPageContent() {
 // --------------------------------------------------
 
 export default function PuzzlesPage() {
+  const { guest } = useGuest();
   return (
     <Suspense
       fallback={
@@ -1659,7 +1664,7 @@ export default function PuzzlesPage() {
         </div>
       }
     >
-      <PuzzlesPageContent />
+      {guest ? <GuestPuzzles /> : <PuzzlesPageContent />}
     </Suspense>
   );
 }

@@ -76,7 +76,7 @@ export default function Profile({ data, days, reviews, unread, navigate, refresh
     </PracticeCard>}
   />;
   return <ProfileView
-    player={{ username: data.username ?? "Player", role: data.role ?? "user", rating: data.rating, completedLevels: data.completedLevels }}
+    player={{ preferences: data.preferences, username: data.username ?? "Player", role: data.role ?? "user", rating: data.rating, completedLevels: data.completedLevels }}
     report={report} activity={data.activity} changePeriod={value => navigate("Profile", value)} trophy={trophy}
     practice={practice} reviews={<RecentReviews reviews={reviews} />} focus={focus}
     empty={empty && <div className={s.empty}>{empty}</div>}

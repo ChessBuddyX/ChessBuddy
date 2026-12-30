@@ -1,6 +1,8 @@
 import OriginMenu from "@/app/components/OriginMenu";
 import { useMemo, type Dispatch, type SetStateAction } from "react";
-import { Check, ChevronDown, Search, Shuffle } from "lucide-react";
+import { variationGroups } from "@/lib/guestOpenings";
+import { useGuest } from "../guest/GuestProvider";
+import { LockKeyhole, Check, ChevronDown, Search, Shuffle } from "lucide-react";
 import type { OpeningDetail, OpeningLineSummary } from "@/backend/lib/openings/openingCatalog";
 import css from "./OpeningLinesPanel.module.css";
 
@@ -28,22 +30,8 @@ export default function OpeningLinesPanel({
 }: Props) {
   const { query: searchQuery, tag: selectedTag, depth: plyFilter } = filters;
   // --- Variation Tag Grouping ---
-  const allTagCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-
-    for (const line of opening.lines) {
-      counts.set(line.variationTag, (counts.get(line.variationTag) ?? 0) + 1);
-    }
-
-    return Array.from(counts.entries())
-      .map(([tag, count]) => ({ tag, count }))
-      .sort((a, b) => {
-        if (a.tag === "Main Line") return -1;
-        if (b.tag === "Main Line") return 1;
-        if (b.count !== a.count) return b.count - a.count;
-        return a.tag.localeCompare(b.tag);
-      });
-  }, [opening.lines]);
+  const { guest, prompt } = useGuest();
+  const allTagCounts = useMemo(() => variationGroups(opening.lines), [opening.lines]);
 
   const filteredLines = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -94,18 +82,18 @@ export default function OpeningLinesPanel({
     });
   }, [filteredLines, lineStats]);
 
-  const eligible = filteredLines.filter(line => side === "white" || line.plyCount >= 2);
+  const eligible = filteredLines.filter(line => !line.locked && (side === "white" || line.plyCount >= 2));
   const filtering = Boolean(searchQuery.trim()) || selectedTag !== "all" || plyFilter !== "all";
 
   return (
     <div className={css.panel}>
       <div className={css.row}>
         <strong>{opening.name}</strong>
-        <small>{mastered}/{opening.lineCount} mastered</small>
+        <small>{guest ? opening.lineCount + " lines" : mastered + "/" + opening.lineCount + " mastered"}</small>
       </div>
-      <div className={css.track}>
+      {!guest && <div className={css.track}>
         <span style={{ width: mastered * 100 / (opening.lineCount || 1) + "%" }} />
-      </div>
+      </div>}
       <label className={css.search}>
         <Search size={16} />
         <input type="search" aria-label="Filter opening lines" placeholder="Name, ECO or moves"
@@ -124,15 +112,25 @@ export default function OpeningLinesPanel({
           No matches · Reset filters
         </button>}
         {groupedLines.map(group => {
-          const open = expanded[group.tag] ?? (filtering || groupedLines.length === 1);
+          const open = expanded[group.tag] ?? (guest || filtering || groupedLines.length === 1);
           return <div key={group.tag}>
             <button className={css.group} aria-expanded={open}
               onClick={() => setExpanded(prev => ({ ...prev, [group.tag]: !open }))}>
               <ChevronDown size={15} />{group.tag}
-              <small>{group.masteredCount}/{group.lines.length} mastered</small>
+              <small>{guest ? group.lines.length + " lines" : group.masteredCount + "/" + group.lines.length + " mastered"}</small>
             </button>
             {open && <div className={css.branches}>
               {group.lines.map(line => {
+                if (line.locked) return <button key={line.id} aria-haspopup="dialog" onClick={() => prompt("lines")}>
+                  <span className={css.row}>
+                    <span className={css.caption}>
+                      <small>{line.eco} · {line.plyCount} ply</small>
+                      {line.subVariationName}
+                      <small>Log in or sign up to unlock this line</small>
+                    </span>
+                    <LockKeyhole size={16} className="shrink-0 text-primary" />
+                  </span>
+                </button>;
                 const { attempts, correct } = lineStats[line.id] ?? { attempts: 0, correct: 0 };
                 const accuracy = attempts ? Math.round(correct * 100 / attempts) : 0;
                 return <button key={line.id} aria-pressed={selectedId === line.id} onClick={() => select(line)}>
@@ -140,12 +138,12 @@ export default function OpeningLinesPanel({
                     <span className={css.caption}>
                       <small><b>{line.eco}</b> · {line.plyCount} ply · {attempts ? <>Mastered <Check size={14} /></> : "New"}</small>
                       {line.subVariationName}
-                      <small>{attempts ? `${correct} correct in ${attempts} ${attempts === 1 ? "attempt" : "attempts"}` : "No attempts yet"}</small>
+                      {!guest && <small>{attempts ? `${correct} correct in ${attempts} ${attempts === 1 ? "attempt" : "attempts"}` : "No attempts yet"}</small>}
                     </span>
-                    <span className={css.ring} title="Tests completed without mistakes or hints"
+                    {!guest && <span className={css.ring} title="Tests completed without mistakes or hints"
                       style={{ background: `conic-gradient(var(--purple) ${accuracy}%, var(--border) 0)` }}>
                       <span>{attempts ? accuracy + "%" : "—"}</span>
-                    </span>
+                    </span>}
                   </span>
                   <code>{line.pgn}</code>
                 </button>;

@@ -34,6 +34,29 @@
   --green: #a3e6a4;
 }
 
+/* Keep the page usable while the server checks a saved chapter theme. */
+:root[data-theme="pending"] {
+  --background: #101113;
+  --surface: #191b1e;
+  --surface-elevated: #242629;
+  --foreground: #f1f1f1;
+  --muted: #b7b9bc;
+  --primary: #d9dbdf;
+  --purple: #a4a8ae;
+}
+
+/* Keep board dimensions stable until custom artwork and settings are ready. */
+:root[data-custom-board] [data-board-state="initial"],
+[data-board-state="pending"] {
+  background-color: var(--surface-elevated);
+  pointer-events: none;
+}
+
+:root[data-custom-board] [data-board-state="initial"] > *,
+[data-board-state="pending"] > * {
+  visibility: hidden;
+}
+
 [data-theme="Royal Gold"],
 [data-theme="Royal Red"] {
   --background: #0d0d0d;
@@ -866,6 +889,12 @@ body {
 .board-square {
   aspect-ratio: 1;
   transition: background-color 0.3s ease;
+}
+
+/* Start the move highlight transition only after the first palette is ready. */
+:root[data-custom-board] [data-board-state="initial"] > .board-square,
+[data-board-state="pending"] > .board-square {
+  display: none;
 }
 
 .light-square {

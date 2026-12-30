@@ -1,4 +1,5 @@
 import { apiFetch } from "@/app/clientRequests";
+import { playerStorage } from "@/app/playerStorage";
 import { useRef, useState } from "react";
 import { accountsChanged, readAccounts, sites } from "@/app/chessProfiles";
 import { Check, ChessKnight, ChessPawn, Eye, EyeOff, Pencil, Plus, Trash2, X } from "lucide-react";
@@ -114,7 +115,7 @@ export function ChessProfiles({ editing, edit, storageKey }: {
       setAccounts(next);
       if (storageKey) {
         try {
-          localStorage.setItem(storageKey, JSON.stringify(next));
+          playerStorage.setItem(storageKey, JSON.stringify(next));
           window.dispatchEvent(new Event(accountsChanged));
         }
         catch { /* Keep edits for this visit when storage is unavailable. */ }

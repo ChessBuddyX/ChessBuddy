@@ -11,9 +11,9 @@
   padding: 0 4px;
   pointer-events: none;
   border-radius: 999px;
-  background: var(--notification-bg, var(--color-red-600));
+  background: var(--notification-bg, var(--color-red-600, #dc2626));
   color: var(--notification-ink, white);
-  --pulse: var(--notification-glow, var(--color-red-500));
+  --pulse: var(--notification-glow, var(--color-red-500, #ef4444));
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--pulse) 19%, transparent),
     0 0 14px color-mix(in srgb, var(--pulse) 60%, transparent);
   font: 800 10px/1 var(--font-geist-sans), sans-serif;
