@@ -1,3 +1,4 @@
+import { playerStorage } from "@/app/playerStorage";
 import { useRef, useState } from "react";
 import { z } from "zod";
 import { Check, ChessKnight, ChessPawn, Eye, EyeOff, Pencil, Plus, Trash2, X } from "lucide-react";
@@ -113,7 +114,7 @@ export function ChessProfiles({ editing, edit, storageKey }: {
 }) {
   const [accounts, setAccounts] = useState<Partial<Record<Site, Account>>>(() => {
     if (!storageKey) return {};
-    try { return savedAccounts.parse(JSON.parse(localStorage.getItem(storageKey) ?? "{}")); }
+    try { return savedAccounts.parse(JSON.parse(playerStorage.getItem(storageKey) ?? "{}")); }
     catch { return {}; }
   });
   if (editing) return <AccountEditor key={editing} site={editing} current={accounts[editing]} demo={!storageKey}
@@ -121,7 +122,7 @@ export function ChessProfiles({ editing, edit, storageKey }: {
       const next = { ...accounts, [editing]: account };
       setAccounts(next);
       if (storageKey) {
-        try { localStorage.setItem(storageKey, JSON.stringify(next)); }
+        try { playerStorage.setItem(storageKey, JSON.stringify(next)); }
         catch { /* Keep edits for this visit when storage is unavailable. */ }
       }
       edit();

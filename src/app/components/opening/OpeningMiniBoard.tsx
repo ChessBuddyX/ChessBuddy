@@ -20,7 +20,7 @@ export default function OpeningMiniBoard({
   orientation = "white",
   className = "",
 }: OpeningMiniBoardProps) {
-  const { theme, matchBoard, chapterTheme, pieceTheme } = useTheme();
+  const { boardPalette: theme, matchBoard, boardTheme: chapterTheme, pieceTheme } = useTheme();
   const pieces = pieceTheme ? piecesFor(pieceTheme) : defaultPieces;
   const lightSquareColor = matchBoard
     ? theme.board[0]

@@ -3,8 +3,6 @@ import Link from "next/link";
 import axios from "axios";
 import { CalendarDays, Check, ChevronDown, RefreshCw, Trophy } from "lucide-react";
 import { refreshPractice } from "@/app/hooks/review/verifyPuzzles";
-import { achievementLabel } from "@/app/components/AchievementNotices";
-import { NotificationBadge } from "@/app/components/NotificationBadge";
 import type { DashboardData } from "@/app/api/dashboard/route";
 import type { Period } from "@/backend/lib/training/insights";
 import { dateLabel } from "./Charts";
@@ -81,11 +79,10 @@ function RecentReviews({ reviews, reload }: { reviews: Recent[]; reload: () => v
   </section>;
 }
 
-export default function Profile({ data, days, reviews, unread, navigate, refresh, onSolved, empty }: {
+export default function Profile({ data, days, reviews, navigate, refresh, onSolved, empty }: {
   data: DashboardData;
   days: Period;
   reviews: Recent[];
-  unread: number;
   navigate: (section: "Profile" | "Training" | "Weaknesses" | "Achievements", days?: Period) => void;
   refresh: () => void;
   onSolved: (exercise: DashboardData["training"][number]) => void;
@@ -98,10 +95,9 @@ export default function Profile({ data, days, reviews, unread, navigate, refresh
       : report.skills[0]?.advice ?? "Review more games to identify recurring mistakes."}
     {report.games > 0 && <button className="block" onClick={() => navigate("Weaknesses")}>Explore weaknesses →</button>}
   </>;
-  const trophy = <button className={s.awardsButton} aria-label={unread ? "View " + achievementLabel(unread) : "View achievements"}
+  const trophy = <button className={s.awardsButton} aria-label="View achievements"
     onClick={() => navigate("Achievements")}>
     <Trophy size={18} />
-    <span className="lg:hidden"><NotificationBadge count={unread} label={achievementLabel(unread)} /></span>
   </button>;
   const practice = <Plan key={data.username + "/" + data.activity.at(-1)?.date} data={data} refresh={refresh} onSolved={onSolved}
     renderTasks={(tasks, open) => <PracticeCard done={tasks.filter(task => task.done).length} total={tasks.length}>
@@ -120,7 +116,7 @@ export default function Profile({ data, days, reviews, unread, navigate, refresh
     </PracticeCard>}
   />;
   return <ProfileView
-    player={{ username: data.username ?? "Player", role: data.role ?? "user", rating: data.rating, completedLevels: data.completedLevels }}
+    player={{ preferences: data.preferences, username: data.username ?? "Player", role: data.role ?? "user", rating: data.rating, completedLevels: data.completedLevels }}
     report={report} activity={data.activity} changePeriod={value => navigate("Profile", value)} trophy={trophy}
     practice={practice} reviews={<RecentReviews reviews={reviews} reload={refresh} />} focus={focus}
     empty={empty && <div className={s.empty}>{empty}</div>}

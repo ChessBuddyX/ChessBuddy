@@ -5,6 +5,15 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   reactStrictMode: false,
   partialPrefetching: true,
+  async headers() {
+    return [{
+      source: "/dev/:path*",
+      headers: [
+        { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+        { key: "X-Frame-Options", value: "DENY" },
+      ],
+    }];
+  },
   allowedDevOrigins: ["192.168.137.1","192.168.137.101"],
   turbopack: {
     rules: {

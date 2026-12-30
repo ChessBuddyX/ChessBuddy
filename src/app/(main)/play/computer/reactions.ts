@@ -1,3 +1,4 @@
+import { playerStorage } from "@/app/playerStorage";
 import type { Chess, Move } from "chess.js";
 import { bots } from "@/lib/bots";
 import { linesFor } from "@/lib/reef/dialogue";
@@ -10,7 +11,7 @@ const expressions = {
 export type Reaction = { mood: keyof typeof expressions; text: string; san?: string };
 export const expressionFor = (reaction: Reaction) => expressions[reaction.mood];
 
-export function nextGreeting(index: number, storage = localStorage) {
+export function nextGreeting(index: number, storage = playerStorage) {
   const key = "reef-openings-" + bots[index].id;
   const pool = linesFor(index).opening;
   const recent = (storage.getItem(key) ?? "").split(",").filter(Boolean);

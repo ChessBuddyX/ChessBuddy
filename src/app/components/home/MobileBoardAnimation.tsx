@@ -26,7 +26,7 @@ function buildReplay() {
 const replay = buildReplay();
 
 export default function MobileBoardAnimation() {
-  const { theme, matchBoard, chapterTheme, pieceTheme } = useTheme();
+  const { boardPalette: theme, matchBoard, boardTheme: chapterTheme, pieceTheme } = useTheme();
   const board = useRef<HTMLDivElement>(null);
   const [step, setStep] = useState(0);
   const [round, setRound] = useState(0);

@@ -4,6 +4,7 @@ import { withAuth } from "@/backend/lib/auth/withAuth";
 import { accountReply, answerStyle, conversationReply, formatCoachAnswer, normalizeQuestion, shortRequest } from "@/backend/ai/coachAnswers";
 import { coachContext } from "@/backend/ai/coachContext";
 import { buddyExamples, buddyNames, type BuddyName } from "@/app/buddyChat";
+import { allowed } from "@/lib/developer";
 import { levels } from "@/app/components/puzzles/village";
 import { connectDB } from "@/backend/lib/mongodb";
 import Progress from "@/backend/models/UserPuzzleProgress";
@@ -54,16 +55,20 @@ function overridesCoach(value: string) {
 
 const refusal = "I can help with chess and ChessBuddy questions only.";
 const active = new Set<string>();
-export const POST = withAuth(async (request, { userId }) => {
+export const POST = withAuth(async (request, player) => {
+  const { userId } = player;
   const parsed = input.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Invalid question" }, { status: 400 });
   const { question, history, gameId, buddy } = parsed.data;
   const reply = (answer: string) => NextResponse.json({ answer }, { headers: { "Cache-Control": "no-store" } });
   if (overridesCoach(question)) return reply(refusal);
+  const settings = player.settings;
+  const buddyId = "buddy-" + buddyNames.indexOf(buddy);
+  if (settings?.overrides?.[buddyId] === "Lock") return NextResponse.json({ error: "Buddy locked." }, { status: 403 });
   if (buddy === "The Eternal Pawn") {
     await connectDB();
     const progress = await Progress.findOne({ userId }).select("practiceQueue").lean();
-    if (!(housesSolved(progress?.practiceQueue) >= levels.length * LEVEL_SIZE)) {
+    if (!allowed(settings, buddyId, (settings?.completed ?? housesSolved(progress?.practiceQueue) / LEVEL_SIZE) >= levels.length)) {
       return NextResponse.json({ error: "Earn The Eternal Pawn achievement first." }, { status: 403 });
     }
   }
@@ -82,6 +87,10 @@ export const POST = withAuth(async (request, { userId }) => {
     const { GROQ_API_KEY, GROQ_MODEL } = process.env;
     if (GROQ_API_KEY && GROQ_MODEL) {
       const style = answerStyle(text);
+      if (settings?.flags?.includes("Experimental coach")) {
+        style.limit = 6;
+        style.tokens = 340;
+      }
       if (buddy === "The Eternal Pawn" && style.limit === 2) {
         style.limit = 4;
         style.tokens = 250;
@@ -133,4 +142,4 @@ Player: I won! You: ${example.win}`;
   } finally {
     active.delete(userId);
   }
-});
+}, "preferences");

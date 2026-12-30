@@ -2,8 +2,11 @@
 
 import { useId, useState } from "react";
 import { Award, CalendarDays, Check, ChevronDown, PanelLeft, PanelTop, Rows2, Trophy } from "lucide-react";
+import { dateLabel, Trend } from "../(main)/dashboard/Charts";
+import { ActivityHeatmap, ImprovementReport, SkillRadar } from "../(main)/dashboard/ProfileInsights";
 import { userRoles, type UserRole } from "@/types/user";
 import { NewTag, NotificationBadge } from "../components/NotificationBadge";
+import ReportToolbar from "../(main)/dashboard/ReportToolbar";
 import ProfileView, { PracticeCard } from "../(main)/dashboard/ProfileView";
 import s from "../(main)/dashboard/Profile.module.css";
 import { activity, focus, reports } from "./dashboardSample";
@@ -19,6 +22,8 @@ const reviews = [
   { opponent: "RookPilot", opening: "Queen’s Gambit", result: "Loss", score: 85, tip: "Check the knight fork on e6 before moving the queen." },
 ];
 const rewards = ["Level 12 card", "Chapter II badge", "Bronze bot medal"];
+const tabs = ["Profile", "Performance", "Weaknesses", "Training", "Achievements"] as const;
+type Tab = typeof tabs[number];
 
 function Practice() {
   const tasks = ["Solve the daily puzzle", "Complete 3 houses", "Practice knight forks", "Review a missed tactic"];
@@ -46,6 +51,7 @@ function RecentGames() {
 }
 
 export default function DashboardLab() {
+  const [tab, setTab] = useState<Tab>("Performance");
   const [layout, setLayout] = useState<typeof layouts[number]["name"]>("Side card");
   const [role, setRole] = useState<UserRole>("member");
   const player = { username: "Mira Chen", previewHandle: "@knightshift", rating: 1500, completedLevels: 12, role };
@@ -77,10 +83,44 @@ export default function DashboardLab() {
   const awards = <section hidden={!showAwards} id={awardsId} className={s.awards}>
     {rewards.map(reward => <div key={reward}><Award size={21} />{reward}{!seen && <NewTag />}</div>)}
   </section>;
-  return <ProfileView
-    player={player}
-    report={report} activity={activity} changePeriod={setDays} trophy={trophy}
-    practice={<Practice />} reviews={<RecentGames />} focus={focus[days]}
-    preview={{ layout, controls, awards }}
-  />;
+  return <>
+    <nav aria-label="Dashboard preview" className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-2 text-xs">
+      <div className="hidden flex-1 justify-between lg:flex lg:max-w-2xl">
+        {tabs.map(name => <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}
+          className="border-b-2 border-transparent px-2 py-2.5 text-muted hover:text-foreground aria-pressed:border-gold aria-pressed:text-gold">
+          {name}
+        </button>)}
+      </div>
+      <select aria-label="Dashboard section" value={tab} onChange={e => setTab(e.target.value as Tab)}
+        className="rounded-xl bg-surface p-2 font-semibold lg:hidden">
+        {tabs.map(name => <option key={name}>{name}</option>)}
+      </select>
+      <p className="text-muted">{dateLabel(report.daily[0].date)} – {dateLabel(report.daily[days - 1].date)} · UTC</p>
+    </nav>
+    {tab !== "Profile" && <div className={s.profile} data-dashboard-lab="">
+      <div className={s.body}>
+        <ReportToolbar section={tab} days={days} changePeriod={setDays} preview />
+        {tab === "Performance" && <div className={s.chart}><Trend key={days} report={report} /></div>}
+        {tab === "Weaknesses" && <div className={s.comparison}>
+          <SkillRadar report={report} />
+          <ImprovementReport report={report} focus={focus[days]} />
+        </div>}
+        {tab === "Training" && <ActivityHeatmap key={days} days={activity.slice(-days)} />}
+        {tab === "Achievements" && <div className={s.awards}>
+          {rewards.map((reward, i) => {
+            const earned = report.daily.at(-[2, 14, 45][i]);
+            return earned && <div key={reward}><Award size={21} />{reward}<small>{dateLabel(earned.date)}</small></div>;
+          })}
+        </div>}
+      </div>
+    </div>}
+    <div hidden={tab !== "Profile"}>
+      <ProfileView
+        player={player}
+        report={report} activity={activity} changePeriod={setDays} trophy={trophy}
+        practice={<Practice />} reviews={<RecentGames />} focus={focus[days]}
+        preview={{ layout, controls, awards }}
+      />
+    </div>
+  </>;
 }

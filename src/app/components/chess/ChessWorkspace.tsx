@@ -1,5 +1,6 @@
 "use client";
 
+import { playerStorage } from "@/app/playerStorage";
 import AIAvatar from "@/app/components/ai/AIAvatar";
 import ChessBoard from "@/app/components/chess/ChessBoard";
 import { useGameStartSound } from "@/app/hooks/chess/useMoveSound";
@@ -201,7 +202,7 @@ export function WorkspaceGame({ game, initialFen, setupMove, orientation }: Work
   const prefs = savedPrefs ?? (mobile ? mobileDefaults : defaults);
   useEffect(() => {
     try {
-      const raw = localStorage.getItem("chessbuddy.board.v1");
+      const raw = playerStorage.getItem("chessbuddy.board.v1");
       if (!raw) return;
       const parsed = JSON.parse(raw);
       if (
@@ -223,7 +224,7 @@ export function WorkspaceGame({ game, initialFen, setupMove, orientation }: Work
   const changePrefs = (value: typeof defaults) => {
     setPrefs(value);
     try {
-      localStorage.setItem("chessbuddy.board.v1", JSON.stringify(value));
+      playerStorage.setItem("chessbuddy.board.v1", JSON.stringify(value));
     } catch {
       /* The workspace still supports in-memory changes. */
     }

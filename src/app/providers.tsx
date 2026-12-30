@@ -8,6 +8,8 @@ import { ToTReactionContext } from "./components/useToTReaction";
 import type { MascotMood } from "./components/ToTMascot";
 import ToTChat from "./components/ToTChat";
 import { useBoardAudio } from "./hooks/chess/useMoveSound";
+import { DeveloperShortcut, SimulationBanner } from "./components/DeveloperEntry";
+import Presence from "./components/Presence";
 
 export default function Providers({
   children,
@@ -23,6 +25,9 @@ export default function Providers({
       </ToTReactionContext.Provider>
       <Suspense fallback={null}>
         <ThemeSession />
+        <Presence />
+        <DeveloperShortcut />
+        <SimulationBanner />
         <ToTChat mood={mood} />
       </Suspense>
     </ReviewManagerProvider>

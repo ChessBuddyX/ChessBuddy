@@ -1,13 +1,15 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import ReportToolbar from "./ReportToolbar";
+import s from "./Profile.module.css";
 import Profile from "./Profile";
 import "./mobile.css";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import axios from "axios";
-import { ArrowRight, Award, Crosshair, LayoutDashboard, LoaderCircle } from "lucide-react";
+import { ArrowRight, Award, Crosshair, LoaderCircle } from "lucide-react";
 import { useReviewManager } from "@/app/providers/ReviewManagerProvider";
 import { achievementLabel, useUnreadAchievementCount } from "@/app/components/AchievementNotices";
 import { NotificationBadge } from "@/app/components/NotificationBadge";
@@ -17,6 +19,7 @@ import { Activity, Plan } from "./Overview";
 import { dateLabel } from "./Charts";
 import type { Insights } from "@/backend/lib/training/insights";
 
+const RewardInbox = dynamic(() => import("./RewardInbox"));
 const Achievements = dynamic(() => import("./Achievements"));
 const tabs = ["Profile", "Performance", "Weaknesses", "Training", "Achievements"] as const;
 const split = "grid items-start gap-5 sm:gap-6 lg:grid-cols-[minmax(0,1.55fr)_minmax(300px,1fr)]";
@@ -73,6 +76,12 @@ export default function Dashboard() {
     return () => controller.abort();
   }, [request]);
 
+  useEffect(() => {
+    if (typeof BroadcastChannel === "undefined") return;
+    const channel = new BroadcastChannel("cb-rewards");
+    channel.onmessage = event => { if (event.data !== "visited") setVersion(n => n + 1); };
+    return () => channel.close();
+  }, []);
   const today = data?.activity.at(-1)?.date;
   useEffect(() => {
     if (!today) return;
@@ -100,47 +109,27 @@ export default function Dashboard() {
     <div className="h-80 rounded-xl bg-surface motion-safe:animate-pulse"/>
   </div>;
   const achievements = tab === "Achievements";
-  const profile = tab === "Profile" && !!data;
+  const profile = tab === "Profile";
   const count = useUnreadAchievementCount();
   const unread = achievements ? 0 : count;
   const report = data?.windows[days];
+  const range = report && <p className="text-xs whitespace-nowrap text-muted">{dateLabel(report.daily[0].date)} – {dateLabel(report.daily[days - 1].date)} · UTC {loading && "· Updating…"}</p>;
   return (
     <div className="dashboard mx-auto max-w-[1440px] space-y-5 px-4 pt-6 pb-10 text-[13px] tabular-nums max-[360px]:px-3 sm:space-y-6 sm:px-6 sm:pt-8 lg:px-8 xl:px-10 xl:pt-10">
-      {!profile && <header className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-4 sm:gap-y-6">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <span className="grid size-9 shrink-0 place-items-center rounded-xl border border-purple/20 bg-purple/10 text-purple">
-            <LayoutDashboard size={19} />
-          </span>
-          <div className="min-w-0">
-              <h1 className="break-words text-xl font-bold tracking-tight sm:text-2xl">Your progress{data?.username && `, ${data.username}`}</h1>
-              {report && <p className="mt-1.5 text-xs leading-relaxed text-muted">{dateLabel(report.daily[0].date)} – {dateLabel(report.daily[days - 1].date)} · Latest review per game · UTC {loading && "· Updating…"}</p>}
-          </div>
-        </div>
-      </header>}
-      <nav aria-label="Dashboard navigation" className="dashboard-mobile sticky top-16 z-20 hidden items-center gap-2 border-b border-border bg-background py-1.5 max-lg:flex">
-        <select aria-label="Dashboard section" className="min-w-0 flex-1 font-semibold" value={tab}
+      <nav aria-label="Dashboard navigation" className="dashboard-mobile sticky top-16 z-20 hidden flex-wrap items-center gap-2 border-b border-border bg-background py-1.5 max-lg:flex">
+        <select aria-label="Dashboard section" className="min-w-0 flex-1 basis-36 font-semibold" value={tab}
           onChange={e => navigate(e.target.value as Section)}>
           {tabs.map(name => <option key={name} value={name}>{name}{unread > 0 && name === "Achievements" && ` (${unread})`}</option>)}
         </select>
-        {!profile && unread > 0 && <button type="button" aria-label={"View " + achievementLabel(unread)} onClick={() => navigate("Achievements")}
+        {unread > 0 && <button type="button" aria-label={"View " + achievementLabel(unread)} onClick={() => navigate("Achievements")}
           className="relative grid size-11 shrink-0 place-items-center rounded-xl bg-surface text-gold">
           <Award size={20} /><NotificationBadge count={unread} label={achievementLabel(unread)} />
         </button>}
-        {!profile && <select aria-label="Report period" value={days}
-          onChange={e => navigate(tab, Number(e.target.value))}>
-          {[9,30,90].map(n => <option key={n} value={n}>{n} days</option>)}
-        </select>}
         {tab === "Training" && <Link href="/puzzles?tab=practice" aria-label="Start practice" className="grid size-11 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground"><Crosshair size={21}/></Link>}
+        {!profile && range}
       </nav>
       <div className="dashboard-nav max-lg:hidden sticky top-16 z-20 flex flex-wrap items-center justify-between gap-2 border-b border-border bg-background py-2 lg:top-0">
-        {profile && report ? <p className="px-3 text-xs text-muted">
-          {dateLabel(report.daily[0].date)} – {dateLabel(report.daily[days - 1].date)} · UTC {loading && "· Updating…"}
-        </p> : <div role="group" aria-label="Report period" className="flex rounded-xl border border-border bg-surface p-1 max-sm:w-full">
-          {([9, 30, 90] as const).map((value) => <button type="button" key={value} aria-label={"Last " + value + " days"} aria-pressed={days === value} onClick={() => navigate(tab,value)}
-            className="flex-1 cursor-pointer rounded-lg whitespace-nowrap px-2.5 py-2 text-xs font-semibold text-muted transition-colors hover:text-foreground aria-pressed:bg-purple/15 aria-pressed:text-purple">
-            {value} days
-          </button>)}
-        </div>}
+        {range}
         <div role="group" aria-label="Dashboard sections" className="flex w-full flex-wrap justify-between gap-x-1 sm:order-first sm:max-w-2xl md:flex-1 md:basis-[33rem]">
           {tabs.map(name => <button key={name} type="button" aria-pressed={tab === name} onClick={() => navigate(name)}
             className="relative cursor-pointer border-b-2 border-transparent py-2.5 text-xs font-semibold text-muted hover:text-foreground aria-pressed:border-gold aria-pressed:text-gold sm:px-2 sm:text-xs">
@@ -149,18 +138,23 @@ export default function Dashboard() {
           </button>)}
         </div>
       </div>
+      {tab !== "Profile" && <div className={s.profile}>
+        <div className={s.body}>
+          <ReportToolbar section={tab} days={days} changePeriod={value => navigate(tab, value)} />
+        </div>
+      </div>}
+      {achievements && <RewardInbox />}
       {alert}
       {placeholder}
-      {achievements && data && <Achievements completed={data.completedLevels} />}
-      {data && <Reports unread={unread} data={data} days={days} tab={tab} navigate={navigate} refresh={refresh} onSolved={completeExercise} />}
+      {achievements && data && <Achievements preferences={data.preferences} completed={data.completedLevels} />}
+      {data && <Reports data={data} days={days} tab={tab} navigate={navigate} refresh={refresh} onSolved={completeExercise} />}
     </div>
   );
 }
 
 type Section = typeof tabs[number];
 
-function Reports({ data, days, tab, navigate, refresh, onSolved, unread }: {
-  unread: number;
+function Reports({ data, days, tab, navigate, refresh, onSolved }: {
   data: DashboardData;
   days: Insights["days"];
   tab: Section;
@@ -194,7 +188,7 @@ function Reports({ data, days, tab, navigate, refresh, onSolved, unread }: {
       {tab !== "Profile" && empty}
       {!report.games && (tab === "Performance" || tab === "Weaknesses") && <Practice report={report} data={data}/>}
       <div hidden={tab !== "Profile"}>
-        <Profile data={data} days={days} reviews={reviews} unread={unread} navigate={navigate}
+        <Profile data={data} days={days} reviews={reviews} navigate={navigate}
           refresh={refresh} onSolved={onSolved} empty={empty} />
       </div>
       {report.games > 0 && (["Performance","Weaknesses"] as const).map(section =>

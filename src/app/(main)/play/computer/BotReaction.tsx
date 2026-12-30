@@ -1,3 +1,4 @@
+import { playerStorage } from "@/app/playerStorage";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { RotateCcw, Volume2, VolumeX } from "lucide-react";
 import { bots } from "@/lib/bots";
@@ -8,7 +9,7 @@ import styles from "./BotReaction.module.css";
 
 function Speech({ index, reaction }: { index: number; reaction: Reaction }) {
   const audio = useRef<HTMLAudioElement>(null);
-  const [muted, mute] = useState(() => localStorage.getItem("reef-muted") === "yes");
+  const [muted, mute] = useState(() => playerStorage.getItem("reef-muted") === "yes");
   const [retry, replay] = useState(0);
   const [failed, fail] = useState(false);
 
@@ -58,7 +59,7 @@ function Speech({ index, reaction }: { index: number; reaction: Reaction }) {
     </button>}
     <button type="button" aria-label={muted ? "Unmute bot" : "Mute bot"} onClick={() => {
       mute(!muted);
-      localStorage.setItem("reef-muted", muted ? "no" : "yes");
+      playerStorage.setItem("reef-muted", muted ? "no" : "yes");
     }}>{muted ? <VolumeX size={17}/> : <Volume2 size={17}/>}</button>
   </div>;
 }

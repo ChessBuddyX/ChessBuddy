@@ -295,7 +295,7 @@ function getGameEvalLabel(ply: number): string {
 --------------------------------- */
 
 export default function Home() {
-  const { theme, matchBoard, chapterTheme, pieceTheme } = useTheme();
+  const { boardPalette: theme, matchBoard, boardTheme: chapterTheme, pieceTheme } = useTheme();
   const unread = useUnreadAchievementCount();
   const menuRef = useRef<HTMLElement>(null);
   const experienceRef = useRef<HTMLElement>(null);

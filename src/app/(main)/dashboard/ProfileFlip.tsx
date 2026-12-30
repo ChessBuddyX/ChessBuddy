@@ -1,9 +1,11 @@
+import { playerStorage } from "@/app/playerStorage";
 import { useState, type ReactNode } from "react";
 import {
   Check, ChevronLeft, ChevronRight,
   LockKeyhole, Minus, Pencil, Plus, RotateCcw, X,
 } from "lucide-react";
 import { Buddy } from "@/app/components/ToTChat";
+import { useTheme } from "@/app/useTheme";
 import { availableBuddy, selectBuddy, useBuddy } from "@/app/components/useBuddy";
 import { setToTSize, useToTSize } from "@/app/components/useToTSize";
 import { Piece, sets } from "@/app/components/chess/PieceArt";
@@ -33,13 +35,14 @@ function BuddyPicker({ completed, demo }: { completed: number; demo: boolean }) 
   const savedSize = useToTSize();
   const [sample, setSample] = useState("Ember Fox");
   const [sampleSize, setSampleSize] = useState(100);
-  const selected = demo ? sample : availableBuddy(buddies.includes(saved) ? saved : "ToT", completed);
+  const { preferences } = useTheme();
+  const selected = demo ? sample : availableBuddy(buddies.includes(saved) ? saved : "ToT", completed, preferences) || "ToT";
   const size = demo ? sampleSize : savedSize;
   const resize = demo ? setSampleSize : setToTSize;
   const [pending, preview] = useState<string>();
   const candidate = pending ?? selected;
   const [sizing, showSize] = useState<"hover" | "open" | null>(null);
-  const locked = (name: string) => availableBuddy(name, completed) !== name;
+  const locked = (name: string) => availableBuddy(name, completed, demo ? undefined : preferences) !== name;
   function cycle(step: number) {
     preview(buddies[(buddies.indexOf(candidate) + step + buddies.length) % buddies.length]);
   }
@@ -76,7 +79,7 @@ function BuddyPicker({ completed, demo }: { completed: number; demo: boolean }) 
     </div>
     <div className={s.selection} aria-live="polite">
       <strong>{candidate}</strong>
-      {locked(candidate) ? <small><LockKeyhole size={13} />It’s locked · Finish level {levels.length}</small>
+      {locked(candidate) ? <small><LockKeyhole size={13} />{preferences?.overrides ? "Locked" : "Finish level " + levels.length}</small>
         : candidate === selected ? <small><Check size={14} />Selected</small>
         : <button className={s.textButton} onClick={() => {
           if (demo) setSample(candidate);
@@ -95,7 +98,7 @@ export default function ProfileFlip({ username, completed, identity, progress }:
   const [picture, setPicture] = useState(() => {
     if (!storageKey) return 0;
     try {
-      const index = Number(localStorage.getItem(storageKey + "picture"));
+      const index = Number(playerStorage.getItem(storageKey + "picture"));
       return pictures[index] ? index : 0;
     } catch { return 0; }
   });
@@ -103,7 +106,7 @@ export default function ProfileFlip({ username, completed, identity, progress }:
     setPicture(index);
     showPictures(false);
     if (storageKey) {
-      try { localStorage.setItem(storageKey + "picture", String(index)); }
+      try { playerStorage.setItem(storageKey + "picture", String(index)); }
       catch { /* Keep the selection for this visit. */ }
     }
   }

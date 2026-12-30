@@ -63,7 +63,7 @@ export default function TestPage() {
           <div className={s.heading}>
             <div>
               <h2 id="dashboard-title"><span>02</span> Dashboard &amp; profile</h2>
-              <p>Click the 2A card to flip between your profile and buddy. Hover over or tap the top-right pencil to resize your buddy.</p>
+              <p>Choose a period, then switch tabs to compare the same dates across all five sections.</p>
             </div>
             <a href="#experiments">Back up <ArrowUp /></a>
           </div>

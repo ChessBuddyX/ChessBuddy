@@ -3,7 +3,7 @@ import type { ProfileReport } from "../(main)/dashboard/profileData";
 
 type Period = Insights['days'];
 
-// One sample player, Sep 2 – Nov 30. Fixed UTC dates keep the calendar stable across time zones.
+// One sample player, Oct 1 – Dec 29. Fixed UTC dates keep the calendar stable across time zones.
 const log: [games: number, accuracy: number, errors: number, chances: number, missed: number, practice: number][] = [
   [2,71,3,6,0,0], [1,83,4,1,1,0], [0,0,0,0,0,2], [3,73,5,5,4,0], [1,77,1,1,1,3],
   [0,0,0,0,0,0], [2,79,4,4,0,1], [2,73,2,3,1,3], [3,83,5,4,2,0], [1,76,1,2,0,3],
@@ -27,7 +27,7 @@ const log: [games: number, accuracy: number, errors: number, chances: number, mi
 
 type SampleDay = Insights["daily"][number] & { practice: number };
 const history: SampleDay[] = log.map(([games, score, errors, opportunities, missed, practice], i) => ({
-  date: new Date(Date.UTC(2026, 8, i + 2)).toISOString().slice(0, 10),
+  date: new Date(Date.UTC(2026, 9, i + 1)).toISOString().slice(0, 10),
   games, errors, opportunities, missed, practice,
   accuracy: games ? score : null,
   tactics: opportunities ? Math.round(1000 * (opportunities - missed) / opportunities) / 10 : null,

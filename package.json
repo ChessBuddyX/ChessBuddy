@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "dev:enroll": "node --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/dev-enroll.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint"
@@ -11,6 +12,8 @@
   "dependencies": {
     "@echecs/pgn": "^5.0.0",
     "@elevenlabs/elevenlabs-js": "^2.86.0",
+    "@simplewebauthn/browser": "^14.2.0",
+    "@simplewebauthn/server": "^14.2.1",
     "argon2": "^0.45.2",
     "axios": "^1.22.0",
     "chess.js": "^1.4.0",

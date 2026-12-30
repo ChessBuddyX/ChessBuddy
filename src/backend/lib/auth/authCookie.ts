@@ -6,6 +6,7 @@ export function setAuthCookie(
     response: NextResponse,
     token: string
 ) {
+    response.cookies.delete("cb-simulation");
     response.cookies.set({
         name: COOKIE_NAME,
         value: token,
@@ -20,6 +21,7 @@ export function setAuthCookie(
 }
 
 export function clearAuthCookie(response: NextResponse) {
+    response.cookies.delete("cb-simulation");
     response.cookies.set({
         name: COOKIE_NAME,
         value: "",
