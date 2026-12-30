@@ -8,8 +8,8 @@ import { loadRewardProgress } from "../useTheme";
 import { buddyKey as key } from "../freePreferences";
 let temporary: string | undefined;
 
-export function availableBuddy(name: string, completed = 0) {
-  return name === "The Eternal Pawn" && !(completed >= levels.length) ? "ToT" : name;
+export function availableBuddy(name: string, completed = 0, isMember = false) {
+  return name === "The Eternal Pawn" && !isMember && !(completed >= levels.length) ? "ToT" : name;
 }
 
 function read() {
@@ -45,12 +45,13 @@ export function selectBuddy(name: string) {
 }
 
 export function useBuddyProgress(enabled: boolean) {
+  const isMember = useAccess()?.isMember;
   const [completed, setCompleted] = useState<number>();
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || isMember !== false) return;
     let active = true;
     loadRewardProgress()
       .then(levels => {
@@ -64,7 +65,7 @@ export function useBuddyProgress(enabled: boolean) {
         setFailed(true);
       });
     return () => { active = false; };
-  }, [enabled, retry]);
+  }, [enabled, isMember, retry]);
 
-  return { completed, failed, retry: () => { setFailed(false); setRetry(value => value + 1); } };
+  return { completed, isMember, failed: !isMember && failed, retry: () => { setFailed(false); setRetry(value => value + 1); } };
 }

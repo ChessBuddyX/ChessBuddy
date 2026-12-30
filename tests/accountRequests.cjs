@@ -109,6 +109,15 @@ test("saved Activity Map events refresh the trial count and invalidate the cache
   assert.deepEqual(calls, ["GET /api/dashboard", "POST /api/access", "GET /api/dashboard"]);
 });
 
+test("membership changes discard cached dashboard restrictions in both directions", async t => {
+  const { data } = browser(t, "/dashboard");
+  for (const isMember of [false, true, false]) {
+    Object.assign(data.access, { isMember, limited: !isMember });
+    await session.refreshAccess();
+    assert.equal((await requests.loadDashboard()).access.limited, !isMember);
+  }
+});
+
 test("concurrent access refreshes share one request but later actions get fresh usage", async t => {
   const { calls } = browser(t, "/games");
   const refresh = () => requests.loadAccess("refresh");

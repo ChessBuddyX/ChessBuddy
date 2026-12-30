@@ -28,6 +28,7 @@ async function syncAccess(mode: "startup" | "check" | "refresh") {
   try {
     const access = await loadAccess(mode);
     if (request === version && access !== current) {
+      if (current && current.isMember !== access.isMember) invalidateDashboard();
       if (access.limited) {
         try { resetLockedPreferences(localStorage, access.username); }
         catch { /* In-memory access checks still apply without browser storage. */ }
@@ -90,7 +91,7 @@ export function AccessSession() {
       window.clearTimeout(timer);
       window.removeEventListener("focus", onFocus);
     };
-  }, [signedIn]);
+  }, [signedIn, path]);
   return null;
 }
 

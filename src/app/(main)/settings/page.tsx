@@ -74,10 +74,10 @@ const buddies = [
   ...heroes,
 ];
 
-function BuddySettings({ completed, failed, retry }: ReturnType<typeof useBuddyProgress>) {
+function BuddySettings({ completed, isMember, failed, retry }: ReturnType<typeof useBuddyProgress>) {
   const limited = useAccess()?.limited !== false;
   const saved = useBuddy();
-  const active = availableBuddy(buddies.find(b => b.name === saved)?.name ?? "ToT", completed);
+  const active = availableBuddy(buddies.find(b => b.name === saved)?.name ?? "ToT", completed, isMember);
   const size = useToTSize();
   return (
     <>
@@ -102,7 +102,7 @@ function BuddySettings({ completed, failed, retry }: ReturnType<typeof useBuddyP
     {failed && <p role="alert">Couldn’t check achievements. <button className="text-gold underline" onClick={retry}>Try again</button></p>}
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {buddies.map(({ name, story }) => {
-        const locked = (limited && name !== "ToT") || availableBuddy(name, completed) !== name;
+        const locked = (limited && name !== "ToT") || availableBuddy(name, completed, isMember) !== name;
         return <button key={name} disabled={locked} aria-label={name} aria-pressed={active === name}
           aria-describedby={name.replaceAll(" ", "-")} onClick={() => selectBuddy(name)}
           className={panel + " flex cursor-pointer flex-col items-center gap-2 text-center shadow-(--neo-small) aria-pressed:ring-2 aria-pressed:ring-primary disabled:cursor-not-allowed"}>
@@ -121,19 +121,19 @@ function BuddySettings({ completed, failed, retry }: ReturnType<typeof useBuddyP
   );
 }
 
-function ThemeSettings({ completed, failed, retry }: ReturnType<typeof useBuddyProgress>) {
+function ThemeSettings({ completed, isMember, failed, retry }: ReturnType<typeof useBuddyProgress>) {
   const { ready, theme, pieceTheme, setTheme, setChapterTheme, setPieceTheme } = useTheme();
   const limited = useAccess()?.limited !== false;
   const rewards = chapterThemes.map(option => {
     const chapter = chapters.find(c => c.number === option.chapter)!;
-    return { option, last: chapter.last, locked: limited || completed === undefined || completed < chapter.last };
+    return { option, chapter, locked: limited || (!isMember && (completed ?? 0) < chapter.last) };
   });
   const chapterNames = rewards.map(r => r.option.name);
   const reward = (name: string) => rewards.find(r => r.option.name === name);
   const unlocked = (name: string) => rewards.find(r => r.option.name === name && !r.locked)?.option;
   const describe = (name: string) => {
     const item = reward(name);
-    return item?.locked && !limited ? `${name} · Level ${item.last}` : name;
+    return item?.locked && !limited ? `${name} · Level ${item.chapter.last}` : name;
   };
   return (
     <>
@@ -171,15 +171,18 @@ function ThemeSettings({ completed, failed, retry }: ReturnType<typeof useBuddyP
       </section>
       <section className={panel} aria-labelledby="chapter-themes">
         <h2 id="chapter-themes" className="font-semibold">Chapter themes &amp; pieces</h2>
-        {!limited && <p className="mt-1 text-sm text-muted">Finish a chapter to unlock its board theme and pieces. Mix any two sets or select a checked option to restore your defaults on this device.</p>}
+        {!limited && <p className="mt-1 text-sm text-muted">
+          {isMember ? "Your membership includes all chapter themes and pieces." : "Finish a chapter to unlock its board theme and pieces."}{" "}
+          Mix any two sets or select a checked option to restore your defaults on this device.
+        </p>}
         {failed ? (
           <p role="alert" className="mt-4">Couldn’t check chapter rewards. <button className="text-gold underline"
             onClick={retry}>Try again</button></p>
-        ) : completed === undefined ? (
+        ) : !isMember && completed === undefined ? (
           <p role="status" className="mt-4 text-muted">Checking chapter rewards…</p>
         ) : (
           <div className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-4">
-            {chapters.map(chapter => <ChapterReward key={chapter.number} chapter={chapter} locked={completed < chapter.last} />)}
+            {rewards.map(({ chapter, locked }) => <ChapterReward key={chapter.number} chapter={chapter} locked={locked} />)}
           </div>
         )}
       </section>

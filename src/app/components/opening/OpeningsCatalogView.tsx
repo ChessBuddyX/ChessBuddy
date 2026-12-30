@@ -367,7 +367,7 @@ export default function OpeningsCatalogView({
           <div className={styles.cards}>
             {filteredOpenings.map(opening => (
               <div key={opening.slug}>
-                {locked(opening.slug) ? <LockedOpening name={opening.name} /> :
+                {locked(opening.slug) ? <LockedOpening name={opening.name} pending={!access} /> :
                   <OpeningCard opening={opening} trapCount={trapCountsBySlug[opening.slug] ?? 0} />}
               </div>
             ))}
@@ -442,7 +442,7 @@ export default function OpeningsCatalogView({
           <div className={styles.cards}>
             {filteredRecommendations.slice(0, 9).map(rec => (
               <div key={rec.id}>
-                {locked(rec.targetSlug) || locked(rec.recommendedSlug ?? rec.targetSlug) ? <LockedOpening name={rec.recommendedName} /> : <BestAgainstCard
+                {locked(rec.targetSlug) || locked(rec.recommendedSlug ?? rec.targetSlug) ? <LockedOpening name={rec.recommendedName} pending={!access} /> : <BestAgainstCard
                   rec={rec}
                   side={openingBySlug.get(rec.targetSlug)?.primarySide === "white" ? "black" : "white"}
                 />}

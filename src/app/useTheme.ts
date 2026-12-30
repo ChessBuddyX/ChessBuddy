@@ -72,7 +72,7 @@ export function loadRewardProgress() {
   return result;
 }
 
-function restore(authPage: boolean) {
+function restore(authPage: boolean, isMember: boolean) {
   let saved;
   try {
     saved = JSON.parse(localStorage.getItem(themeKey) ?? "null");
@@ -89,6 +89,10 @@ function restore(authPage: boolean) {
   const pieceTheme = saved?.pieces === undefined ? chapterTheme
     : chapterThemes.find(item => item.chapter === saved.pieces);
   preferred = { ...standard, chapterTheme, pieceTheme: freeSet ?? pieceTheme };
+  if (!authPage && isMember) {
+    apply(preferred);
+    return;
+  }
   apply({ ...standard, pieceTheme: freeSet });
   if (!restricted && !authPage && (chapterTheme || pieceTheme)) {
     // Keep the standard palette until the current player's rewards are verified.
@@ -99,20 +103,22 @@ function restore(authPage: boolean) {
 export function ThemeSession() {
   const path = usePathname();
   const authPage = ["/login", "/signup", "/forgot-password", "/reset-password"].includes(path);
-  const limited = useAccess()?.limited;
+  const access = useAccess();
+  const limited = access?.limited;
+  const isMember = access?.isMember === true;
   useEffect(() => () => {
     pending?.controller.abort();
     pending = undefined;
-  }, [authPage]);
+  }, [authPage, isMember]);
   useEffect(() => {
     restricted = limited !== false;
     const sync = (event?: StorageEvent) => {
-      if (!event || event.key === null || event.key === themeKey) restore(authPage);
+      if (!event || event.key === null || event.key === themeKey) restore(authPage, isMember);
     };
     sync();
     window.addEventListener("storage", sync);
     return () => window.removeEventListener("storage", sync);
-  }, [authPage, limited]);
+  }, [authPage, limited, isMember]);
   return null;
 }
 

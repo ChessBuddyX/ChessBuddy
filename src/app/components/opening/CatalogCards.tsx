@@ -72,7 +72,11 @@ export function TraitBars({ traits }: { traits: OpeningTraitScores }) {
   </div>;
 }
 
-export function LockedOpening({ name }: { name: string }) {
+export function LockedOpening({ name, pending }: { name: string; pending: boolean }) {
+  if (pending) return <article className={css.card} aria-busy="true">
+    <h3>{name}</h3>
+    <div className="flex-1 animate-pulse rounded-2xl bg-background/50 py-10" />
+  </article>;
   return <article className={css.card} aria-label={name + ", locked"}>
     <h3>{name}</h3>
     <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-2xl bg-background/50 py-10 text-muted">

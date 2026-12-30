@@ -127,8 +127,8 @@ function Conversation({ mood, gameId }: { mood: MascotMood; gameId?: string }) {
   const saved = useBuddy();
   const limited = useAccess()?.limited !== false;
   const [open, setOpen] = useState(false);
-  const { completed } = useBuddyProgress(open || saved === "The Eternal Pawn");
-  const name = buddyNames.find(b => b === availableBuddy(saved, completed)) ?? "ToT";
+  const { completed, isMember } = useBuddyProgress(open || saved === "The Eternal Pawn");
+  const name = buddyNames.find(b => b === availableBuddy(saved, completed, isMember)) ?? "ToT";
   const { launcher, style } = useToTPlacement();
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
@@ -177,7 +177,7 @@ function Conversation({ mood, gameId }: { mood: MascotMood; gameId?: string }) {
   }
 
   function cycle(direction: number) {
-    const choices = buddyNames.filter(buddy => availableBuddy(buddy, completed) === buddy);
+    const choices = buddyNames.filter(buddy => availableBuddy(buddy, completed, isMember) === buddy);
     selectBuddy(choices[(choices.indexOf(name) + direction + choices.length) % choices.length]);
   }
   const input = useRef<HTMLInputElement>(null);

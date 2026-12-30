@@ -1843,7 +1843,9 @@ function isReportSectionId(value: string): value is ReportSectionId {
 export default function DetailedGameReport({
   gameId,
 }: DetailedGameReportProps) {
-  const canUpgrade = useAccess()?.limited === false;
+  const access = useAccess();
+  const canUpgrade = access?.limited === false;
+  const limited = access?.limited === true;
   const { jobs } = useReviewManager();
   const latestCompletion = jobs.findLast(
     (job) => job.gameId === gameId && job.status === "completed",
@@ -1925,7 +1927,7 @@ export default function DetailedGameReport({
     return () => {
       active = false;
     };
-  }, [gameId, latestCompletion]);
+  }, [gameId, latestCompletion, limited]);
 
   useEffect(() => {
     if (state.status !== "ready") return;

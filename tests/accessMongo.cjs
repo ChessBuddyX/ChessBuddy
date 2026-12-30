@@ -190,6 +190,15 @@ test("verified signup, password reset, session revocation, activity and usage li
   const chat = buddy => coach({ json: async () => ({ buddy, question: "Who are you?" }) }, { userId });
   assert.equal((await chat("Ember Fox")).status, 403);
   assert.equal((await chat("ToT")).status, 200);
+  const analysis = require("../src/backend/ai/explainOpening.ts");
+  t.mock.method(analysis, "explainOpening", async () => ({ overview: "Test" }));
+  const explain = require("../src/app/api/openings/explain/route.ts").POST;
+  const explainFrench = () => explain({ json: async () => ({
+    openingName: "French Defense", ecoRange: "C00", primarySide: "black",
+    fen: "rnbqkbnr/pppp1ppp/4p3/8/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2",
+    stockfish: { positionEvaluation: 0, possibleMate: null, depth: 20, bestLine: "d4", topMoves: [] },
+  }) }, { userId });
+  assert.equal((await explainFrench()).status, 403);
   await User.updateOne({ _id: userId }, { $set: { "usage.period": "2020-01-01" } });
   const reset = await visit();
   assert.equal(reset.puzzles[3].locked, undefined);
@@ -198,8 +207,18 @@ test("verified signup, password reset, session revocation, activity and usage li
   await withQuota(userId, "reviews", 1, save);
   assert.deepEqual((await getAccess(userId)).remaining, { reviews: 2, imports: 10, practice: 3 });
   await User.updateOne({ _id: userId }, { $set: { role: "member" } });
-  assert.equal((await getAccess(userId)).limited, false);
+  const member = await getAccess(userId);
+  assert.equal(member.isMember, true);
+  assert.equal(member.limited, false);
+  assert.equal(member.remaining, null);
+  for (const feature of ["reviews", "imports", "practice"]) await withQuota(userId, feature, 100, save);
+  assert.ok((await visit()).puzzles.filter(p => p.solution).length > 3);
+  assert.equal((await explainFrench()).status, 200);
   assert.equal((await chat("Ember Fox")).status, 200);
+  assert.equal((await chat("The Eternal Pawn")).status, 200);
+  await User.updateOne({ _id: userId }, { $set: { role: "user" } });
+  assert.deepEqual((await getAccess(userId)).remaining, { reviews: 2, imports: 10, practice: 3 });
+  assert.equal((await chat("The Eternal Pawn")).status, 403);
 
   // Simulate an account that predates trial tracking with overlapping events
   // and activity older than the profile's 90-day display.

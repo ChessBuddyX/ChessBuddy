@@ -11,6 +11,7 @@ import styles from "./Handoff.module.css";
 import { useSearchParams } from "next/navigation";
 import { onGameDeleted } from "@/app/gameDeletion";
 import { invalidateDashboard, loadDashboard } from "@/app/accountRequests";
+import { useAccess } from "@/app/AccessSession";
 import { ArrowRight, Award, Crosshair } from "lucide-react";
 import { reviewManager } from "@/backend/lib/game-review/reviewManager";
 import { achievementLabel, useUnreadAchievementCount } from "@/app/components/AchievementNotices";
@@ -62,7 +63,7 @@ export default function Dashboard() {
   const [error, setError] = useState(false);
   useEffect(() => onGameDeleted(() => setVersion(value => value + 1)), []);
   const finished = useSyncExternalStore(reviewManager.subscribe, reviewManager.getCompletionCount, () => 0);
-  const request = finished + "/" + version;
+  const request = finished + "/" + version + (useAccess()?.isMember ? "/member" : "");
   const loading = request !== loaded;
   function refresh() {
     invalidateDashboard();

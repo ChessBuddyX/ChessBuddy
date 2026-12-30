@@ -93,13 +93,15 @@ test("settings show the active-day count, final day and expiry only for trial ac
   }
 });
 
-test("after trial the catalog, appearance settings and radar show the expected locks", t => {
+test("membership unlocks the entire catalog and all appearance options after the trial", t => {
   require.extensions[".css"] = mod => { mod.exports = {}; };
   const { createElement } = require("react");
   const { renderToStaticMarkup } = require("react-dom/server");
   const render = (component, props) => renderToStaticMarkup(createElement(component, props));
   const session = require("../src/app/AccessSession.tsx");
-  t.mock.method(session, "useAccess", () => ({ limited: true }));
+  const now = new Date("2026-03-01T00:00:00Z");
+  let access = accountAccess("user", active, "UTC", undefined, now);
+  t.mock.method(session, "useAccess", () => access);
   const Settings = require("../src/app/(main)/settings/page.tsx").default;
   const settings = render(Settings);
   assert.match(settings, /free trial ended after 30 active days on the Activity Map/);
@@ -119,6 +121,26 @@ test("after trial the catalog, appearance settings and radar show the expected l
   assert.equal(html.split("Opening locked").length - 1, openings.length - 3);
   const { SkillRadar } = require("../src/app/(main)/dashboard/ProfileInsights.tsx");
   assert.match(render(SkillRadar, { report: {} }), /Locked after 30 active days on the Activity Map/);
+
+  access = null;
+  const pending = render(Catalog, { openings, recommendations: [] });
+  assert.doesNotMatch(pending, /Opening locked/);
+  assert.match(pending, /aria-busy="true"/);
+  access = accountAccess("member", active, "UTC", undefined, now);
+  const catalog = render(Catalog, { openings, recommendations: [] });
+  assert.doesNotMatch(catalog, /Opening locked|trial ended/);
+  assert.deepEqual([...catalog.matchAll(/href="\/openings\/([^"]+)"/g)].map(match => match[1]),
+    openings.map(opening => opening.slug));
+  const memberSettings = render(Settings);
+  assert.doesNotMatch(memberSettings, /Checking chapter rewards|Clear Level|Finish a chapter/);
+  assert.doesNotMatch(memberSettings, /role="menuitemradio"[^>]*disabled=""/);
+  for (const theme of require("../src/app/themes.ts").chapterThemes) {
+    assert.ok(memberSettings.includes('aria-label="Equip ' + theme.name + ' theme"'));
+    assert.ok(memberSettings.includes('aria-label="Equip ' + theme.name + ' pieces"'));
+  }
+  const { availableBuddy } = require("../src/app/components/useBuddy.ts");
+  assert.equal(availableBuddy("The Eternal Pawn", 0, access.isMember), "The Eternal Pawn");
+  assert.equal(availableBuddy("The Eternal Pawn", 0, accountAccess("user", [], "UTC").isMember), "ToT");
 });
 
 test("expired choices reset on app startup and available choices are preserved", () => {

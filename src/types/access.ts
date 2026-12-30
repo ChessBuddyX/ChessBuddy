@@ -10,6 +10,7 @@ export type Feature = keyof typeof DAILY_LIMITS;
 export type Usage = Record<Feature, number> & { period: string };
 export type Access = {
   username?: string;
+  isMember: boolean;
   inTrial: boolean;
   limited: boolean;
   activeDays: number;
@@ -57,6 +58,7 @@ export function accountAccess(role: UserRole, dates: string[], timeZone: string,
   const period = usagePeriod(now, timeZone);
   const left = (feature: Feature) => DAILY_LIMITS[feature] - (usage?.period === period ? usage[feature] ?? 0 : 0);
   return {
+    isMember: role === "member",
     inTrial: role === "user" && !limited, limited, activeDays: days.length, timeZone, period,
     remaining: limited ? { reviews: left("reviews"), imports: left("imports"), practice: left("practice") } : null,
   };

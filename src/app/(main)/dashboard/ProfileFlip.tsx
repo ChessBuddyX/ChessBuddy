@@ -39,13 +39,13 @@ function BuddyPicker({ completed, demo }: { completed: number; demo: boolean }) 
   const savedSize = useToTSize();
   const [sample, setSample] = useState("Ember Fox");
   const [sampleSize, setSampleSize] = useState(100);
-  const selected = demo ? sample : availableBuddy(buddies.includes(saved) ? saved : "ToT", completed);
+  const selected = demo ? sample : availableBuddy(buddies.includes(saved) ? saved : "ToT", completed, access?.isMember);
   const size = demo ? sampleSize : savedSize;
   const resize = demo ? setSampleSize : setToTSize;
   const [pending, preview] = useState<string>();
   const candidate = pending ?? selected;
   const [sizing, showSize] = useState<"hover" | "open" | null>(null);
-  const locked = (name: string) => (limited && name !== "ToT") || availableBuddy(name, completed) !== name;
+  const locked = (name: string) => (limited && name !== "ToT") || availableBuddy(name, completed, access?.isMember) !== name;
   function cycle(step: number) {
     preview(buddies[(buddies.indexOf(candidate) + step + buddies.length) % buddies.length]);
   }

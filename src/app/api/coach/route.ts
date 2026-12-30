@@ -64,11 +64,12 @@ export const POST = withAuth(async (request, { userId }) => {
   if (!parsed.success) return NextResponse.json({ error: "Invalid question" }, { status: 400 });
   const { question, history, gameId, buddy } = parsed.data;
   const reply = (answer: string) => NextResponse.json({ answer }, { headers: { "Cache-Control": "no-store" } });
-  if (buddy !== "ToT" && (await getAccess(userId)).limited) {
+  const access = buddy === "ToT" ? null : await getAccess(userId);
+  if (access?.limited) {
     return NextResponse.json({ error: `${TRIAL_ENDED_MESSAGE} Choose ToT to chat.` }, { status: 403 });
   }
   if (overridesCoach(question)) return reply(refusal);
-  if (buddy === "The Eternal Pawn") {
+  if (buddy === "The Eternal Pawn" && !access?.isMember) {
     await connectDB();
     const progress = await Progress.findOne({ userId }).select("practiceQueue").lean();
     if (!(housesSolved(progress?.practiceQueue) >= levels.length * LEVEL_SIZE)) {

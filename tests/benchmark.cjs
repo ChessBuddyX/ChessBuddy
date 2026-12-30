@@ -264,6 +264,15 @@ async function integration() {
   }
   account.role = "user";
   assert.equal((await read()).breakdownLocked, true);
+  account.role = "member";
+  for (const depth of [20, 24, 20, 24]) {
+    const result = await save(saved.find(review => review.depth === depth));
+    assert.equal(result.status, 200);
+    assert.equal(record.depth, depth);
+    assert.equal(record.breakdownLocked, false);
+    assert.equal(charged, 1, "member reviews consume no daily allowance");
+  }
+  account.role = "user";
   Puzzle.countDocuments = async () => 1;
   console.log("Expired trials block Advanced and retain the full stored breakdown behind the new report lock");
   // Review a missed smothered mate and follow its real Stockfish result
