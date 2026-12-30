@@ -11,12 +11,12 @@ import { Warrior } from "@/app/test/Warriors";
 import type { UserRole } from "@/types/user";
 import { Trend } from "./Charts";
 import ProfileFlip from "./ProfileFlip";
+import PeriodSwitch from "./PeriodSwitch";
 import { ActivityHeatmap, ImprovementReport, SkillRadar } from "./ProfileInsights";
 import { activityStats, type ActivityDay, type ProfileReport } from "./profileData";
 import s from "./Profile.module.css";
 
 const roleIcons = { user: UserRound, member: Crown, dev: CodeXml };
-const periods = [9, 30, 90] as const;
 
 type Player = {
   username: string;
@@ -150,12 +150,7 @@ export default function ProfileView({ player, report, activity, changePeriod, tr
         <div className={s.overview}>
           <div className={s.toolbar}>
             <Title className={s.title}><LayoutDashboard size={21} />{preview ? "Overview" : "Profile"}</Title>
-            <div className={s.switches} role="group" aria-label="Report period">
-              {periods.map(value => <button key={value} aria-label={preview ? value + " days" : "Last " + value + " days"}
-                aria-pressed={value === days} onClick={() => changePeriod(value)}>
-                {value}<span>d<span>ays</span></span>
-              </button>)}
-            </div>
+            <PeriodSwitch days={days} onChange={changePeriod} preview={!!preview} />
             {trophy}
           </div>
           {preview?.awards}

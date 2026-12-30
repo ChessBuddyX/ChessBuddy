@@ -1,7 +1,10 @@
 "use client";
 
+import OriginMenu from "@/app/components/OriginMenu";
 import styles from "./Study.module.css";
-import { BestAgainstCard, OpeningCard } from "./CatalogCards";
+import { useAccess } from "@/app/AccessSession";
+import { FREE_CHOICES, TRIAL_ENDED_MESSAGE } from "@/types/access";
+import { BestAgainstCard, LockedOpening, OpeningCard } from "./CatalogCards";
 import { useMemo, useState } from "react";
 import {
   ArrowRight,
@@ -59,6 +62,10 @@ export default function OpeningsCatalogView({
   trapCountsBySlug = {},
   totalTraps = 0,
 }: OpeningsCatalogViewProps) {
+  const access = useAccess();
+  const limited = access?.limited !== false;
+  const starters = openings.slice(0, FREE_CHOICES);
+  const locked = (slug: string) => limited && !starters.some(opening => opening.slug === slug);
   const [query, setQuery] = useState("");
   const [sideFilter, setSideFilter] = useState<SideFilter>("all");
   const [traitFilter, setTraitFilter] = useState<TraitFilter>("all");
@@ -171,8 +178,9 @@ export default function OpeningsCatalogView({
               </h1>
 
               <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
-                Choose a position to study its plans, practise a line or spot a
-                trap.
+                {access?.limited
+                  ? `${TRIAL_ENDED_MESSAGE} You can still study the first ${FREE_CHOICES} openings.`
+                  : "Choose a position to study its plans, practise a line or spot a trap."}
               </p>
             </div>
 
@@ -359,7 +367,8 @@ export default function OpeningsCatalogView({
           <div className={styles.cards}>
             {filteredOpenings.map(opening => (
               <div key={opening.slug}>
-                <OpeningCard opening={opening} trapCount={trapCountsBySlug[opening.slug] ?? 0} />
+                {locked(opening.slug) ? <LockedOpening name={opening.name} /> :
+                  <OpeningCard opening={opening} trapCount={trapCountsBySlug[opening.slug] ?? 0} />}
               </div>
             ))}
           </div>
@@ -390,19 +399,10 @@ export default function OpeningsCatalogView({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={selectedTargetSlug}
-                onChange={(event) => setSelectedTargetSlug(event.target.value)}
-                aria-label="Filter by opponent opening"
-                className="rounded-xl border border-border bg-background px-3 py-2 text-xs font-medium text-foreground outline-none focus:border-purple/60"
-              >
-                <option value="all">All Opponent Openings</option>
-                {openings.map((op) => (
-                  <option key={op.slug} value={op.slug}>
-                    Against {op.name}
-                  </option>
-                ))}
-              </select>
+              <OriginMenu label="Filter by opponent opening" className="min-w-0 max-w-full w-72"
+                value={selectedTargetSlug} options={["all", ...openings.map(op => op.slug)]}
+                format={slug => slug === "all" ? "All Opponent Openings" : "Against " + (openings.find(op => op.slug === slug)?.name ?? slug)}
+                onSelect={setSelectedTargetSlug} />
             </div>
           </div>
 
@@ -442,10 +442,10 @@ export default function OpeningsCatalogView({
           <div className={styles.cards}>
             {filteredRecommendations.slice(0, 9).map(rec => (
               <div key={rec.id}>
-                <BestAgainstCard
+                {locked(rec.targetSlug) || locked(rec.recommendedSlug ?? rec.targetSlug) ? <LockedOpening name={rec.recommendedName} /> : <BestAgainstCard
                   rec={rec}
                   side={openingBySlug.get(rec.targetSlug)?.primarySide === "white" ? "black" : "white"}
-                />
+                />}
               </div>
             ))}
           </div>

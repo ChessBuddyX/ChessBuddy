@@ -1,10 +1,13 @@
+import { getAccess } from "@/backend/lib/access";
+import { TRIAL_ENDED_MESSAGE } from "@/types/access";
+import { starterOpenings } from "@/backend/lib/openings/openingCatalog";
 import { NextRequest, NextResponse } from "next/server";
 
 import { withAuth } from "@/backend/lib/auth/withAuth";
 import { explainOpening } from "@/backend/ai/explainOpening";
 import { openingAnalysisRequestSchema } from "@/backend/ai/openingAnalysis-validation";
 
-export const POST = withAuth(async (request: NextRequest) => {
+export const POST = withAuth(async (request: NextRequest, { userId }) => {
   try {
     const body = await request.json();
     const validation = openingAnalysisRequestSchema.safeParse(body);
@@ -19,6 +22,11 @@ export const POST = withAuth(async (request: NextRequest) => {
       );
     }
 
+    const { openingName } = validation.data;
+    if ((await getAccess(userId)).limited && !starterOpenings.some(({ familyName }) =>
+      openingName === familyName || openingName.startsWith(familyName + ": "))) {
+      return NextResponse.json({ message: `This opening is locked. ${TRIAL_ENDED_MESSAGE}` }, { status: 403 });
+    }
     const analysis = await explainOpening(validation.data);
 
     return NextResponse.json({

@@ -1,15 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { apiFetch } from "@/app/clientRequests";
+import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import {
   loginSchema,
   signupSchema,
+  emailSchema,
+  resetSchema,
 } from "@/backend/lib/validations/auth-validation";
 
-type AuthMode = "login" | "signup";
+type AuthMode = "login" | "signup" | "forgot" | "reset";
 
 interface FormValues {
   username: string;
@@ -38,9 +41,39 @@ export default function AuthForm({ mode }: AuthFormProps) {
 
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [serverError, setServerError] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [opening, startTransition] = useTransition();
+  const isLoading = submitting || opening;
 
   const isSignup = mode === "signup";
+  const forgot = mode === "forgot";
+  const reset = mode === "reset";
+  const [verifying, setVerifying] = useState(false);
+  const [otp, setOtp] = useState("");
+  const [done, setDone] = useState(false);
+  const [notice, setNotice] = useState("");
+
+  async function sendCode() {
+    setSubmitting(true);
+    setServerError("");
+    try {
+      const response = await apiFetch("/api/auth/send-otp", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: values.email }),
+      });
+      if (!response.ok) {
+        setServerError((await response.json()).message || "Unable to send a code.");
+        return;
+      }
+      setOtp("");
+      setVerifying(true);
+      setNotice("Code sent to " + values.email.trim() + ". It expires in 2 minutes.");
+    } catch {
+      setServerError("Unable to send the code. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   function updateField(field: keyof FormValues, value: string) {
     setValues((previous) => ({
@@ -58,12 +91,15 @@ export default function AuthForm({ mode }: AuthFormProps) {
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (isLoading) return;
 
     setErrors({});
     setServerError("");
 
     // Client-side validation
-    const validation = isSignup
+    const validation = forgot ? emailSchema.safeParse(values)
+      : reset ? resetSchema.safeParse({ ...values, token: new URLSearchParams(window.location.hash.slice(1)).get("token") ?? "" })
+      : isSignup
       ? signupSchema.safeParse(values)
       : loginSchema.safeParse(values);
 
@@ -79,20 +115,26 @@ export default function AuthForm({ mode }: AuthFormProps) {
       });
 
       setErrors(fieldErrors);
+      if (fieldErrors.token) setServerError(fieldErrors.token);
       return;
     }
 
-    setIsLoading(true);
+    if (isSignup && !verifying) return sendCode();
+    if (verifying && !/^\d{6}$/.test(otp)) {
+      setServerError("Enter the six-digit code from your email.");
+      return;
+    }
+    setSubmitting(true);
 
     try {
-      const endpoint = isSignup ? "/api/auth/signup" : "/api/auth/login";
+      const endpoint = "/api/auth/" + (forgot || reset ? mode + "-password" : mode);
+      const payload = isSignup ? { ...validation.data, otp } : validation.data;
 
-      const payload = isSignup ? validation.data : validation.data;
-
-      const response = await fetch(endpoint, {
+      const response = await apiFetch(endpoint, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          "X-Time-Zone": Intl.DateTimeFormat().resolvedOptions().timeZone,
         },
         body: JSON.stringify(payload),
       });
@@ -106,25 +148,31 @@ export default function AuthForm({ mode }: AuthFormProps) {
         return;
       }
 
+      if (forgot || reset) {
+        if (reset) window.history.replaceState(null, "", "/reset-password");
+        setValues({ username: "", password: "", confirmPassword: "", email: "" });
+        setDone(true);
+        return;
+      }
       const nextPath = new URLSearchParams(window.location.search).get("next");
 
       const safeNextPath =
         nextPath &&
         nextPath.startsWith("/") &&
         !nextPath.startsWith("//") &&
+        !nextPath.includes("\\") &&
         !nextPath.startsWith("/login") &&
         !nextPath.startsWith("/signup")
           ? nextPath
           : "/";
 
-      router.replace(safeNextPath);
-      router.refresh();
+      startTransition(() => router.replace(safeNextPath));
     } catch {
       setServerError(
         "Unable to connect. Please check your internet connection.",
       );
     } finally {
-      setIsLoading(false);
+      setSubmitting(false);
     }
   }
 
@@ -133,25 +181,48 @@ export default function AuthForm({ mode }: AuthFormProps) {
 
   const labelClass = "mb-2 block text-sm font-medium text-foreground/80";
 
+  if (done) return <div role="status" className="space-y-5">
+    <h1 className="text-3xl font-bold">{forgot ? "Check your email" : "Password updated"}</h1>
+    <p className="text-sm text-muted">{forgot
+      ? "If that email belongs to a ChessBuddy account, a reset link will arrive shortly. It expires in 10 minutes."
+      : "Sign in with your new password. Your previous sessions have ended."}</p>
+    {forgot && <button className="block text-primary" onClick={() => setDone(false)}>Try another email</button>}
+    <Link className="block font-semibold text-primary" href="/login">Back to login</Link>
+  </div>;
+
+  const action = verifying ? "Verify and create account" : isSignup ? "Send verification code"
+    : forgot ? "Send reset link" : reset ? "Save new password" : "Log in";
   return (
     <div>
       <div className="mb-8">
         <p className="mb-3 text-sm font-medium text-primary">
-          {isSignup ? "CREATE YOUR ACCOUNT" : "WELCOME BACK"}
+          {isSignup ? "CREATE YOUR ACCOUNT" : forgot || reset ? "ACCOUNT RECOVERY" : "WELCOME BACK"}
         </p>
 
         <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
-          {isSignup ? "Join ChessBuddy" : "Welcome back"}
+          {verifying ? "Verify your email" : isSignup ? "Join ChessBuddy" : forgot ? "Forgot password?" : reset ? "Reset password" : "Welcome back"}
         </h1>
 
         <p className="mt-3 text-sm leading-6 text-foreground/55">
-          {isSignup
+          {verifying ? "Enter the six-digit code from ChessBuddy." : forgot ? "Enter your account email to get a password reset link."
+            : reset ? "Choose a new password with at least 8 characters." : isSignup
             ? "Create an account and start improving your chess."
             : "Log in to continue your chess journey."}
         </p>
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+        {verifying ? <div className="space-y-3">
+          <p role="status" className="break-words text-sm text-muted">{notice}</p>
+          <label htmlFor="otp" className={labelClass}>Verification code</label>
+          <input id="otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6}
+            className={inputClass + " tracking-widest"} value={otp}
+            onChange={event => { setOtp(event.target.value.replace(/\D/g, "")); setServerError(""); }} />
+          <div className="flex justify-between text-sm font-semibold text-primary">
+            <button type="button" disabled={isLoading} onClick={sendCode}>Resend code</button>
+            <button type="button" disabled={isLoading} onClick={() => { setVerifying(false); setServerError(""); }}>Edit details</button>
+          </div>
+        </div> : <fieldset disabled={isLoading} className="space-y-5">
         {isSignup && (
           <div>
             <label htmlFor="username" className={labelClass}>
@@ -175,7 +246,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
           </div>
         )}
 
-        <div>
+        {!reset && <div>
           <label htmlFor="email" className={labelClass}>
             Email address
           </label>
@@ -194,18 +265,18 @@ export default function AuthForm({ mode }: AuthFormProps) {
           {errors.email && (
             <p className="mt-1.5 text-xs text-red-500">{errors.email}</p>
           )}
-        </div>
+        </div>}
 
-        <div>
+        {!forgot && <div>
           <label htmlFor="password" className={labelClass}>
-            Password
+            {reset ? "New password" : "Password"}
           </label>
 
           <div className="relative">
             <input
               id="password"
               type={showPassword ? "text" : "password"}
-              autoComplete={isSignup ? "new-password" : "current-password"}
+              autoComplete={isSignup || reset ? "new-password" : "current-password"}
               placeholder="Enter your password"
               value={values.password}
               onChange={(event) => updateField("password", event.target.value)}
@@ -227,9 +298,9 @@ export default function AuthForm({ mode }: AuthFormProps) {
           {errors.password && (
             <p className="mt-1.5 text-xs text-red-500">{errors.password}</p>
           )}
-        </div>
+        </div>}
 
-        {isSignup && (
+        {(isSignup || reset) && (
           <div>
             <label htmlFor="confirmPassword" className={labelClass}>
               Confirm password
@@ -272,6 +343,8 @@ export default function AuthForm({ mode }: AuthFormProps) {
           </div>
         )}
 
+        {mode === "login" && <Link href="/forgot-password" className="block text-right text-sm font-semibold text-primary">Forgot password?</Link>}
+        </fieldset>}
         {serverError && (
           <div
             role="alert"
@@ -289,17 +362,16 @@ export default function AuthForm({ mode }: AuthFormProps) {
           {isLoading ? (
             <>
               <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-              {isSignup ? "Creating account..." : "Logging in..."}
+              Please wait…
             </>
-          ) : isSignup ? (
-            "Create account"
-          ) : (
-            "Log in"
-          )}
+          ) : action}
         </button>
       </form>
 
-      <div className="mt-7 text-center text-sm text-foreground/55">
+      {forgot || reset ? <div className="mt-7 text-center text-sm font-semibold text-primary">
+        {reset && <Link href="/forgot-password" className="mb-3 block">Request a new link</Link>}
+        <Link href="/login">Back to login</Link>
+      </div> : <div className="mt-7 text-center text-sm text-foreground/55">
         {isSignup ? "Already have an account?" : "Don't have an account?"}{" "}
         <Link
           href={isSignup ? "/login" : "/signup"}
@@ -307,7 +379,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
         >
           {isSignup ? "Log in" : "Sign up"}
         </Link>
-      </div>
+      </div>}
 
       <p className="mt-8 text-center text-xs leading-5 text-foreground/40">
         By continuing, you agree to use ChessBuddy responsibly and respectfully.

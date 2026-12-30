@@ -1,9 +1,11 @@
+import { reviewDay } from "@/backend/lib/access";
 import { ANALYSIS_VERSION } from "@/backend/lib/game-review/config";
 import { replayLine, savedMotifs } from "@/backend/lib/game-review/analysis/tactical-play/motifs";
 
 import { buildInsights, reviewedTime, windowStart } from "@/backend/lib/training/insights";
 import { dailyTraining } from "@/backend/lib/training/dailyTraining";
 import { assignedTraining } from "./assignedTraining";
+import { activitySolves, excludedPersonalPuzzles } from "./activity";
 import { resultFor } from "./performance";
 import { firstEligibleHouse, housesSolved, LEVEL_SIZE, PERSONAL_INTERVAL } from "@/backend/lib/training/personal";
 import { repetitionsOf } from "@/backend/lib/training/repetition";
@@ -35,26 +37,29 @@ export async function dashboard(userId: string) {
   const now = new Date();
   const cutoff = new Date(windowStart(now, 180));
   const [owner, reviews, progress] = await Promise.all([
-    User.findById(userId).select("username role").lean(),
+    User.findById(userId).select("username role botAwards").lean(),
     GameReview.find({
       userId, status: "completed", analysisVersion: ANALYSIS_VERSION,
       $or: [{ reviewedAt: { $gte: cutoff } }, { reviewedAt: null, createdAt: { $gte: cutoff } }],
     }).select(fields).lean(),
-    Progress.findOne({ userId }).select("practiceQueue puzzleRating personalSolves dailyCompletions.dateKey practiceDays recallDays repetitions").lean(),
+    Progress.findOne({ userId }).select("practiceQueue puzzleRating personalSolves dailyCompletions.dateKey practiceDays recallDays repetitions unreadLevels").lean(),
   ]);
-  const solves = progress?.personalSolves ?? [];
+  const allSolves = progress?.personalSolves ?? [];
+  const excludedPuzzles = excludedPersonalPuzzles(reviews);
+  const personalPuzzle = excludedPuzzles.length ? { $nor: excludedPuzzles } : {};
   const dueIds = progress ? [...repetitionsOf(progress)].filter(([, entry]) => entry.dueAt <= now).map(([id]) => id) : [];
-  const [games, pending, due] = await Promise.all([
+  const [games, pending, due, solves] = await Promise.all([
     Game.find({ userId, _id: { $in: reviews.map((r) => String(r.gameId)) } })
       .select("title metadata.white metadata.black metadata.result metadata.clocks timeControl timeClass nodes.root.fen").lean(),
     Puzzle.find({
-      source: "mistake", userId, isActive: true, verified: true, availableHouse: { $exists: true },
-      _id: { $nin: solves.map((solve) => solve.puzzleId) },
+      source: "mistake", userId, ...personalPuzzle, isActive: true, verified: true, availableHouse: { $exists: true },
+      _id: { $nin: allSolves.map((solve) => solve.puzzleId) },
     }).select("availableHouse rating").sort({ availableHouse: 1 }).lean(),
     dueIds.length ? Puzzle.countDocuments({
       _id: { $in: dueIds }, isActive: true,
-      $or: [{ source: "library" }, { source: "mistake", userId, verified: true }],
+      $or: [{ source: "library" }, { source: "mistake", userId, ...personalPuzzle, verified: true }],
     }) : 0,
+    activitySolves(userId, allSolves, excludedPuzzles),
   ]);
   const byId = new Map(games.map((game) => [String(game._id), game]));
   const valid = reviews.flatMap((review) => {
@@ -64,10 +69,18 @@ export async function dashboard(userId: string) {
       timeClass: game.timeClass, timeControl: game.timeControl, firstTurn: game.nodes?.root?.fen?.split(" ")[1],
     }] : [];
   }).sort((a, b) => reviewedTime(b) - reviewedTime(a));
+  // Count study sessions on the map without attributing either player's moves to the account.
+  const studies = new Map<string, number>();
+  for (const review of valid) {
+    if (review.playerColor !== "study") continue;
+    const day = reviewDay(review);
+    if (day) studies.set(day, (studies.get(day) ?? 0) + 1);
+  }
+  const played = valid.filter(r => r.playerColor === "white" || r.playerColor === "black");
   const completed = housesSolved(progress?.practiceQueue);
   // Only older reports lack motif tags. Fetch their saved lines in one batch,
   // never the position timelines, and keep the raw lines out of the response.
-  const legacy = valid.filter((review) => {
+  const legacy = played.filter((review) => {
     const side = review.playerColor;
     return side && side !== "study" &&
       review[side].analysis.tacticalPlay?.events.some((event) => !event.motifs);
@@ -92,11 +105,11 @@ export async function dashboard(userId: string) {
       }
     }
   }
-  const last = Math.max(0, ...solves.map((solve) => solve.house));
+  const last = Math.max(0, ...allSolves.map((solve) => solve.house));
   const houses = pending.map((p) => firstEligibleHouse(p.rating,
     Math.max(completed + 1, last + PERSONAL_INTERVAL, p.availableHouse!))).filter((h) => h !== null);
-  const quarter = buildInsights(valid, solves, 90, now);
-  const month = buildInsights(valid, solves, 30, now);
+  const quarter = buildInsights(played, solves, 90, now);
+  const month = buildInsights(played, solves, 30, now);
   const daily = new Set(progress?.dailyCompletions?.map(item => item.dateKey));
   const personal = new Map<string, number>();
   for (const solve of solves) {
@@ -108,11 +121,13 @@ export async function dashboard(userId: string) {
     (days instanceof Map ? days.get(date) : days?.[date]) ?? 0;
   return {
     due,
-    training: await assignedTraining(userId, now, dailyTraining(valid, month.games ? month : quarter, now), valid),
+    training: await assignedTraining(userId, now, dailyTraining(played, month.games ? month : quarter, now), played),
     activity: quarter.daily.map(({ date, games }) => ({
-      date, games, daily: daily.has(date), personal: personal.get(date) ?? 0,
+      date, games: games ?? 0, studyReviews: studies.get(date) ?? 0,
+      daily: daily.has(date), personal: personal.get(date) ?? 0,
       practice: count(progress?.practiceDays, date), recalls: count(progress?.recallDays, date),
     })),
+    achievements: { levels: progress?.unreadLevels ?? [], bots: owner?.botAwards ?? {} },
     username: owner?.username,
     role: owner?.role ?? "user",
     completedLevels: Math.floor(completed / LEVEL_SIZE),
@@ -120,7 +135,7 @@ export async function dashboard(userId: string) {
     pending: houses.length,
     nextHouse: houses.length ? Math.min(...houses) : null,
     windows: {
-      9: buildInsights(valid, solves, 9, now),
+      9: buildInsights(played, solves, 9, now),
       30: month,
       90: quarter,
     },

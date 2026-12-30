@@ -2,6 +2,23 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 
 ## Getting Started
 
+### ChessBuddy email authentication
+
+Keep server credentials in the ignored `.env.local` file for development and in the deployment environment for production.
+
+| Variable | Purpose |
+| --- | --- |
+| `MONGODB_URI`, `JWT_SECRET` | Existing ChessBuddy account database and session signing secret |
+| `RESEND_API_KEY`, `RESEND_FROM` | Resend sending key and permitted sender address |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Upstash REST endpoint and write token for signup codes |
+| `APP_URL` | Public HTTPS origin for reset links. Defaults to the Vercel production URL when available, or localhost in development. |
+
+Signup requires a six-digit code within two minutes. Each code allows five attempts, and resends have a one-minute cooldown. If Redis cannot store a new code, MongoDB stores its digest with the same limits. Existing users can sign in as before.
+
+Password reset links expire after ten minutes. A successful reset invalidates previous sessions. Run `node --test tests/accessMongo.cjs` with `mongod` on the path to test both flows with temporary data and mocked email and Redis requests.
+
+### Development server
+
 First, run the development server:
 
 ```bash

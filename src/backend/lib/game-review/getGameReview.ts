@@ -2,6 +2,8 @@ import mongoose from "mongoose";
 import { NextResponse } from "next/server";
 import { createHash } from "node:crypto";
 
+import { getAccess } from "@/backend/lib/access";
+import { lockedReport } from "./reportAccess";
 import { connectDB } from "@/backend/lib/mongodb";
 import { getMainline } from "@/backend/lib/games/getMainline";
 import { savedMotifs } from "./analysis/tactical-play/motifs";
@@ -114,11 +116,9 @@ export async function getGameReview(
         // Overall player performance.
         "white.accuracy": 1,
         "white.counts": 1,
-        "white.analysis": 1,
 
         "black.accuracy": 1,
         "black.counts": 1,
-        "black.analysis": 1,
 
         // Move information for the evaluation graph.
         "moves.nodeId": 1,
@@ -190,15 +190,21 @@ export async function getGameReview(
     const puzzleCount = review.playerColor && review.playerColor !== "study"
       ? await Puzzle.countDocuments({
           sourceGameId: game._id, source: "mistake", userId: user.userId,
+          sideToMove: review.playerColor === "white" ? "w" : "b",
           isActive: true, verified: true, availableHouse: { $exists: true },
         })
       : 0;
 
     if (view === "details") {
-      for (const side of ["white", "black"] as const) {
-        for (const event of review[side].analysis.tacticalPlay.events) {
-          const prev = mainline.moves[event.ply - 2]?.move;
-          event.motifs ??= savedMotifs(event, prev?.captured ? prev.to : undefined);
+      // Never retroactively lock a trial review. Members and devs can also open
+      // reports they saved while limited.
+      const locked = review.breakdownLocked && (await getAccess(user.userId)).limited;
+      if (!locked) {
+        for (const side of ["white", "black"] as const) {
+          for (const event of review[side].analysis.tacticalPlay.events) {
+            const prev = mainline.moves[event.ply - 2]?.move;
+            event.motifs ??= savedMotifs(event, prev?.captured ? prev.to : undefined);
+          }
         }
       }
       const positions: ReviewPosition[] = [
@@ -217,7 +223,7 @@ export async function getGameReview(
         })),
       ];
       return NextResponse.json({
-        review: { ...review, positions, puzzleCount },
+        review: { ...(locked ? lockedReport(review) : review), breakdownLocked: !!locked, positions, puzzleCount },
         needsAnalysis: false,
         reason: null,
       });
@@ -232,15 +238,8 @@ export async function getGameReview(
         depth: review.depth ?? BASIC_REVIEW_DEPTH,
         playerColor: review.playerColor,
         puzzleCount,
-        white: {
-          ...review.white,
-          analysis: review.white.analysis,
-        },
-
-        black: {
-          ...review.black,
-          analysis: review.black.analysis,
-        },
+        white: { accuracy: review.white.accuracy, counts: review.white.counts },
+        black: { accuracy: review.black.accuracy, counts: review.black.counts },
 
         moves: review.moves.map((move) => ({
           nodeId: move.nodeId,

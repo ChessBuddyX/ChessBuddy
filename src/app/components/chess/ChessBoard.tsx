@@ -1,7 +1,7 @@
 "use client";
 
 import { useToTReaction } from "../useToTReaction";
-import { useMoveSound } from "@/app/hooks/chess/useMoveSound";
+import { playIllegalMoveSound, useMoveSound } from "@/app/hooks/chess/useMoveSound";
 import { useMediaQuery } from "@/app/hooks/useMediaQuery";
 import CapturedPieces, { estimateCaptures, type CaptureMove } from "./CapturedPieces";
 
@@ -117,6 +117,14 @@ interface ChessBoardProps {
 
 const INITIAL_POSITION =
   "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+
+function legalMovesFrom(position: string, square: Square) {
+  try {
+    return new Chess(position).moves({ square, verbose: true });
+  } catch {
+    return [];
+  }
+}
 
 const ACCURACY_STYLES: Record<
   MoveAccuracy,
@@ -238,27 +246,6 @@ export default function ChessBoard({
       ? pendingPromotion
       : null;
 
-  const findPromotionMove = useCallback(
-    (sourceSquare: string, targetSquare: string): "w" | "b" | null => {
-      try {
-        const chess = new Chess(position);
-        const moves = chess.moves({
-          square: sourceSquare as Square,
-          verbose: true,
-        });
-
-        const promotionMove = moves.find(
-          (move) => move.to === targetSquare && Boolean(move.promotion),
-        );
-
-        return promotionMove ? chess.turn() : null;
-      } catch {
-        return null;
-      }
-    },
-    [position],
-  );
-
   const handleSelectPromotion = useCallback(
     (piece: PromotionPiece) => {
       if (!activePromotion) return;
@@ -291,20 +278,32 @@ export default function ChessBoard({
   }, [activePromotion, handleSelectPromotion]);
 
   // Calculate legal moves for the selected piece.
-  const legalMoves = useMemo(() => {
-    if (!selectedSquare) return [];
+  const legalMoves = useMemo(
+    () => selectedSquare ? legalMovesFrom(position, selectedSquare) : [],
+    [position, selectedSquare],
+  );
 
-    try {
-      const chess = new Chess(position);
+  // Clicks and drags share the same legality check. A legal puzzle answer
+  // can still be rejected by the trainer without being an illegal move.
+  const attemptMove = useCallback(
+    (from: Square, to: Square) => {
+      setSelectedSquare(null);
+      if (!isDraggable || !onPieceDrop || from === to) return false;
 
-      return chess.moves({
-        square: selectedSquare,
-        verbose: true,
-      });
-    } catch {
-      return [];
-    }
-  }, [position, selectedSquare]);
+      const moves = from === selectedSquare ? legalMoves : legalMovesFrom(position, from);
+      const move = moves.find(candidate => candidate.to === to);
+      if (!move) {
+        playIllegalMoveSound();
+        return false;
+      }
+      if (move.promotion) {
+        setPendingPromotion({ from, to, color: move.color, position });
+        return false;
+      }
+      return onPieceDrop(from, to);
+    },
+    [isDraggable, onPieceDrop, setSelectedSquare, selectedSquare, legalMoves, position],
+  );
 
   // Generate highlighting styles.
   const squareStyles = useMemo(() => {
@@ -423,32 +422,7 @@ export default function ChessBoard({
         return;
       }
 
-      const isLegalMove = legalMoves.some((move) => move.to === clickedSquare);
-
-      if (isLegalMove) {
-        const promotionColor = findPromotionMove(selectedSquare, clickedSquare);
-
-        if (promotionColor) {
-          setPendingPromotion({
-            from: selectedSquare,
-            to: clickedSquare,
-            color: promotionColor,
-            position,
-          });
-          setSelectedSquare(null);
-          return;
-        }
-
-        const accepted = onPieceDrop?.(selectedSquare, clickedSquare) ?? false;
-
-        if (accepted) {
-          setSelectedSquare(null);
-        }
-
-        return;
-      }
-
-      setSelectedSquare(null);
+      attemptMove(selectedSquare, clickedSquare);
     },
     [
       isDraggable,
@@ -457,36 +431,21 @@ export default function ChessBoard({
       position,
       selectedSquare,
       setSelectedSquare,
-      legalMoves,
-      findPromotionMove,
-      onPieceDrop,
+      attemptMove,
     ],
   );
 
   // Preserve drag-and-drop.
   const handlePieceDrop = useCallback(
     ({ sourceSquare, targetSquare }: PieceDropHandlerArgs) => {
-      setSelectedSquare(null);
-
-      if (!onPieceDrop || !targetSquare) {
+      if (!targetSquare) {
+        setSelectedSquare(null);
         return false;
       }
 
-      const promotionColor = findPromotionMove(sourceSquare, targetSquare);
-
-      if (promotionColor) {
-        setPendingPromotion({
-          from: sourceSquare as Square,
-          to: targetSquare as Square,
-          color: promotionColor,
-          position,
-        });
-        return false;
-      }
-
-      return onPieceDrop(sourceSquare, targetSquare);
+      return attemptMove(sourceSquare as Square, targetSquare as Square);
     },
-    [findPromotionMove, onPieceDrop, position, setSelectedSquare],
+    [attemptMove, setSelectedSquare],
   );
 
   // Calculate accuracy overlay position.

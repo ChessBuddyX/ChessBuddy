@@ -5,6 +5,8 @@ const assert = require("node:assert/strict");
 const User = require("../src/backend/models/User.ts").default;
 const { signupSchema } = require("../src/backend/lib/validations/auth-validation.ts");
 
+const { TRIAL_DAYS, accountAccess, practiceAllowed, usagePeriod, validZone } = require("../src/types/access.ts");
+const active = Array.from({ length: 30 }, (_, i) => new Date(Date.UTC(2026, 0, 1 + 2 * i)).toISOString().slice(0, 10));
 const player = { username: "sample", email: "sample@example.com", passwordHash: "sample" };
 
 test("new and existing players default to user and only the three roles are valid", async () => {
@@ -14,6 +16,131 @@ test("new and existing players default to user and only the three roles are vali
     await new User({ ...player, role }).validate();
   }
   await assert.rejects(new User({ ...player, role: "admin" }).validate(), /role/);
+});
+
+test("only 30 distinct Activity Map days count, even with long gaps and repeated activity", () => {
+  assert.equal(TRIAL_DAYS, 30);
+  const later = new Date("2026-12-01T00:00:00Z");
+  for (const count of [0, 1, 10, 29]) {
+    const dates = active.slice(0, count);
+    const access = accountAccess("user", [...dates, ...dates, "2027-01-01"], "UTC", undefined, later);
+    assert.equal(access.activeDays, count);
+    assert.equal(access.limited, false);
+    assert.equal(access.remaining, null);
+  }
+  assert.equal(accountAccess("user", [...active, "2026-04-01"], "UTC", undefined, later).activeDays, 30);
+  for (const role of ["dev", "member"]) {
+    assert.equal(accountAccess(role, active, "UTC", undefined, later).remaining, null);
+  }
+});
+
+test("the full 30th active day stays unlocked until midnight UTC in every environment", t => {
+  t.mock.property(process, "env", { ...process.env });
+  const at = iso => accountAccess("user", [...active].reverse(), "Asia/Kolkata", undefined, new Date(iso));
+  for (const env of ["development", "production", "test"]) {
+    process.env.NODE_ENV = env;
+    assert.equal(at("2026-02-27T23:59:59Z").activeDays, 29);
+    const lastDay = at("2026-02-28T23:59:59.999Z");
+    assert.equal(lastDay.activeDays, 30);
+    assert.equal(lastDay.limited, false);
+    assert.equal(at("2026-03-01T00:00:00Z").limited, true);
+  }
+});
+
+test("three independent limits reset at 8 PM local time, including DST and year changes", () => {
+  const usage = { period: "2025-12-31", imports: 10, reviews: 2, practice: 1 };
+  const dates = active.map(day => day.replace("2026", "2025"));
+  const at = iso => accountAccess("user", dates, "Asia/Kolkata", usage, new Date(iso)).remaining;
+  assert.deepEqual(at("2026-01-01T14:29:59Z"), { imports: 0, practice: 2, reviews: 1 });
+  assert.deepEqual(at("2026-01-01T14:30:00Z"), { imports: 10, practice: 3, reviews: 3 });
+  assert.equal(usagePeriod(new Date("2026-03-08T23:59:59Z"), "America/New_York"), "2026-03-07");
+  assert.equal(usagePeriod(new Date("2026-03-09T00:00:00Z"), "America/New_York"), "2026-03-08");
+  assert.equal(validZone("nonsense"), undefined);
+});
+
+test("the three available practice houses stay fixed across levels until reset", () => {
+  const accessible = (solved, remaining) => Array.from({ length: 20 }, (_, i) => i)
+    .filter(i => practiceAllowed(i, solved, remaining));
+  assert.deepEqual(accessible(9, 3), [9, 10, 11]);
+  assert.deepEqual(accessible(10, 2), [9, 10, 11]);
+  assert.deepEqual(accessible(12, 0), [9, 10, 11]);
+  assert.deepEqual(accessible(12, 3), [12, 13, 14]);
+  assert.equal(accessible(12, undefined).length, 20);
+});
+
+test("settings show the active-day count, final day and expiry only for trial accounts", t => {
+  require.extensions[".css"] = mod => { mod.exports = {}; };
+  const { createElement } = require("react");
+  const { renderToStaticMarkup } = require("react-dom/server");
+  const session = require("../src/app/AccessSession.tsx");
+  const Settings = require("../src/app/(main)/settings/page.tsx").default;
+  let access = null;
+  t.mock.method(session, "useAccess", () => access);
+  const render = () => renderToStaticMarkup(createElement(Settings));
+  assert.doesNotMatch(render(), /free trial/i);
+  const lastDay = new Date("2026-02-28T23:59:59.999Z");
+  const nextDay = new Date("2026-03-01T00:00:00Z");
+  access = accountAccess("user", active.slice(0, 29), "UTC", undefined, lastDay);
+  assert.match(render(), /29 of 30 active days/);
+  access = accountAccess("user", active, "UTC", undefined, lastDay);
+  assert.match(render(), /30 of 30 active days.*Full access ends at midnight UTC/);
+  assert.doesNotMatch(render(), /trial ended/);
+  access = accountAccess("user", active, "UTC", undefined, nextDay);
+  assert.match(render(), /free trial ended after 30 active days/);
+  for (const role of ["member", "dev"]) {
+    access = accountAccess(role, active, "UTC", undefined, nextDay);
+    assert.doesNotMatch(render(), /free trial/i);
+  }
+});
+
+test("after trial the catalog, appearance settings and radar show the expected locks", t => {
+  require.extensions[".css"] = mod => { mod.exports = {}; };
+  const { createElement } = require("react");
+  const { renderToStaticMarkup } = require("react-dom/server");
+  const render = (component, props) => renderToStaticMarkup(createElement(component, props));
+  const session = require("../src/app/AccessSession.tsx");
+  t.mock.method(session, "useAccess", () => ({ limited: true }));
+  const Settings = require("../src/app/(main)/settings/page.tsx").default;
+  const settings = render(Settings);
+  assert.match(settings, /free trial ended after 30 active days on the Activity Map/);
+  const choices = [...settings.matchAll(/role="menuitemradio" value="([^"]*)"([^>]*)>/g)]
+    .filter(match => !match[2].includes('disabled=""')).map(match => match[1]);
+  assert.deepEqual(choices, ["OG Purple", "Royal Gold", "Royal Red", "", "Regency", "Luna"]);
+  // Omit the browser chessboard widget when checking links in the catalog.
+  const board = require.resolve("../src/app/components/opening/OpeningMiniBoard.tsx");
+  require.cache[board] = { exports: () => null, loaded: true };
+  t.after(() => { delete require.cache[board]; });
+  const Catalog = require("../src/app/components/opening/OpeningsCatalogView.tsx").default;
+  const openings = require("../src/backend/lib/openings/openingCatalog.ts").getOpeningsCatalog();
+  const html = render(Catalog, { openings, recommendations: [] });
+  assert.match(html, /free trial ended after 30 active days on the Activity Map/);
+  assert.deepEqual([...html.matchAll(/href="\/openings\/([^"]+)"/g)].map(match => match[1]),
+    ["sicilian-defense", "italian-game", "ruy-lopez"]);
+  assert.equal(html.split("Opening locked").length - 1, openings.length - 3);
+  const { SkillRadar } = require("../src/app/(main)/dashboard/ProfileInsights.tsx");
+  assert.match(render(SkillRadar, { report: {} }), /Locked after 30 active days on the Activity Map/);
+});
+
+test("expired choices reset on app startup and available choices are preserved", () => {
+  const { resetLockedPreferences, pictureKey, buddyKey } = require("../src/app/freePreferences.ts");
+  const { themeKey } = require("../src/app/themes.ts");
+  const values = new Map([[buddyKey, "Ember Fox"], [pictureKey("sam"), "6"], [pictureKey("alex"), "5"]]);
+  const storage = { getItem: key => values.get(key), setItem: (key, value) => values.set(key, value) };
+  const appearance = settings => {
+    values.set(themeKey, JSON.stringify(settings));
+    resetLockedPreferences(storage, "sam");
+    return JSON.parse(values.get(themeKey));
+  };
+  assert.equal(appearance({ name: "Midnight", pieces: "Deco" }).name, "OG Purple");
+  assert.equal(values.get(buddyKey), "ToT");
+  assert.equal(values.get(pictureKey("sam")), "0");
+  assert.equal(values.get(pictureKey("alex")), "5");
+  values.set(pictureKey("sam"), "2");
+  assert.deepEqual(appearance({ name: "Royal Red", pieces: "Deco" }), { name: "Royal Red", pieces: null });
+  assert.equal(appearance({ name: "Royal Gold", chapter: "I", pieces: "Luna" }).pieces, "Luna");
+  const allowed = { name: "Royal Gold", pieces: "Regency", boardMode: "manual" };
+  assert.deepEqual(appearance(allowed), allowed);
+  assert.equal(values.get(pictureKey("sam")), "2");
 });
 
 test("public signup does not accept a self-assigned role", () => {

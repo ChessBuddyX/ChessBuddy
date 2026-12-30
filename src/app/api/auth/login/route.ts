@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { validZone } from "@/types/access";
 import argon2 from "argon2";
 
 import { connectDB } from "@/backend/lib/mongodb";
@@ -51,8 +52,13 @@ export const POST = withErrorHandler(
             );
         }
 
+        const timeZone = validZone(request.headers.get("X-Time-Zone"));
+        if (!user.timeZone && timeZone) {
+            await User.updateOne({ _id: user._id, timeZone: null }, { $set: { timeZone } });
+        }
+
         const token = await createAuthToken(
-            user._id.toString()
+            user._id.toString(), user.sessionVersion
         );
 
         const response = NextResponse.json(
@@ -61,6 +67,7 @@ export const POST = withErrorHandler(
                 message: "Login successful",
                 user: {
                     id: user._id.toString(),
+                    role: user.role ?? "user",
                     username: user.username,
                     email: user.email,
                 },

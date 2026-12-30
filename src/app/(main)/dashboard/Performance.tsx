@@ -1,41 +1,40 @@
-import { MobileSection } from "./MobileSection";
+import OriginMenu from "@/app/components/OriginMenu";
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, BookOpen, Clock3, Trophy, ChevronDown, ChevronRight, Layers, Lightbulb, Puzzle, ScanSearch, Swords } from "lucide-react";
+import { useAccess } from "@/app/AccessSession";
+import { TRIAL_ENDED_MESSAGE } from "@/types/access";
+import { LockKeyhole, ArrowUpRight, BookOpen, Clock3, Trophy, ChevronDown, ChevronRight, Layers, Lightbulb, Puzzle, ScanSearch, Swords } from "lucide-react";
 import type { DashboardData } from "@/app/api/dashboard/route";
 import type { Insights } from "@/backend/lib/training/insights";
 import { MoveQuality, panel, percentage } from "./Charts";
-import { Tactics } from "./Tactics";
+import { ReviewButton, Tactics, type Games } from "./Tactics";
 
 const heading = "flex items-center gap-2 text-sm font-semibold";
 const muted = "text-sm leading-relaxed text-muted";
 
-function Focus({ report }: { report: Insights }) {
+function Focus({ report, games }: { report: Insights; games: Games }) {
   const tactic = report.tactics.find((item) => item.missed);
-  const phases = report.phases.filter((phase) => phase.moves).sort((a, b) => a.accuracy! - b.accuracy!);
+  const limited = useAccess()?.limited;
+  const phases = limited ? [] : report.phases.filter((phase) => phase.moves).sort((a, b) => a.accuracy! - b.accuracy!);
   const weakest = phases[0];
   const strongest = phases.at(-1);
   const skill = report.skills[0];
   const priority = tactic ?? skill;
   return (
-    <section className={panel+" border-l-4 border-gold"}>
-      <h2 className="flex items-center gap-2 text-xs font-semibold tracking-widest text-gold uppercase"><Lightbulb size={15} />Next focus</h2>
+    <section className={panel}>
+      <h2 className="flex items-center gap-2 text-sm font-semibold"><Lightbulb className="text-gold" size={16} />Next focus</h2>
       {priority && <div className="mt-5">
-        <h3 className="font-semibold">{priority.label} <span className="text-xs font-medium text-gold-soft">
+        <h3 className="text-lg font-semibold tracking-tight">{priority.label} <span className="text-xs font-medium text-gold-soft">
           · {tactic ? tactic.missed + " missed" : skill.score + "/100"}
         </span></h3>
         <p className={muted + " mt-2.5"}>{priority.advice}</p>
-        {tactic && <button type="button" className="mt-4 inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-gold hover:underline"
-          onClick={() => {
-            const section = document.getElementById("tactics-" + tactic.type);
-            if (section instanceof HTMLDetailsElement) {
-              section.open = true;
-              section.querySelector<HTMLButtonElement>('[data-filter="All"]')?.click();
-              section.querySelector("summary")?.focus({ preventScroll: true });
-              section.scrollIntoView({ block: "start" });
-            }
-          }}>Review all {tactic.total} {tactic.total === 1 ? "chance" : "chances"} <ChevronRight size={13} /></button>}
+        {tactic && <ReviewButton category={tactic} games={games}
+          className="mt-3 inline-flex min-h-10 cursor-pointer items-center gap-1 text-sm font-semibold text-gold hover:underline">
+          {limited || tactic.events.length < tactic.total ? "Preview chances" :
+            "Review all " + tactic.total + (tactic.total === 1 ? " chance" : " chances")} <ChevronRight size={15} />
+        </ReviewButton>}
       </div>}
+      {!priority && !weakest && <p className="mt-4 text-sm text-muted">Review more games to get a recommendation.</p>}
       {weakest && <div className="mt-5 border-t border-border pt-5">
         <p className="text-xs font-semibold capitalize">{weakest.name} · {weakest.accuracy}% accuracy</p>
         <p className={muted + " mt-2.5"}>{weakest.advice}</p>
@@ -54,24 +53,24 @@ function Focus({ report }: { report: Insights }) {
   );
 }
 
-export function Practice({ report, data }: { report: Insights; data: DashboardData }) {
+export function Practice({ report, data }: { report: Insights; data: Pick<DashboardData, "pending" | "nextHouse" | "rating"> }) {
   return (
-    <section className={panel+" flex flex-wrap items-center justify-between gap-5"}>
+    <section className={panel+" @container w-full space-y-5"}>
       <div>
         <h2 className={heading}><Puzzle size={16} className="text-purple" />Practice from your games</h2>
-        <p className="mt-2 max-w-prose text-xs leading-relaxed text-muted">{data.pending ?
+        <p className="mt-2 text-xs leading-relaxed text-muted">{data.pending ?
           `${data.pending} currently queued · Next personal puzzle at practice stage ${data.nextHouse}` :
           "Personal puzzles appear at your rating level after three regular practice stages."}</p>
       </div>
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-4 max-sm:w-full max-sm:justify-between sm:gap-x-8">
+      <div className="grid w-full grid-cols-3 gap-x-2 gap-y-3 @min-[34rem]:grid-cols-[repeat(3,minmax(0,1fr))_auto] @min-[34rem]:gap-x-5">
         {[
           ["Current rating", data.rating], ["Solved · "+report.days+" days", report.personalSolved],
           ["First try, no hints", report.personalSolved ? report.firstTry + " / " + report.personalSolved : "—"],
-        ].map(([label, value]) => <div key={label}>
+        ].map(([label, value]) => <div key={label} className="flex flex-col justify-between">
           <p className="text-xs text-muted">{label}</p>
           <strong className="mt-1.5 block text-sm">{value}</strong>
         </div>)}
-        <Link href="/puzzles?tab=practice" className="flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-5 py-2 max-sm:w-full text-sm font-bold text-primary-foreground hover:brightness-110">
+        <Link href="/puzzles?tab=practice" className="col-span-full flex min-h-11 items-center justify-center gap-2 self-center rounded-xl bg-primary px-5 py-2 text-sm font-bold text-primary-foreground hover:brightness-110 @min-[34rem]:col-auto">
           Practice <ChevronRight size={14} />
         </Link>
       </div>
@@ -87,9 +86,15 @@ function Bar({ score }: { score: number | null }) {
 }
 
 function Phases({ report }: { report: Insights }) {
+  const locked = useAccess()?.limited || !report.phases.length;
   return (
     <section className={panel}>
       <h2 className={heading}><Layers className="text-purple" size={16} />Game phases</h2>
+      {locked ? <div className="mt-5 flex flex-col items-center gap-3 rounded-xl bg-background/60 px-4 py-8 text-center text-sm text-muted">
+        <LockKeyhole size={24} aria-hidden />
+        <strong>Game phases locked</strong>
+        <p>{TRIAL_ENDED_MESSAGE}</p>
+      </div> : <>
       <p className={muted + " mt-2.5"}>Accuracy weighted by moves. Open a phase to see its lowest-scoring game.</p>
       {report.phases.map((phase) => (
         <div key={phase.name} className="mt-6">
@@ -103,6 +108,7 @@ function Phases({ report }: { report: Insights }) {
           <Bar score={phase.accuracy} />
         </div>
       ))}
+      </>}
       <h3 className="mt-7 flex items-center gap-2 border-t border-border pt-6 text-xs font-semibold"><Swords size={14} className="text-purple" />Performance by color</h3>
       <div className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))] gap-3">
         {report.bySide.map((s) => <div key={s.side} className="rounded-xl bg-background/60 p-3.5 sm:p-4">
@@ -126,12 +132,12 @@ function Skills({ report }: { report: Insights }) {
     <section className={panel}>
       <h2 className={heading}><ScanSearch size={16} className="text-purple" />Positional skills</h2>
       <p className={muted + " mt-2.5"}>{report.skills.length
-        ? "Higher is better. Bars show 80–100, 60–79 and below 60 in green, purple and orange. Expand for practice tips."
+        ? "Scores out of 100, lowest first. Select a skill for a practice tip."
         : "No positional scores available for this period."}</p>
       {!report.skills.length && <Link className="text-purple underline" href="/games">Review another game →</Link>}
       {report.skills.map((skill) => (
         <details key={skill.label} className="group border-b border-border last:border-none">
-          <summary className="flex cursor-pointer list-none items-center gap-3 py-5 text-xs [&::-webkit-details-marker]:hidden">
+          <summary className="flex cursor-pointer list-none items-center gap-3 py-3.5 text-xs [&::-webkit-details-marker]:hidden">
             <div className="min-w-0 flex-1">
               <div className="mb-3 flex flex-wrap items-center gap-2">
                 <b className="font-semibold">{skill.label}</b>
@@ -142,7 +148,7 @@ function Skills({ report }: { report: Insights }) {
             </div>
             <ChevronDown size={14} className="text-muted group-open:rotate-180" />
           </summary>
-          {skill.details.length > 0 && <dl className="mb-4 grid grid-cols-1 gap-3 text-xs sm:grid-cols-2 lg:grid-cols-1 2xl:grid-cols-2">
+          {skill.details.length > 0 && <dl className="mb-4 grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
             {skill.details.map((item) => <div key={item.name} className="flex justify-between gap-1 rounded-lg bg-background/70 p-2">
               <dt className="text-muted">{item.name}</dt><dd className="font-semibold">{item.score}</dd>
             </div>)}
@@ -164,11 +170,11 @@ function Openings({ report }: { report: Insights }) {
       <h2 className={heading}><BookOpen size={16} className="text-purple" />Opening repertoire</h2>
       {first ? <>
         <p className={muted + " mt-2.5"}>Win rates use finished games. Open a report for your lowest accuracy game or study a position on the board.</p>
-        <label className="my-4 flex flex-wrap items-center gap-3">Rank by
-          <select value={sort} onChange={e => setSort(e.target.value as typeof sort)}>
-            <option value="errors">Most errors</option><option value="games">Most games</option><option value="accuracy">Highest accuracy</option>
-          </select>
-        </label>
+        <div className="my-4 flex flex-wrap items-center gap-3">Rank by
+          <OriginMenu label="Rank by" value={sort} options={["errors", "games", "accuracy"] as const}
+            format={key => ({ errors: "Most errors", games: "Most games", accuracy: "Highest accuracy" })[key]}
+            onSelect={setSort} className="w-48 max-w-full" />
+        </div>
         <div>
           <div className="sm:hidden">
             {rows.slice(0,limit).map(row => <details className="border-b border-border py-2" key={row.name}>
@@ -257,12 +263,21 @@ function Pressure({ report }: { report: Insights }) {
   );
 }
 
+export function Training({ report, data }: { report: Insights; data: DashboardData }) {
+  return <>
+    <Practice report={report} data={data} />
+    {report.games > 0 && <div className="grid items-start gap-5 sm:gap-6 lg:grid-cols-2">
+      <Focus report={report} games={new Map(data.recent.map(game => [game.id, game]))} />
+      <Skills report={report} />
+    </div>}
+  </>;
+}
+
 export default function Performance({ report, data, section }: {
   report: Insights;
-  data?: DashboardData;
+  data?: Pick<DashboardData, "recent">;
   section?: "Performance" | "Weaknesses";
 }) {
-  const games = new Map(data?.recent.map((game) => [game.id, game]));
   return (
     <>
       {section !== "Weaknesses" && <>
@@ -276,11 +291,7 @@ export default function Performance({ report, data, section }: {
           <MoveQuality report={report} />
         </div>
       </>}
-      {section !== "Performance" && <div className="grid items-start gap-5 sm:gap-6 lg:grid-cols-[minmax(0,1.55fr)_minmax(290px,1fr)]">
-        <div className="lg:col-start-2 lg:row-start-1"><Focus report={report}/></div>
-        <div className="lg:col-start-1 lg:row-span-2 lg:row-start-1"><Tactics report={report} games={games}/></div>
-        <div className="lg:col-start-2"><MobileSection title="Skill details and drills"><Skills report={report}/></MobileSection></div>
-      </div>}
+      {section !== "Performance" && <Tactics report={report} games={new Map(data?.recent.map(game => [game.id, game]))} />}
     </>
   );
 }

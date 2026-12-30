@@ -1,3 +1,4 @@
+import OriginMenu from "@/app/components/OriginMenu";
 import { useRef, useState, type PointerEvent } from "react";
 import { ChevronLeft, ChevronRight, GripHorizontal, MoveDiagonal2, RotateCcw, Send } from "lucide-react";
 import { buddyExamples } from "../buddyChat";
@@ -69,9 +70,8 @@ function Preview({ index }: { index: number }) {
         setTopic(next);
         setNext((next + 1) % prompts.length);
       }}>
-        <select aria-label="Sample message" value={next} onChange={e => setNext(Number(e.target.value))}>
-          {prompts.map((item, i) => <option value={i} key={item.key}>{item.text}</option>)}
-        </select>
+        <OriginMenu label="Sample message" className="min-w-0 flex-1" value={next}
+          options={prompts.map((_, i) => i)} format={i => prompts[i].text} onSelect={setNext} />
         <button aria-label="Send sample"><Send /></button>
       </form>
       <div className={s.resize} title="Resize chat" onPointerDown={e => start(e, true)}><MoveDiagonal2 /></div>

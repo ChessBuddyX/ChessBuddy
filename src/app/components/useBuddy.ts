@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { useAccess } from "../AccessSession";
 import { levels } from "./puzzles/village";
 import { loadRewardProgress } from "../useTheme";
 
-const key = "chessbuddy.buddy";
+import { buddyKey as key } from "../freePreferences";
 let temporary: string | undefined;
 
 export function availableBuddy(name: string, completed = 0) {
@@ -27,7 +28,12 @@ function subscribe(update: () => void) {
 }
 
 export function useBuddy() {
-  return useSyncExternalStore(subscribe, read, () => "ToT");
+  const saved = useSyncExternalStore(subscribe, read, () => "ToT");
+  const limited = useAccess()?.limited;
+  useEffect(() => {
+    if (limited && saved !== "ToT") selectBuddy("ToT");
+  }, [limited, saved]);
+  return limited === false ? saved : "ToT";
 }
 
 export function selectBuddy(name: string) {

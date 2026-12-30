@@ -1,7 +1,9 @@
 
+import { practiceAllowed } from "@/types/access";
+import { getAccess } from "@/backend/lib/access";
 import { NextResponse } from "next/server";
 import type { UserPuzzleProgress, PracticeBatchPuzzle } from "@/types/puzzle";
-import { LEVEL_SIZE as PRACTICE_BATCH_SIZE, levelFloor, planHouses } from "@/backend/lib/training/personal";
+import { housesSolved, LEVEL_SIZE as PRACTICE_BATCH_SIZE, levelFloor, planHouses } from "@/backend/lib/training/personal";
 import { DAYS, repetitionsOf } from "@/backend/lib/training/repetition";
 
 import { connectDB } from "@/backend/lib/mongodb";
@@ -193,11 +195,15 @@ async function createBatchResponse(
   const entries = catalog.slice(start, start + PRACTICE_BATCH_SIZE);
   // Browsing never replaces the active queue. Future levels only expose ratings.
   const locked = level > currentLevel;
-  const [puzzles, unassigned, due] = await Promise.all([
+  const [puzzles, unassigned, due, access] = await Promise.all([
     locked ? [] : getSavedPracticeBatch(progress, level),
     level === currentLevel ? findUnassignedReview(progress.userId) : undefined,
     level === currentLevel ? dueReviews(progress) : [],
+    getAccess(String(progress.userId)),
   ]);
+  const remaining = access.remaining?.practice;
+  const solved = housesSolved(queue);
+  const completed = puzzles.filter(puzzle => puzzle.completed).length;
 
   return NextResponse.json({
     success: true,
@@ -210,8 +216,11 @@ async function createBatchResponse(
     puzzleRating,
     lockedRatings: locked ? entries.map((entry) => entry.rating - 100) : [],
     assignedAt: level === currentLevel ? queue.assignedAt : null,
-    puzzles,
-    completedCount: puzzles.filter((puzzle) => puzzle.completed).length,
+    puzzles: puzzles.map((puzzle, i) => practiceAllowed(start + i, solved, remaining) ? puzzle : {
+      id: puzzle.id, databaseId: puzzle.databaseId, rating: puzzle.rating, completed: puzzle.completed,
+      themes: [], locked: true,
+    }),
+    completedCount: completed,
     totalCount: PRACTICE_BATCH_SIZE,
   });
 }

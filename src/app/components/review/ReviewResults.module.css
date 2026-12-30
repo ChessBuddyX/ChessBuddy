@@ -63,7 +63,7 @@
 .tabs button[aria-pressed=true] { box-shadow: var(--neo-inset); color: var(--primary); }
 .moves { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
 .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.inspector .filters select {
+.inspector .filters button[aria-haspopup="menu"] {
   min-width: 0;
   width: 100%;
   padding-inline: 10px;
@@ -114,7 +114,7 @@
 @container (width < 320px) {
   .header a span { display: none; }
   .filters { gap: 8px; }
-  .inspector .filters select { padding-inline: 6px; font-size: 12px; }
+  .inspector .filters button[aria-haspopup="menu"] { padding-inline: 6px; font-size: 12px; }
   .detail { padding: 14px; }
   .step { gap: 4px; }
   .step button:last-child { padding-inline: 10px; gap: 4px; }

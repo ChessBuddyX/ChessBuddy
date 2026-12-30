@@ -112,9 +112,8 @@
 .card[data-gallery] { padding: 3px; }
 .card[data-gallery] .picture { height: clamp(5rem, 25vw, 7.5rem); }
 .card[data-gallery] .copy { padding: .75rem .5rem; }
-.card[data-gallery] strong { font-size: 1rem; margin: .4rem 0; }
+.card[data-gallery] strong { font-size: 1rem; margin: .4rem 0 0; }
 .card[data-gallery] .rarity { font-size: .6rem; letter-spacing: .05em; gap: .2rem; flex-wrap: wrap; }
-.card[data-gallery] .sentence { font-size: .77rem; line-height: 1.4; }
 @media (width < 40rem) {
   .card[data-gallery] strong { font-size: .9rem; }
   .card[data-gallery] .rarity svg { display: none; }

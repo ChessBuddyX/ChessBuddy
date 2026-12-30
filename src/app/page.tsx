@@ -708,11 +708,12 @@ export default function Home() {
           </button>
           <nav
             id="home-menu"
+            style={{ transformOrigin: "calc(100% - 22px) top" }}
             popover="auto"
             ref={menuRef}
             aria-label="Primary sections"
             onClick={() => menuRef.current?.hidePopover()}
-            className="fixed inset-auto top-16 right-3 m-0 max-h-[calc(100dvh-5rem)] w-52 overflow-y-auto rounded-xl border border-border bg-surface p-2 shadow-xl lg:hidden *:flex *:min-h-11 *:w-full *:items-center *:px-3"
+            className="origin-popover fixed inset-auto top-16 right-3 m-0 max-h-[calc(100dvh-5rem)] w-52 overflow-y-auto rounded-xl border border-border bg-surface p-2 shadow-xl lg:hidden *:flex *:min-h-11 *:w-full *:items-center *:px-3"
           >
             {sectionLinks}
           </nav>

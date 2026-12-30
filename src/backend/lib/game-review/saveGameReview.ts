@@ -1,4 +1,5 @@
 
+import { getAccess, LimitError, recordActivity, reviewDay, withQuota } from "@/backend/lib/access";
 import mongoose from "mongoose";
 import { NextResponse } from "next/server";
 import { createHash } from "node:crypto";
@@ -6,7 +7,8 @@ import { z } from "zod";
 
 import { getMainline } from "@/backend/lib/games/getMainline";
 import { connectDB } from "@/backend/lib/mongodb";
-import { REVIEW_DEPTHS } from "./config";
+import { ADVANCED_LOCK_MESSAGE, ADVANCED_REVIEW_DEPTH, ANALYSIS_VERSION, REVIEW_DEPTHS } from "./config";
+import { lockedReport } from "./reportAccess";
 import { identifyOpening } from "@/backend/lib/openings/identifyOpening";
 import { syncPersonalPuzzles } from "@/backend/lib/training/syncPersonalPuzzles";
 import { puzzleChecksSchema } from "@/backend/lib/training/checkSchema";
@@ -561,6 +563,10 @@ export async function saveGameReview(
     }
 
     const data = parsed.data;
+    const access = await getAccess(user.userId);
+    if (access.limited && data.depth === ADVANCED_REVIEW_DEPTH) {
+      return NextResponse.json({ error: ADVANCED_LOCK_MESSAGE, message: ADVANCED_LOCK_MESSAGE }, { status: 403 });
+    }
 
     // ------------------------------------------
     // VERIFY MAINLINE SIGNATURE
@@ -702,6 +708,7 @@ export async function saveGameReview(
 
     const updateSet: Record<string, unknown> = {
       playerColor: data.playerColor,
+      breakdownLocked: access.limited,
       reviewedAt: new Date(),
       openingName: identifyOpening(mainline.positions.map((fen) => ({ fen })))?.name
         || game.metadata?.opening || null,
@@ -767,7 +774,7 @@ export async function saveGameReview(
 
     // Depth belongs to the result, never the lookup. Replace both players
     // and their coaching together only after the new analysis is complete.
-    const review = await GameReview.findOneAndUpdate(
+    const review = await withQuota(user.userId, "reviews", 1, async () => GameReview.findOneAndUpdate(
       {
         gameId: game._id,
         userId: user.userId,
@@ -779,11 +786,13 @@ export async function saveGameReview(
         runValidators: true,
         setDefaultsOnInsert: true,
       },
-    );
+    ), undefined, access);
 
     if (!review || review.playerColor !== data.playerColor || !review.reviewedAt) {
       throw new Error("The review did not persist its training fields.");
     }
+    const day = reviewDay(review);
+    if (day && review.analysisVersion === ANALYSIS_VERSION) await recordActivity(user.userId, day);
     let training = null;
     if (review.playerColor) {
       try {
@@ -793,8 +802,13 @@ export async function saveGameReview(
         console.error("Personal puzzle generation failed", error);
       }
     }
-    return NextResponse.json({ success: true, review, training });
+    return NextResponse.json({
+      success: true, review: access.limited ? lockedReport(review.toObject()) : review, training,
+    });
   } catch (error) {
+    if (error instanceof LimitError) {
+      return NextResponse.json({ error: error.message, message: error.message }, { status: error.statusCode });
+    }
     console.error("SAVE GAME REVIEW ERROR:", error);
 
     return NextResponse.json(

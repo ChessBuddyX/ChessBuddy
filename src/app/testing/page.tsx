@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { useMoveSound } from "@/app/hooks/chess/useMoveSound";
+import { playIllegalMoveSound, useMoveSound } from "@/app/hooks/chess/useMoveSound";
 import { Chess, type Square } from "chess.js";
 import { Chessboard, type PieceDropHandlerArgs } from "react-chessboard";
 import Engine from "../stockfish/engine";
@@ -60,7 +60,7 @@ export default function TestingPage() {
   }, [chessPosition, chessGame, engine]);
 
   function onPieceDrop({ sourceSquare, targetSquare }: PieceDropHandlerArgs) {
-    if (!targetSquare) return false;
+    if (!targetSquare || targetSquare === sourceSquare) return false;
 
     try {
       chessGame.move({
@@ -68,16 +68,16 @@ export default function TestingPage() {
         to: targetSquare,
         promotion: "q",
       });
-
-      setChessPosition(chessGame.fen());
-      engine.stop();
-      setPossibleMate("");
-      setBestLine("");
-
-      return true;
     } catch {
+      playIllegalMoveSound();
       return false;
     }
+
+    setChessPosition(chessGame.fen());
+    engine.stop();
+    setPossibleMate("");
+    setBestLine("");
+    return true;
   }
 
   const bestMove = bestLine.split(" ")[0];

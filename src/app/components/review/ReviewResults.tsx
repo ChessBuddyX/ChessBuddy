@@ -1,3 +1,4 @@
+import OriginMenu from "@/app/components/OriginMenu";
 import { useState } from "react";
 import Link from "next/link";
 import { Chess } from "chess.js";
@@ -109,16 +110,12 @@ export default function ReviewResults({ gameId, names, review, moves, current, j
       {view !== "Counts" ? (
         <section className={css.moves} aria-label="Review moves">
           <div className={css.filters}>
-            <select aria-label="Player" value={side} onChange={e => changeFilter(e.target.value, filter)}>
-              <option value="both">Both sides</option>
-              <option value="white">White</option>
-              <option value="black">Black</option>
-            </select>
-            <select aria-label="Move quality" value={filter} onChange={e => changeFilter(side, e.target.value as Filter)}>
-              <option value="errors">All errors</option>
-              <option value="all">All moves</option>
-              {CLASSIFICATIONS.map(key => <option key={key} value={key}>{key}</option>)}
-            </select>
+            <OriginMenu label="Player" value={side} options={["both", ...sides]}
+              format={key => key === "both" ? "Both sides" : key === "white" ? "White" : "Black"}
+              onSelect={key => changeFilter(key, filter)} />
+            <OriginMenu<Filter> label="Move quality" value={filter} options={["errors", "all", ...CLASSIFICATIONS]}
+              format={key => key === "errors" ? "All errors" : key === "all" ? "All moves" : key}
+              onSelect={key => changeFilter(side, key)} />
           </div>
 
           <div className={css.detail} aria-live="polite">

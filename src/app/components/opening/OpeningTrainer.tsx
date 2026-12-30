@@ -3,6 +3,8 @@
 import { useMediaQuery } from "@/app/hooks/useMediaQuery";
 import { useBoardViewport } from "@/app/hooks/useBoardViewport";
 import styles from "./Study.module.css";
+import { useAccess } from "@/app/AccessSession";
+import { TRIAL_ENDED_MESSAGE } from "@/types/access";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -217,9 +219,21 @@ interface OpeningTrainerProps {
   recommendations: BestAgainstRecommendation[];
   traps: OpeningTrap[];
   initialTab?: string;
+  starter?: boolean;
 }
 
-export default function OpeningTrainer({
+export default function OpeningTrainer(props: OpeningTrainerProps) {
+  const access = useAccess();
+  if (access?.limited && !props.starter) {
+    return <div className="p-8 text-center">
+      <p className="mb-3">This opening is locked. {TRIAL_ENDED_MESSAGE}</p>
+      <Link className="text-gold underline" href="/openings">See available openings</Link>
+    </div>;
+  }
+  return <Trainer {...props} />;
+}
+
+function Trainer({
   opening,
   recommendations,
   traps,
@@ -1538,11 +1552,12 @@ export default function OpeningTrainer({
               }}
             />
           </div>
-          {showOverview && (
             <div
+              hidden={!showOverview}
+              inert={!showOverview}
               role="dialog"
               aria-label={`${opening.name} overview and traits`}
-              className="absolute top-full right-0 z-40 mt-2 max-h-[64dvh] w-full overflow-y-auto max-w-2xl rounded-2xl border border-border bg-surface p-5 shadow-2xl shadow-black/50"
+              className="origin-disclosure origin-top-right absolute top-full right-0 z-40 mt-2 max-h-[64dvh] w-full overflow-y-auto max-w-2xl rounded-2xl border border-border bg-surface p-5 shadow-2xl shadow-black/50"
             >
               <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0 flex-1">
@@ -1584,7 +1599,6 @@ export default function OpeningTrainer({
                 <OpeningTraitBars traits={opening.traits} compact />
               </div>
             </div>
-          )}
         </div>
 
         {/* Main Workspace Grid */}

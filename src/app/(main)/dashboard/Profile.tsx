@@ -1,8 +1,6 @@
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import axios from "axios";
-import { CalendarDays, Check, ChevronDown, RefreshCw, Trophy } from "lucide-react";
-import { refreshPractice } from "@/app/hooks/review/verifyPuzzles";
+import { CalendarDays, Check, Trophy } from "lucide-react";
 import { achievementLabel } from "@/app/components/AchievementNotices";
 import { NotificationBadge } from "@/app/components/NotificationBadge";
 import type { DashboardData } from "@/app/api/dashboard/route";
@@ -14,67 +12,25 @@ import s from "./Profile.module.css";
 
 type Recent = DashboardData["recent"][number];
 
-function ReviewRow({ game, reload }: { game: Recent; reload: () => void }) {
-  const [draft, setSide] = useState<string>();
-  const side = draft ?? game.side ?? "";
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
-  const [failed, setFailed] = useState(false);
-  const changed = side !== (game.side ?? "");
-  async function update() {
-    setBusy(true);
-    setFailed(false);
-    try {
-      const { data } = await refreshPractice(game.id, side);
-      setMessage(side === "study" ? "Excluded from training." :
-        "Saved · " + data.summary.candidates + " qualifying positions.");
-      setSide(undefined);
-      reload();
-    } catch (error) {
-      setFailed(true);
-      setMessage(axios.isAxiosError(error) && error.response?.data?.message || "Could not update this review. Please retry.");
-    } finally { setBusy(false); }
-  }
+function ReviewRow({ game }: { game: Recent }) {
   const result = game.outcome && { wins: "Win", draws: "Draw", losses: "Loss" }[game.outcome];
-  return <details open={!game.side}>
-    <summary>
-      <strong>{game.opponent || game.title || "Untitled game"}</strong>
-      <span>{game.opening || dateLabel(game.day)}</span>
-      <b data-result={result}>{changed ? "Unsaved" : result ?? (game.side === "study" ? "Study" : "—")}</b>
-      <em>{game.accuracy == null ? "—" : game.accuracy.toFixed(1) + "%"}</em>
-      <ChevronDown size={16} />
-    </summary>
-    <div className={s.reviewControls}>
-      <Link href={"/games/" + game.id + "/review"}>
-        <strong>{game.title || "View game"} ↗</strong>
-        <small className="block text-muted">{dateLabel(game.day)} · Depth {game.depth}</small>
-      </Link>
-      <select aria-label={"Your side in " + game.title} value={side} disabled={busy}
-        onChange={e => { setSide(e.target.value); setMessage(""); }}>
-        <option value="" disabled>Choose side</option>
-        <option value="white">White</option><option value="black">Black</option><option value="study">Study only</option>
-      </select>
-      <div className="min-w-11">
-        {changed ? <button disabled={busy} className="rounded-lg bg-primary px-3 text-primary-foreground" onClick={update}>Save</button> :
-          game.side && game.side !== "study" && <button title="Regenerate puzzles" aria-label={"Regenerate puzzles for " + game.title}
-            className="grid size-11 place-items-center text-muted hover:text-gold" disabled={busy} onClick={update}>
-            <RefreshCw size={17} className={busy ? "motion-safe:animate-spin" : ""}/>
-          </button>}
-      </div>
-      {(busy || message) && <span role="status" className={failed ? "text-rose-300" : "text-green"}>
-        {busy ? "Checking saved positions…" : message}
-      </span>}
-    </div>
-  </details>;
+  return <Link className={s.reviewRow} href={"/games/" + game.id + "/review"} prefetch={false}>
+    <span className={s.matchup}>
+      <strong>{game.title || "Untitled game"}&nbsp;<span aria-hidden="true">↗</span></strong>
+      <small>{dateLabel(game.day)} · Depth {game.depth}</small>
+    </span>
+    <span className={s.opening}>{game.opening || "—"}</span>
+    <b data-result={result}>{result ?? (game.side === "study" ? "Study" : "—")}</b>
+    <em>{game.accuracy == null ? "—" : game.accuracy.toFixed(1) + "%"}</em>
+  </Link>;
 }
 
-function RecentReviews({ reviews, reload }: { reviews: Recent[]; reload: () => void }) {
+export function RecentReviews({ reviews }: { reviews: Recent[] }) {
   const [count, setCount] = useState(5);
   return <section id="reviews" className={s.recent}>
     <h4><CalendarDays size={17} />Recent reviews</h4>
     {reviews.length === 0 && <p>Review a game to see it here.</p>}
-    {reviews.some(game => !game.side) && <p>Choose your side to include your moves in personal stats and practice. Study only excludes a game from both.</p>}
-    {reviews.slice(0, count).map(game => <ReviewRow key={game.id} game={game} reload={reload} />)}
+    {reviews.slice(0, count).map(game => <ReviewRow key={game.id} game={game} />)}
     {reviews.length > count && <button className="mt-3 font-semibold text-purple" onClick={() => setCount(count + 10)}>
       Show more games · {reviews.length - count} remaining
     </button>}
@@ -116,13 +72,13 @@ export default function Profile({ data, days, reviews, unread, navigate, refresh
           : <Link key={name} href={href} data-done={done} aria-label={description}>{label}</Link>;
       })}
       <small>{data.due} puzzles due · {data.pending} in personal queue</small>
-      <button className={s.trainingLink} onClick={() => navigate("Training")}>Open training plan →</button>
+      <button className={s.trainingLink} onClick={() => navigate("Training")}>Open training →</button>
     </PracticeCard>}
   />;
   return <ProfileView
     player={{ username: data.username ?? "Player", role: data.role ?? "user", rating: data.rating, completedLevels: data.completedLevels }}
     report={report} activity={data.activity} changePeriod={value => navigate("Profile", value)} trophy={trophy}
-    practice={practice} reviews={<RecentReviews reviews={reviews} reload={refresh} />} focus={focus}
+    practice={practice} reviews={<RecentReviews reviews={reviews} />} focus={focus}
     empty={empty && <div className={s.empty}>{empty}</div>}
   />;
 }

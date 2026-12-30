@@ -1,7 +1,8 @@
 "use client";
 
+import OriginMenu from "@/app/components/OriginMenu";
 import { useRef, useState, type CSSProperties } from "react";
-import { ArrowRight, Check, ChevronDown, ChevronLeft, ChevronRight, LayoutDashboard, RotateCcw, Sparkle } from "lucide-react";
+import { ArrowRight, Check, ChevronLeft, ChevronRight, LayoutDashboard, RotateCcw, Sparkle } from "lucide-react";
 import { ChapterBadge } from "../components/puzzles/VillageCard";
 import { chapters } from "../components/puzzles/village";
 import { chapterThemes, themes } from "../themes";
@@ -80,18 +81,10 @@ export default function NotificationLab({ pageTheme }: { pageTheme: string }) {
           <div className={s.toolbar}>
             <div className={s.picker}>
               <button aria-label="Previous theme" onClick={() => step(-1)}><ChevronLeft size={18} /></button>
-              <label>
-                <select aria-label="Preview theme" value={selection} onChange={event => chooseTheme(event.target.value)}>
-                  <option value="">Page · {pageTheme}</option>
-                  <optgroup label="Standard themes">
-                    {themes.map(item => <option key={item.name}>{item.name}</option>)}
-                  </optgroup>
-                  <optgroup label="Chapter themes">
-                    {chapterThemes.map(item => <option key={item.name}>{item.name}</option>)}
-                  </optgroup>
-                </select>
-                <ChevronDown size={15} />
-              </label>
+              <OriginMenu label="Preview theme" value={selection} onSelect={chooseTheme}
+                options={["", ...themes.map(item => item.name), ...chapterThemes.map(item => item.name)]}
+                group={name => !name ? "" : themes.some(item => item.name === name) ? "Standard themes" : "Chapter themes"}
+                format={name => name || `Page · ${pageTheme}`} />
               <button aria-label="Next theme" onClick={() => step(1)}><ChevronRight size={18} /></button>
             </div>
             <button className={s.replay} aria-label="Replay notification" onClick={() => replay(n => n + 1)}>

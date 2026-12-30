@@ -2,14 +2,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { jwtVerify } from "jose";
 
-const AUTH_ROUTES = ["/login", "/signup"];
-
 export async function proxy(request: NextRequest) {
     const { pathname } = request.nextUrl;
+    // An otherwise valid JWT can belong to a session revoked by a password reset.
+    // Keep recovery and re-authentication accessible with that cookie.
+    if (pathname === "/forgot-password" || pathname === "/reset-password" || pathname === "/login") {
+        return NextResponse.next();
+    }
 
     const token = request.cookies.get("token")?.value;
 
-    const isAuthRoute = AUTH_ROUTES.includes(pathname);
+    const isAuthRoute = pathname === "/signup";
 
     // No token: allow auth pages, redirect protected pages.
     if (!token) {
@@ -44,7 +47,7 @@ export async function proxy(request: NextRequest) {
             throw new Error("Invalid authentication token");
         }
 
-        // Already authenticated users should not visit login/signup.
+        // Already authenticated users should not visit signup.
         if (isAuthRoute) {
             return NextResponse.redirect(
                 new URL("/", request.url)

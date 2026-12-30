@@ -1,6 +1,11 @@
 "use client";
 
+import OriginMenu from "@/app/components/OriginMenu";
 import { useState } from "react";
+import { LogOut } from "lucide-react";
+import { useAccess } from "@/app/AccessSession";
+import { apiFetch } from "@/app/clientRequests";
+import { FREE_CHOICES, TRIAL_DAYS, TRIAL_ENDED_MESSAGE } from "@/types/access";
 import { themes, chapterThemes } from "@/app/themes";
 import { chapters } from "@/app/components/puzzles/village";
 import { ChapterReward } from "@/app/components/chess/ChapterReward";
@@ -16,11 +21,32 @@ const panel = "min-w-0 rounded-xl bg-surface p-4 sm:p-5 xl:p-6";
 
 export default function SettingsPage() {
   const [tab, setTab] = useState("Themes");
+  const [logout, setLogout] = useState<"idle" | "pending" | "failed">("idle");
   const progress = useBuddyProgress(true);
+  const access = useAccess();
+
+  async function logOut() {
+    setLogout("pending");
+    try {
+      const response = await apiFetch("/api/auth/logout", { method: "POST" });
+      if (!response.ok) throw new Error("Logout failed");
+      window.location.replace("/login");
+    } catch {
+      setLogout("failed");
+    }
+  }
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5 px-4 py-6 text-sm sm:px-8">
-      <h1 className="text-xl font-bold sm:text-2xl">Settings</h1>
+    <div className="mx-auto max-w-6xl space-y-5 px-4 pt-3 pb-6 text-sm sm:px-8">
+      <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
+        <h1 className="text-xl font-bold sm:text-2xl">Settings</h1>
+        <button type="button" onClick={logOut} disabled={logout === "pending"}
+          className="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-xl bg-surface px-4 font-semibold text-foreground shadow-(--neo-small) transition-colors hover:text-primary active:shadow-(--neo-inset) disabled:cursor-wait disabled:opacity-60">
+          <LogOut size={17} aria-hidden="true" />
+          {logout === "pending" ? "Logging out…" : "Log out"}
+        </button>
+      </div>
+      {logout === "failed" && <p role="alert" className="text-right text-red-400">Couldn’t log out. Please try again.</p>}
       <div className="flex max-w-sm rounded-2xl p-1.5 shadow-(--neo-inset)" role="group" aria-label="Settings sections">
         {["Themes", "Buddies"].map(name => (
           <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}
@@ -29,6 +55,15 @@ export default function SettingsPage() {
           </button>
         ))}
       </div>
+      {access?.inTrial && <p className="text-sm text-muted">
+        <strong>Free trial · {access.activeDays} of {TRIAL_DAYS} active days</strong>{" "}
+        {access.activeDays === TRIAL_DAYS
+          ? "Today is your last trial day. Full access ends at midnight UTC."
+          : "Each UTC date with activity on your Activity Map counts once."}
+      </p>}
+      {access?.limited && <p className="text-sm text-muted">
+        {TRIAL_ENDED_MESSAGE} You can use ToT and the first three themes and piece options.
+      </p>}
       {tab === "Buddies" ? <BuddySettings {...progress} /> : <ThemeSettings {...progress} />}
     </div>
   );
@@ -40,6 +75,7 @@ const buddies = [
 ];
 
 function BuddySettings({ completed, failed, retry }: ReturnType<typeof useBuddyProgress>) {
+  const limited = useAccess()?.limited !== false;
   const saved = useBuddy();
   const active = availableBuddy(buddies.find(b => b.name === saved)?.name ?? "ToT", completed);
   const size = useToTSize();
@@ -66,7 +102,7 @@ function BuddySettings({ completed, failed, retry }: ReturnType<typeof useBuddyP
     {failed && <p role="alert">Couldn’t check achievements. <button className="text-gold underline" onClick={retry}>Try again</button></p>}
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {buddies.map(({ name, story }) => {
-        const locked = availableBuddy(name, completed) !== name;
+        const locked = (limited && name !== "ToT") || availableBuddy(name, completed) !== name;
         return <button key={name} disabled={locked} aria-label={name} aria-pressed={active === name}
           aria-describedby={name.replaceAll(" ", "-")} onClick={() => selectBuddy(name)}
           className={panel + " flex cursor-pointer flex-col items-center gap-2 text-center shadow-(--neo-small) aria-pressed:ring-2 aria-pressed:ring-primary disabled:cursor-not-allowed"}>
@@ -75,7 +111,7 @@ function BuddySettings({ completed, failed, retry }: ReturnType<typeof useBuddyP
           <span id={name.replaceAll(" ", "-")} className="flex flex-1 flex-col gap-3">
             <span className="text-muted">{story}</span>
             <span className="mt-auto font-semibold text-primary">{locked
-              ? completed === undefined && !failed ? "Checking achievement…" : "Locked · Earn The Eternal Pawn achievement"
+              ? limited ? "🔒 Locked" : completed === undefined && !failed ? "Checking achievement…" : "Locked · Earn The Eternal Pawn achievement"
               : active === name ? "Selected" : "Select"}</span>
           </span>
         </button>;
@@ -87,44 +123,42 @@ function BuddySettings({ completed, failed, retry }: ReturnType<typeof useBuddyP
 
 function ThemeSettings({ completed, failed, retry }: ReturnType<typeof useBuddyProgress>) {
   const { ready, theme, pieceTheme, setTheme, setChapterTheme, setPieceTheme } = useTheme();
+  const limited = useAccess()?.limited !== false;
   const rewards = chapterThemes.map(option => {
     const chapter = chapters.find(c => c.number === option.chapter)!;
-    return { option, last: chapter.last, locked: completed === undefined || completed < chapter.last };
+    return { option, last: chapter.last, locked: limited || completed === undefined || completed < chapter.last };
   });
-  const options = rewards.map(({ option, last, locked }) => (
-    <option key={option.name} value={option.name} disabled={locked}>
-      {option.name}{locked && ` · Level ${last}`}
-    </option>
-  ));
+  const chapterNames = rewards.map(r => r.option.name);
+  const reward = (name: string) => rewards.find(r => r.option.name === name);
   const unlocked = (name: string) => rewards.find(r => r.option.name === name && !r.locked)?.option;
+  const describe = (name: string) => {
+    const item = reward(name);
+    return item?.locked && !limited ? `${name} · Level ${item.last}` : name;
+  };
   return (
     <>
       <section className={panel + " grid gap-4 sm:grid-cols-2"} aria-label="Appearance">
-        <label className="grid gap-2 font-semibold">
+        <div className="grid min-w-0 gap-2 font-semibold">
           Theme
-          <select className="w-full min-w-0" disabled={!ready} value={theme.name} onChange={event => {
-            const name = event.target.value;
-            const standard = themes.find(option => option.name === name);
-            if (standard) setTheme(standard);
-            else setChapterTheme(unlocked(name));
-          }}>
-            <optgroup label="Standard themes">
-              {themes.map(option => <option key={option.name} value={option.name}>{option.name}</option>)}
-            </optgroup>
-            <optgroup label="Chapter themes">{options}</optgroup>
-          </select>
-        </label>
-        <label className="grid gap-2 font-semibold">
+          <OriginMenu label="Theme" disabled={!ready} value={theme.name}
+            options={[...themes.map(item => item.name), ...chapterNames]}
+            format={describe} group={name => reward(name) ? "Chapter themes" : "Standard themes"}
+            isLocked={name => reward(name)?.locked ?? (limited && themes.findIndex(item => item.name === name) >= FREE_CHOICES)}
+            onSelect={name => {
+              const standard = themes.find(option => option.name === name);
+              if (standard) setTheme(standard);
+              else setChapterTheme(unlocked(name));
+            }} />
+        </div>
+        <div className="grid min-w-0 gap-2 font-semibold">
           Chess pieces
-          <select className="w-full min-w-0" disabled={!ready} value={pieceTheme?.name ?? ""}
-            onChange={event => setPieceTheme(sets.find(set => set.name === event.target.value) ?? unlocked(event.target.value))}>
-            <option value="">Standard pieces</option>
-            <optgroup label="Piece sets">
-              {sets.map(set => <option key={set.name} value={set.name}>{set.name}</option>)}
-            </optgroup>
-            <optgroup label="Chapter pieces">{options}</optgroup>
-          </select>
-        </label>
+          <OriginMenu label="Chess pieces" disabled={!ready} value={pieceTheme?.name ?? ""}
+            options={["", ...sets.map(set => set.name), ...chapterNames]}
+            format={name => name ? describe(name) : "Standard pieces"}
+            group={name => !name ? "" : reward(name) ? "Chapter pieces" : "Piece sets"}
+            isLocked={name => reward(name)?.locked ?? (limited && sets.findIndex(set => set.name === name) + 1 >= FREE_CHOICES)}
+            onSelect={name => setPieceTheme(sets.find(set => set.name === name) ?? unlocked(name))} />
+        </div>
         {pieceTheme && "Art" in pieceTheme && (
           <div className="grid grid-cols-6 overflow-hidden rounded-xl sm:col-span-2 sm:mx-auto sm:w-96" role="img" aria-label={pieceTheme.name + " pieces"}>
             {[...kinds, ...kinds.map(kind => kind.toLowerCase())].map((code, i) => (
@@ -137,7 +171,7 @@ function ThemeSettings({ completed, failed, retry }: ReturnType<typeof useBuddyP
       </section>
       <section className={panel} aria-labelledby="chapter-themes">
         <h2 id="chapter-themes" className="font-semibold">Chapter themes &amp; pieces</h2>
-        <p className="mt-1 text-sm text-muted">Finish a chapter to unlock its board theme and pieces. Mix any two sets or select a checked option to restore your defaults on this device.</p>
+        {!limited && <p className="mt-1 text-sm text-muted">Finish a chapter to unlock its board theme and pieces. Mix any two sets or select a checked option to restore your defaults on this device.</p>}
         {failed ? (
           <p role="alert" className="mt-4">Couldn’t check chapter rewards. <button className="text-gold underline"
             onClick={retry}>Try again</button></p>

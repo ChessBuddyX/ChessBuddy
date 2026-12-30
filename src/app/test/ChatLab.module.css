@@ -1,5 +1,5 @@
 .tools { display:flex; align-items:center; justify-content:space-between; color:var(--sub); font-size:13px; }
-.tools button, .person button, .compose button { background:var(--base); box-shadow:var(--key); color:var(--accent); border-radius:99px; padding:9px; }
+.tools button, .person button, .compose > button { background:var(--base); box-shadow:var(--key); color:var(--accent); border-radius:99px; padding:9px; }
 .tools button { padding-inline:15px; }
 .stage { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:32px; padding:68px 12px 58px; overflow:clip; }
 .slot { position:relative; height:424px; }
@@ -28,7 +28,7 @@
 .compose { display:flex; align-items:center; gap:8px; box-shadow:var(--well); border-radius:50px; padding:8px 9px 8px 15px; margin-top:12px; }
 .compose select { flex:1; min-width:0; font-size:13px; cursor:pointer; text-overflow:ellipsis; }
 .compose option { background:var(--base); }
-.compose button { background:var(--accent); color:var(--primary-foreground); }
+.compose > button { background:var(--accent); color:var(--primary-foreground); }
 .resize { position:absolute; right:4px; bottom:0; width:34px; height:32px; justify-content:center; cursor:nwse-resize; color:var(--sub); }
 .box[data-design="1"] { border-radius:22px; border:1px solid var(--rule); }
 .box[data-design="1"] .portrait { border-radius:25px; background:var(--tint); box-shadow:var(--well); }

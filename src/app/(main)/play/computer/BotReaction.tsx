@@ -1,3 +1,4 @@
+import { apiFetch } from "@/app/clientRequests";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { RotateCcw, Volume2, VolumeX } from "lucide-react";
 import { bots } from "@/lib/bots";
@@ -11,6 +12,7 @@ function Speech({ index, reaction }: { index: number; reaction: Reaction }) {
   const [muted, mute] = useState(() => localStorage.getItem("reef-muted") === "yes");
   const [retry, replay] = useState(0);
   const [failed, fail] = useState(false);
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     const player = audio.current!;
@@ -20,11 +22,12 @@ function Speech({ index, reaction }: { index: number; reaction: Reaction }) {
     let url: string | undefined;
     async function speak() {
       fail(false);
+      setLoading(true);
       try {
         if (reaction.mood === "ready" && reaction.text === greetings[bots[index].id]) {
           player.src = "/reef/" + bots[index].id + ".mp3";
         } else {
-          const response = await fetch("/api/games/voice", {
+          const response = await apiFetch("/api/games/voice", {
             method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ bot: index, text: reaction.text }), signal,
           });
@@ -37,6 +40,8 @@ function Speech({ index, reaction }: { index: number; reaction: Reaction }) {
         await player.play();
       } catch {
         if (!signal.aborted) fail(true);
+      } finally {
+        if (!signal.aborted) setLoading(false);
       }
     }
     const timer = window.setTimeout(speak, 0);
@@ -52,8 +57,16 @@ function Speech({ index, reaction }: { index: number; reaction: Reaction }) {
 
   return <div className={styles.controls}>
     <audio ref={audio} />
-    {!muted && <button type="button" title={failed ? "Retry voice" : "Replay voice"}
-      aria-label={failed ? "Retry voice" : "Replay voice"} onClick={() => replay(n => n + 1)}>
+    {!muted && <button type="button" disabled={loading} title={failed ? "Retry voice" : "Replay voice"}
+      aria-label={failed ? "Retry voice" : "Replay voice"} onClick={() => {
+        const player = audio.current;
+        if (failed || !player?.src) {
+          replay(n => n + 1);
+          return;
+        }
+        player.currentTime = 0;
+        void player.play().catch(() => fail(true));
+      }}>
       {failed ? "Retry" : <RotateCcw size={14} />}
     </button>}
     <button type="button" aria-label={muted ? "Unmute bot" : "Mute bot"} onClick={() => {

@@ -4,6 +4,7 @@ import { useCallback, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Timer, Zap, Clock3, Swords, Infinity as Unlimited } from "lucide-react";
 import { bots, minutes, type Format, type Setup, type Side } from "@/lib/bots";
+import { playBotStartSound } from "@/app/hooks/chess/useMoveSound";
 import Portrait from "./Portrait";
 import Match from "./Match";
 import { MasteryPanel, useMastery } from "@/app/components/BotMastery";
@@ -28,6 +29,7 @@ export default function Computer({ portraits }: { portraits: string[] }) {
     window.scrollTo({ top: 0, behavior: "instant" });
     setMatch({ bot, format, id: crypto.randomUUID(), started: Date.now(), opening: nextGreeting(bot),
       side: side === "random" ? Math.random() < .5 ? "white" : "black" : side });
+    playBotStartSound();
   }
   if (match) return <Match key={match.id} setup={match} source={portraits[match.bot]} leave={leave} rematch={start} />;
   return <div className="mx-auto max-w-4xl px-3 py-3 sm:px-8 sm:py-7">

@@ -42,13 +42,15 @@ function SplitHandle() {
   const handle = useRef<HTMLDivElement>(null);
   const drag = useRef<{id: number; offset: number} | null>(null);
   const across = useMediaQuery("(orientation: landscape)");
-  const [value, setValue] = useState(() => {
+  const initial = across ? 55 : 72;
+  const [custom, setCustom] = useState(() => {
     try {
       const saved = Number(localStorage.getItem(splitKey));
       if (saved >= 35 && saved <= 75) return saved;
     } catch { /* Storage is optional. */ }
-    return 55;
+    return undefined;
   });
+  const value = custom ?? initial;
 
   // Resize just the grid, without rerendering the board on every pointer move.
   useLayoutEffect(() => {
@@ -57,10 +59,13 @@ function SplitHandle() {
 
   function resize(percent: number, commit = false) {
     const bounded = Math.max(35, Math.min(75, Math.round(percent)));
-    const next = commit && Math.abs(bounded - 55) <= 2 ? 55 : bounded;
-    setValue(next);
+    const next = bounded === initial ? undefined : bounded;
+    setCustom(next);
     if (commit) {
-      try { localStorage.setItem(splitKey, String(next)); } catch { /* Keep the in-memory size. */ }
+      try {
+        if (next === undefined) localStorage.removeItem(splitKey);
+        else localStorage.setItem(splitKey, String(next));
+      } catch { /* Keep the in-memory size. */ }
     }
   }
 
@@ -92,7 +97,7 @@ function SplitHandle() {
         drag.current = null;
         resize(value, true);
       }}
-      onDoubleClick={() => resize(55, true)}>
+      onDoubleClick={() => resize(initial, true)}>
       <GripHorizontal size={18} />
     </div>
   );
@@ -131,7 +136,7 @@ export default function MobileChessWorkspace({
   const status = game.isCheckmate ? "Checkmate" : game.isDraw ? "Draw" :
     game.isCheck ? turn + " in check" : turn + " to move";
 
-  // Keep the shared menu and chat launchers accessible without a second header.
+  // Scope the mobile navigation and chat placement to this workspace.
   useLayoutEffect(() => {
     const root = document.documentElement;
     root.classList.add(styles.mobileGame);

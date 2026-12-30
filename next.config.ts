@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // Keep the idle Next.js badge off the fixed mobile menu and board tabs.
+  devIndicators: false,
   cacheComponents: true,
   reactStrictMode: false,
   partialPrefetching: true,

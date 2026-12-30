@@ -345,8 +345,13 @@ export interface PlayerReview {
   accuracy: number;
   counts: ClassificationCounts;
   phases: PlayerPhaseReview;
-   analysis: GameAnalysisBreakdown;
+  analysis: GameAnalysisBreakdown;
 }
+
+export type ReportPlayer = Omit<PlayerReview, "analysis"> & {
+  analysis?: GameAnalysisBreakdown;
+  puzzleNodeIds?: string[];
+};
 
 // ─── Pawn structure analysis ─────────────────────────────────
 
@@ -419,6 +424,8 @@ export type ReviewSide = "white" | "black" | "study";
 export interface GameReview {
   playerColor?: ReviewSide;
   reviewedAt?: Date;
+  // Only reviews saved after trial expiry carry this restriction. Legacy reviews remain open.
+  breakdownLocked?: boolean;
   openingName?: string;
   gameId: Types.ObjectId;
   userId: Types.ObjectId;

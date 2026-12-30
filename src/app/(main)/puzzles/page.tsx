@@ -1,7 +1,8 @@
 "use client";
 
+import { Allowance, refreshAccess, refreshActivity, useAccess } from "@/app/AccessSession";
 import styles from "./Puzzles.module.css";
-import axios from "axios";
+import { api } from "@/app/apiClient";
 import Link from "next/link";
 import { Chess, type Square } from "chess.js";
 import {
@@ -77,6 +78,10 @@ function analysisQuery(puzzle: PuzzleData, side: "white" | "black") {
 function PuzzlesPageContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
+  const access = useAccess();
+  const practiceLeft = access?.remaining?.practice;
+  const windowKey = access && (access.limited ? access.period : "unlimited");
+  const previousWindow = useRef(windowKey);
 
   const requestedTab: MainTab =
     searchParams.get("tab") === "practice" ? "practice" : "daily";
@@ -99,7 +104,7 @@ function PuzzlesPageContent() {
   const [loadingNext, setLoadingNext] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [practicePuzzles, setPracticePuzzles] = useState<PracticeBatchPuzzle[]>(
+  const [practicePuzzles, setPracticePuzzles] = useState<PracticeBatchResponse["puzzles"]>(
     [],
   );
 
@@ -297,7 +302,7 @@ function PuzzlesPageContent() {
       setLoading(true);
       setError(null);
 
-      const { data } = await axios.get<PuzzleData>("/api/puzzles/daily");
+      const { data } = await api.get<PuzzleData>("/api/puzzles/daily");
 
       if (requestVersion !== puzzleLoadVersionRef.current) {
         return;
@@ -338,7 +343,7 @@ function PuzzlesPageContent() {
     setVillageError(null);
 
     try {
-      const { data } = await axios.get<PracticeBatchResponse>("/api/puzzles/next", {
+      const { data } = await api.get<PracticeBatchResponse>("/api/puzzles/next", {
         params: { level: requestedLevel },
       });
       if (requestVersion !== puzzleLoadVersionRef.current) return;
@@ -397,7 +402,7 @@ function PuzzlesPageContent() {
 
       if (entry.completed) {
         houseStatus = "completed";
-      } else if (index === firstUncompletedIndex) {
+      } else if (!entry.locked && practiceLeft !== 0 && index === firstUncompletedIndex) {
         houseStatus = "unlocked";
       } else {
         houseStatus = "locked";
@@ -407,6 +412,7 @@ function PuzzlesPageContent() {
         puzzleId: entry.databaseId,
         position: houseOffset + index,
         status: houseStatus,
+        replayLocked: entry.completed && entry.locked,
         personal: Boolean(entry.personal),
         rating: entry.rating,
         themes: entry.themes,
@@ -428,7 +434,7 @@ function PuzzlesPageContent() {
       : null;
 
   const canGoToNextPuzzle =
-    nextPracticeEntry !== null && nextPracticeEntry.status !== "locked";
+    nextPracticeEntry !== null && !nextPracticeEntry.replayLocked && nextPracticeEntry.status !== "locked";
 
   // --------------------------------------------------
   // SELECT PRACTICE HOUSE
@@ -436,13 +442,13 @@ function PuzzlesPageContent() {
 
   const handlePracticePuzzle = useCallback(
     (entry: VillagePuzzle | PracticeBatchPuzzle) => {
-      if ("status" in entry && entry.status === "locked") return;
+      if ("status" in entry && (entry.status === "locked" || entry.replayLocked)) return;
 
       const selected = "reviewDay" in entry && entry.reviewDay ? entry : practicePuzzles.find(
         (item) => "puzzleId" in entry && item.databaseId === entry.puzzleId,
       );
 
-      if (!selected) return;
+      if (!selected || selected.locked) return;
 
       puzzleLoadVersionRef.current += 1;
 
@@ -493,7 +499,7 @@ function PuzzlesPageContent() {
     try {
       const moves = chessRef.current?.history({ verbose: true }).map((m) => m.lan);
       await scheduledRef.current;
-      const { data } = await axios.post<DailyCompleteResponse>(
+      const { data } = await api.post<DailyCompleteResponse>(
         "/api/puzzles/daily/complete",
         {
           puzzleId: completedPuzzleId,
@@ -509,6 +515,7 @@ function PuzzlesPageContent() {
         throw new Error(data.message || "Daily completion was not confirmed.");
       }
 
+      if (!data.alreadyCompleted) void refreshActivity();
       setPuzzleCompleted(true);
 
       setPuzzle((currentPuzzle) => {
@@ -536,7 +543,12 @@ function PuzzlesPageContent() {
 
       console.error("Unable to save daily puzzle completion:", saveError);
 
-      setStatus("Puzzle solved, but saving failed. Please try again.");
+      if (api.isAxiosError(saveError) && saveError.response?.status === 429) {
+        void refreshAccess();
+        setStatus(saveError.response.data.message);
+      } else {
+        setStatus("Puzzle solved, but saving failed. Please try again.");
+      }
     }
   }, [puzzle, puzzleCompleted]);
 
@@ -570,13 +582,14 @@ function PuzzlesPageContent() {
       if (puzzle.reviewDay) {
         if (scheduled === false) throw new Error("Review scheduling failed");
         if (!scheduled) {
-          await axios.post("/api/puzzles/repetition", { puzzleId: completedPuzzleId, mode: "recall", moves });
+          await api.post("/api/puzzles/repetition", { puzzleId: completedPuzzleId, mode: "recall", moves });
+          void refreshActivity();
         }
         setPuzzleCompleted(true);
         setStatus(scheduled ? "Practice again tomorrow." : "Review complete. Your schedule is updated.");
         return;
       }
-      const { data } = await axios.post<PuzzleCompleteResponse>(
+      const { data } = await api.post<PuzzleCompleteResponse>(
         `/api/puzzles/${completedPuzzleId}/complete`,
         { moves, attempts, hints },
       );
@@ -588,6 +601,7 @@ function PuzzlesPageContent() {
       const completedAt =
         data.progress?.completedAt ?? new Date().toISOString();
 
+      if (!data.alreadyCompleted) void refreshActivity();
       setPuzzleCompleted(true);
 
       if (data.milestone && !data.alreadyCompleted) {
@@ -600,7 +614,7 @@ function PuzzlesPageContent() {
       }
       setPracticePuzzles((current) =>
         current.map((entry) =>
-          entry.databaseId === completedPuzzleId
+          !entry.locked && entry.databaseId === completedPuzzleId
             ? {
                 ...entry,
                 completed: true,
@@ -668,20 +682,22 @@ function PuzzlesPageContent() {
   useEffect(() => {
     const changed = previousReviews.current !== finishedReviews;
     previousReviews.current = finishedReviews;
-    if (requestedTab !== "practice" || !finishedReviews || !changed) return;
+    const reset = previousWindow.current && previousWindow.current !== windowKey;
+    previousWindow.current = windowKey;
+    if (requestedTab !== "practice" || !(reset || (finishedReviews && changed))) return;
     const controller = new AbortController();
-    axios.get<PracticeBatchResponse>("/api/puzzles/next", {
+    api.get<PracticeBatchResponse>("/api/puzzles/next", {
       params: { level: requestedLevel }, signal: controller.signal,
     }).then(({ data }) => {
       setPracticePuzzles((current) => {
         if (!current.length || current[0].databaseId !== data.puzzles[0]?.databaseId) return current;
-        return data.puzzles.map((item, i) => current[i]?.completed ? current[i] : item);
+        return data.puzzles.map((item, i) => !reset && current[i]?.completed ? current[i] : item);
       });
     }).catch((error) => {
       if (!controller.signal.aborted) console.error("Unable to refresh personal puzzles", error);
     });
     return () => controller.abort();
-  }, [finishedReviews, requestedLevel, requestedTab]);
+  }, [finishedReviews, requestedLevel, requestedTab, windowKey]);
   // --------------------------------------------------
   // RETRY
   // --------------------------------------------------
@@ -953,8 +969,11 @@ function PuzzlesPageContent() {
           if (!scheduledRef.current) {
             const moves = [...chess.history({ verbose: true }).map((m) => m.lan), playedUci];
             const body = { puzzleId: puzzle._id, moves, mode: puzzle.reviewDay ? "recall" : activePuzzleKindRef.current };
-            scheduledRef.current = axios.post("/api/puzzles/repetition", body, { fetchOptions: { keepalive: true } })
-              .then(() => true).catch(() => {
+            scheduledRef.current = api.post("/api/puzzles/repetition", body, { fetchOptions: { keepalive: true } })
+              .then(() => {
+                if (body.mode === "recall") void refreshActivity();
+                return true;
+              }).catch(() => {
                 if (chessRef.current === chess) {
                   setStatus("Incorrect move. Could not schedule a review. Check your connection and retry.");
                   scheduledRef.current = null;
@@ -1201,6 +1220,7 @@ function PuzzlesPageContent() {
 
         {activeTab === "practice" && !isPracticeBoard && (
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+            <Allowance feature="practice" />
             {!!levelInfo.due?.length && !villageLoading && !villageError && (
               <div className="mb-2 flex shrink-0 items-center justify-between gap-2 rounded-xl border border-gold/30 bg-gold/5 px-4 py-2">
                 <div className="text-xs">
@@ -1384,6 +1404,7 @@ function PuzzlesPageContent() {
                         </Link>
                       </div>
                       {puzzle.reviewDay && <p className="mb-2 text-xs font-semibold text-gold">Spaced review · Day {puzzle.reviewDay}</p>}
+                      {isPracticeBoard && currentPracticeIndex >= 0 && <Allowance feature="practice" />}
                       {isPracticeBoard && currentPracticeIndex >= 0 && (
                         <p className={styles.location}>
                           <House size={16} /> Level {level} · {levels[level - 1].name} <span>/</span> House {houseOffset + currentPracticeIndex + 1}
@@ -1600,8 +1621,8 @@ function PuzzlesPageContent() {
 
                           {!puzzle.reviewDay && !canGoToNextPuzzle && nextPracticeEntry && (
                             <p className="text-center text-xs text-muted">
-                              Complete the current journey puzzle to unlock the
-                              next house.
+                              {practiceLeft === 0 ? "Your next puzzle unlocks at 8 PM." :
+                                "Complete the current puzzle to unlock the next house."}
                             </p>
                           )}
                           <button type="button" onClick={() => {

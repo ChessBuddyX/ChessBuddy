@@ -1,8 +1,10 @@
 
 "use client";
 
-import { Suspense, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useState, type ReactNode } from "react";
+import { installButtonGuard } from "./buttonGuard";
 import { ReviewManagerProvider } from "@/app/providers/ReviewManagerProvider";
+import { AccessSession } from "./AccessSession";
 import { ThemeSession } from "./useTheme";
 import { ToTReactionContext } from "./components/useToTReaction";
 import type { MascotMood } from "./components/ToTMascot";
@@ -15,6 +17,7 @@ export default function Providers({
   children: ReactNode;
 }) {
   const [mood, setMood] = useState<MascotMood>("idle");
+  useEffect(installButtonGuard, []);
   useBoardAudio();
   return (
     <ReviewManagerProvider>
@@ -22,6 +25,7 @@ export default function Providers({
         {children}
       </ToTReactionContext.Provider>
       <Suspense fallback={null}>
+        <AccessSession />
         <ThemeSession />
         <ToTChat mood={mood} />
       </Suspense>

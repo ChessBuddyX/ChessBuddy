@@ -22,9 +22,9 @@ export default function PuzzleHouse({
 }: PuzzleHouseProps) {
   const active = entry.status === "unlocked";
   const completed = entry.status === "completed";
-  const locked = entry.status === "locked";
-  const label = completed ? "Replay" : locked ? "Locked" : "Continue";
-  const Icon = completed ? Check : locked ? Lock : Star;
+  const locked = entry.status === "locked" || entry.replayLocked;
+  const label = locked ? "Locked" : completed ? "Replay" : "Continue";
+  const Icon = locked ? Lock : completed ? Check : Star;
   const color = completed
     ? "text-green"
     : locked
@@ -37,7 +37,7 @@ export default function PuzzleHouse({
       disabled={locked}
       onClick={onClick}
       aria-current={active ? "step" : undefined}
-      aria-label={`House ${entry.position + 1}, ${completed ? "completed, replay" : label}${entry.personal ? ", your game, estimated rating " + entry.rating : entry.rating > 0 ? ", rating " + entry.rating : ""}`}
+      aria-label={`House ${entry.position + 1}, ${completed ? "completed, " + label.toLowerCase() : label}${entry.personal ? ", your game, estimated rating " + entry.rating : entry.rating > 0 ? ", rating " + entry.rating : ""}`}
       className={`${styles.house} flex w-36 shrink-0 flex-col items-center rounded-2xl disabled:cursor-not-allowed ${color}`}
     >
       <PuzzleHouseArt index={level - 1} status={artStatus[entry.status]} />

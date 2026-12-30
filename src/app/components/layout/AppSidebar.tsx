@@ -171,8 +171,10 @@ function NavigationTarget({
           const panel = menu.current;
           if (!panel) return;
           const rect = event.currentTarget.getBoundingClientRect();
-          panel.style.left = `${rect.right + 16}px`;
-          panel.style.top = `${Math.max(8, Math.min(rect.top - 6, window.innerHeight - 108))}px`;
+          const top = Math.max(8, Math.min(rect.top - 6, window.innerHeight - 108));
+          panel.style.left = `${Math.min(rect.right + 16, window.innerWidth - 184)}px`;
+          panel.style.top = `${top}px`;
+          panel.style.transformOrigin = `left ${rect.top + rect.height / 2 - top}px`;
         }}
       >
         {children}
@@ -182,7 +184,7 @@ function NavigationTarget({
         id={menuId}
         popover="auto"
         aria-label="Puzzle modes"
-        className="fixed inset-auto m-0 w-44 rounded-xl border border-border bg-surface p-1.5 text-foreground shadow-xl shadow-black/40"
+        className="origin-popover fixed inset-auto m-0 w-44 rounded-xl border border-border bg-surface p-1.5 text-foreground shadow-xl shadow-black/40"
       >
         {[
           { tab: "daily", label: "Daily", icon: CalendarDays },

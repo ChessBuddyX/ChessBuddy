@@ -1,5 +1,6 @@
 ﻿"use client";
 
+import OriginMenu from "@/app/components/OriginMenu";
 import { useState } from "react";
 import { ChevronLeft, ChevronRight, Play } from "lucide-react";
 import {
@@ -27,19 +28,13 @@ export default function OpeningBestAgainstPanel({
 
   return (
     <div className={css.panel}>
-      <label className={css.row}>
+      <div className={css.row}>
         <strong>Against {openingName}</strong>
-        <select aria-label="Filter counters by tag" value={tag} onChange={event => {
-          setTag(event.target.value as typeof tag);
-          setIndex(0);
-        }}>
-          <option value="all">All ({recommendations.length})</option>
-          {ALL_RECOMMENDATION_TAGS.map(t => {
-            const count = recommendations.filter(r => r.tags.includes(t)).length;
-            return count ? <option key={t} value={t}>{t} ({count})</option> : null;
-          })}
-        </select>
-      </label>
+        <OriginMenu<typeof tag> label="Filter counters by tag" value={tag} className="min-w-0 max-w-[48%]"
+          options={["all", ...ALL_RECOMMENDATION_TAGS.filter(t => recommendations.some(r => r.tags.includes(t)))]}
+          format={t => t === "all" ? `All (${recommendations.length})` : `${t} (${recommendations.filter(r => r.tags.includes(t)).length})`}
+          onSelect={t => { setTag(t); setIndex(0); }} />
+      </div>
       {rec ? <>
         <div className={css.row}>
           <h3 aria-live="polite">{rec.recommendedName}</h3>

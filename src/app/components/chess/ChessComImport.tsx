@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import axios from "axios";
+import { api } from "@/app/apiClient";
 import { Download, Globe2, LoaderCircle, Search } from "lucide-react";
 import type { ChessComList, GameLimit } from "@/types/chess/chesscom";
 import ChessComGames from "./ChessComGames";
+import { Allowance, refreshAccess, useAccess } from "@/app/AccessSession";
 import GameImportDialog from "./GameImportDialog";
 
 const endpoint = "/api/games/chesscom";
@@ -12,10 +13,11 @@ const button = "inline-flex min-h-10 cursor-pointer items-center justify-center 
 type ImportResult = { imported: number; skipped: number; failed: string[] };
 
 function message(error: unknown) {
-  return axios.isAxiosError(error) && error.response?.data?.message || "Unable to load games. Please try again.";
+  return api.isAxiosError(error) && error.response?.data?.message || "Unable to load games. Please try again.";
 }
 
 export default function ChessComImport({ onImported }: { onImported: () => Promise<void> }) {
+  const remaining = useAccess()?.remaining?.imports;
   const dialog = useRef<HTMLDialogElement>(null);
   const request = useRef<AbortController | null>(null);
   const [username, setUsername] = useState("");
@@ -46,7 +48,7 @@ export default function ChessComImport({ onImported }: { onImported: () => Promi
     setError("");
     setNotice("");
     try {
-      const { data } = await axios.post<ChessComList>(endpoint,
+      const { data } = await api.post<ChessComList>(endpoint,
         { action: "search", username: username.trim(), limit }, { signal: controller.signal });
       setList(data);
       setSelected(new Set(data.games.filter((g) => !g.imported && selected.has(g.id)).map((g) => g.id)));
@@ -62,14 +64,16 @@ export default function ChessComImport({ onImported }: { onImported: () => Promi
     setImporting(true);
     setError("");
     try {
-      const { data } = await axios.post<ImportResult>(endpoint,
+      const { data } = await api.post<ImportResult>(endpoint,
         { action: "import", username: list.username, limit: list.limit, ids: [...selected] });
+      if (data.imported) void refreshAccess();
       if (data.imported || data.skipped) await onImported();
       setNotice(data.imported + (data.imported === 1 ? " game imported" : " games imported") +
         (data.skipped ? " · " + data.skipped + " already saved" : "") +
         (data.failed.length ? " · " + data.failed.length + " could not be imported." : ""));
       dialog.current?.close();
     } catch (err) {
+      if (api.isAxiosError(err) && err.response?.status === 429) void refreshAccess();
       setError(message(err));
     } finally {
       setImporting(false);
@@ -83,6 +87,7 @@ export default function ChessComImport({ onImported }: { onImported: () => Promi
           event.preventDefault();
           void findGames(list?.limit ?? 20);
         }}>
+          <Allowance feature="imports" />
           <label htmlFor="chesscom-username" className="text-xs font-semibold text-muted">Chess.com username</label>
           <div className="mt-2 flex flex-wrap gap-2">
             <input id="chesscom-username" autoComplete="off" autoCapitalize="none" spellCheck={false}
@@ -99,14 +104,15 @@ export default function ChessComImport({ onImported }: { onImported: () => Promi
               {loading ? "Finding games…" : "Find games"}
             </button>
           </div>
+          <p className="mt-2 text-xs text-muted">Search any player’s games. Reviews use the Chess.com username saved in your Profile to detect your side.</p>
           <p className="mt-2 text-[11px] text-muted">ChessBuddy is independent and is not affiliated with Chess.com.</p>
         </form>
         {error && <p role="alert" className="shrink-0 px-4 pb-4 text-sm text-rose-300 sm:px-6">{error}</p>}
         {list && <>
           <ChessComGames list={list} selected={selected} setSelected={setSelected} onLimit={findGames} busy={busy} />
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border p-4 sm:px-6">
-            <p className="text-sm font-semibold">{selected.size} selected</p>
-            <button type="button" disabled={!selected.size || busy} onClick={() => void importSelected()} className={button}>
+            <p className="text-sm font-semibold">{selected.size} selected{remaining !== undefined && selected.size > remaining && " · Select up to " + remaining}</p>
+            <button type="button" disabled={!selected.size || busy || (remaining !== undefined && selected.size > remaining)} onClick={() => void importSelected()} className={button}>
               <Download size={15} />{importing ? "Importing…" : "Import " + (selected.size || "selected") + (selected.size === 1 ? " game" : " games")}
             </button>
           </div>

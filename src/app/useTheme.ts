@@ -1,6 +1,9 @@
 "use client";
 
+import { apiFetch } from "@/app/clientRequests";
 import { useEffect, useSyncExternalStore } from "react";
+import { useAccess } from "./AccessSession";
+import { FREE_CHOICES } from "@/types/access";
 import { usePathname } from "next/navigation";
 import { chapterThemes, themeKey, themes, type ChapterTheme } from "./themes";
 import { chapters } from "./components/puzzles/village";
@@ -17,7 +20,19 @@ let preferred = defaults;
 const listeners = new Set<() => void>();
 let pending: { controller: AbortController; result: Promise<number> } | undefined;
 
+const starterTheme = (theme: Theme) => themes.slice(0, FREE_CHOICES).includes(theme);
+// Standard pieces occupy the first position in Settings.
+const starterPieces = (pieces?: PieceTheme) => !pieces || (!("chapter" in pieces) && sets.slice(0, FREE_CHOICES - 1).includes(pieces));
+let restricted = true;
+
 function apply(settings: Settings) {
+  if (restricted) {
+    settings = {
+      theme: starterTheme(settings.theme) ? settings.theme : defaults.theme,
+      matchBoard: settings.matchBoard,
+      pieceTheme: starterPieces(settings.pieceTheme) ? settings.pieceTheme : undefined,
+    };
+  }
   document.documentElement.dataset.theme = (settings.chapterTheme ?? settings.theme).name;
   if (current?.theme === settings.theme && current.matchBoard === settings.matchBoard &&
       current.chapterTheme === settings.chapterTheme && current.pieceTheme === settings.pieceTheme) return;
@@ -26,7 +41,7 @@ function apply(settings: Settings) {
 }
 
 async function checkRewards(signal: AbortSignal) {
-  const response = await fetch("/api/puzzles/progress?view=themes", { signal });
+  const response = await apiFetch("/api/puzzles/progress?view=themes", { signal });
   if (!response.ok) throw new Error("Unable to load progress");
   const { completedLevels } = await response.json();
   signal.throwIfAborted();
@@ -75,7 +90,7 @@ function restore(authPage: boolean) {
     : chapterThemes.find(item => item.chapter === saved.pieces);
   preferred = { ...standard, chapterTheme, pieceTheme: freeSet ?? pieceTheme };
   apply({ ...standard, pieceTheme: freeSet });
-  if (!authPage && (chapterTheme || pieceTheme)) {
+  if (!restricted && !authPage && (chapterTheme || pieceTheme)) {
     // Keep the standard palette until the current player's rewards are verified.
     void loadRewardProgress().catch(() => {});
   }
@@ -83,19 +98,21 @@ function restore(authPage: boolean) {
 
 export function ThemeSession() {
   const path = usePathname();
-  const authPage = path === "/login" || path === "/signup";
+  const authPage = ["/login", "/signup", "/forgot-password", "/reset-password"].includes(path);
+  const limited = useAccess()?.limited;
+  useEffect(() => () => {
+    pending?.controller.abort();
+    pending = undefined;
+  }, [authPage]);
   useEffect(() => {
+    restricted = limited !== false;
     const sync = (event?: StorageEvent) => {
       if (!event || event.key === null || event.key === themeKey) restore(authPage);
     };
     sync();
     window.addEventListener("storage", sync);
-    return () => {
-      pending?.controller.abort();
-      pending = undefined;
-      window.removeEventListener("storage", sync);
-    };
-  }, [authPage]);
+    return () => window.removeEventListener("storage", sync);
+  }, [authPage, limited]);
   return null;
 }
 
@@ -107,6 +124,7 @@ function subscribe(notify: () => void) {
 }
 
 function save(change: Partial<Settings>) {
+  if (restricted && (change.chapterTheme || (change.theme && !starterTheme(change.theme)) || !starterPieces(change.pieceTheme))) return;
   const settings = { ...preferred, ...change };
   preferred = settings;
   apply({ ...(current ?? defaults), ...change });

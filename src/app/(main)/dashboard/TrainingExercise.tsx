@@ -1,5 +1,6 @@
 "use client";
 
+import { apiFetch } from "@/app/clientRequests";
 import { useRef, useState } from "react";
 import { Chess } from "chess.js";
 import Link from "next/link";
@@ -21,7 +22,7 @@ export default function TrainingExercise({ drill, close, refresh, onSolved }: {
     busy.current = true;
     setMessage("Checking move…");
     try {
-      const response = await fetch("/api/dashboard", {
+      const response = await apiFetch("/api/dashboard", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ day: drill.day, slot: drill.slot, move }), keepalive: true,
       });

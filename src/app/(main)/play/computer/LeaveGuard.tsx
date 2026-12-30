@@ -1,3 +1,4 @@
+import { apiFetch } from "@/app/clientRequests";
 import { useEffect, useRef, useState } from "react";
 import { Flag, TriangleAlert } from "lucide-react";
 import type { LiveGame } from "./liveGame";
@@ -62,7 +63,7 @@ export default function LeaveGuard({ game, resign }: {
       if (!game.act("resign", Date.now())) return;
       const body = JSON.stringify({ botGame: game.snapshot().record });
       if (!navigator.sendBeacon?.("/api/games", new Blob([body], { type: "application/json" }))) {
-        void fetch("/api/games", { method: "POST", body, keepalive: true,
+        void apiFetch("/api/games", { method: "POST", body, keepalive: true,
           headers: { "Content-Type": "application/json" } }).catch(() => {});
       }
     }

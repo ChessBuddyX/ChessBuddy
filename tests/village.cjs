@@ -150,12 +150,12 @@ test("the collection survives queue rollover and includes the completed final qu
 test("settings render standard choices while chapter access is pending", () => {
   const SettingsPage = require("../src/app/(main)/settings/page.tsx").default;
   const html = renderToStaticMarkup(createElement(SettingsPage));
-  assert.match(html, /<optgroup label="Standard themes">/);
-  assert.match(html, /<optgroup label="Piece sets">/);
+  assert.match(html, />Standard themes<\/div>/);
+  assert.match(html, />Piece sets<\/div>/);
   for (const theme of chapterThemes) {
-    const options = html.match(new RegExp('<option value="' + theme.name + '"[^>]*>', 'g'));
+    const options = html.match(new RegExp('role="menuitemradio" value="' + theme.name + '"[^>]*>', 'g'));
     assert.equal(options.length, 2);
-    for (const option of options) assert.match(option, /disabled/);
+    for (const option of options) assert.match(option, /disabled=""/);
   }
 });
 
@@ -207,6 +207,9 @@ test("a fresh queue introduces the level once and a confirmed tenth solve unlock
   const Review = require("../src/backend/models/GameReview.ts").default;
   require("../src/backend/lib/mongodb.ts").connectDB = async () => {};
   require("../src/backend/lib/auth/withAuth.ts").withAuth = handler => handler;
+  const User = require("../src/backend/models/User.ts").default;
+  User.findById = () => query({ trialDays: [] });
+  User.updateOne = async () => ({ matchedCount: 1 });
   const { GET } = require("../src/app/api/puzzles/next/route.ts");
   const { POST } = require("../src/app/api/puzzles/[puzzleId]/complete/route.ts");
   const user = { userId: String(new Types.ObjectId()) };

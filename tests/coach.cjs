@@ -16,7 +16,7 @@ const query = value => ({ select: field => {
 } });
 require("../src/backend/models/User.ts").default.findById = id => {
   assert.equal(id, "owner");
-  return query({ username: "rook" });
+  return query({ username: "rook", trialDays: [] });
 };
 require("../src/backend/models/UserPuzzleProgress.ts").default.findOne = filter => {
   assert.deepEqual(filter, { userId: "owner" });
@@ -42,7 +42,7 @@ require("../src/backend/lib/training/dashboard.ts").dashboard = async id => {
   return {
     windows, username: "rook", rating: 815,
     training: [{ name: "Find a fork", reason: "Missed forks" }], activity: [],
-    recent: [{ id: "latest", accuracy: 82 }, { id: "older", accuracy: 70 }],
+    recent: [{ id: "0123456789abcdef01234567", side: "study", accuracy: 99 }, { id: "latest", accuracy: 82 }, { id: "older", accuracy: 70 }],
   };
 };
 const { POST } = require("../src/app/api/coach/route.ts");
@@ -76,6 +76,13 @@ test("coach identifies each equipped buddy and verifies the pawn reward", async 
 const ask = (question, history = []) => POST({ json: async () => ({ question, history, userId: "ignored" }) }, { userId: "owner" });
 const answer = async (question, history) => (await (await ask(question, history)).json()).answer;
 const oldChat = [{ role: "user", content: "What is my rating?" }, { role: "assistant", content: "Your puzzle rating is 815." }];
+
+test("the coach explains the Activity Map trial without guessing a calendar expiry", async () => {
+  const trial = await answer("When does my free trial end?");
+  assert.match(trial, /30 active days/);
+  assert.match(trial, /UTC date with activity on the Activity Map counts once/);
+  assert.deepEqual(calls, []);
+});
 
 test("greetings and fragments never fetch account data or contact Groq, even after a stats question", async t => {
   const fetch = t.mock.method(global, "fetch");
@@ -177,6 +184,11 @@ test("a new subject gets only the requested skill even after a tactics question"
   });
   await answer("What was my accuracy in my last game?");
   assert.deepEqual(requests[1].facts, { recentReviews: [{ accuracy: 82 }] });
+  const study = await POST({ json: async () => ({
+    question: "What was my accuracy in this game?", gameId: "0123456789abcdef01234567",
+  }) }, { userId: "owner" });
+  assert.match((await study.json()).answer, /Study only/i);
+  assert.equal(requests.length, 2);
 });
 
 test("short replies drop unsolicited extras while explicit lists and explanations survive", async t => {

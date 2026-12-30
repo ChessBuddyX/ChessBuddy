@@ -1,3 +1,4 @@
+import { withQuota } from "@/backend/lib/access";
 import { NextRequest, NextResponse } from "next/server";
 import {parse} from "@echecs/pgn";
 
@@ -103,10 +104,10 @@ export async function importPgnGame(
     }
 
     // Save the variation tree, not the original PGN text.
-    const game = await Game.create({
+    const game = await withQuota(user.userId, "imports", 1, () => Game.create({
         userId: user.userId,
         ...importedGame,
-    });
+    }));
 
     return NextResponse.json(
         {

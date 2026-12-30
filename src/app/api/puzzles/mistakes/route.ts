@@ -1,4 +1,5 @@
 
+import { getAccess } from "@/backend/lib/access";
 import { NextRequest, NextResponse } from "next/server";
 import mongoose from "mongoose";
 import {type QueryFilter} from "mongoose"
@@ -44,7 +45,7 @@ export const GET = withAuth(
         : {}),
     };
 
-    const [puzzles, total] = await Promise.all([
+    const [puzzles, total, access] = await Promise.all([
       PuzzleModel.find(filter)
         .sort({ createdAt: -1 })
         .skip(skip)
@@ -52,11 +53,12 @@ export const GET = withAuth(
         .lean(),
 
       PuzzleModel.countDocuments(filter),
+      getAccess(user.userId),
     ]);
 
     return NextResponse.json({
       success: true,
-      puzzles: puzzles.map((puzzle) => ({
+      puzzles: puzzles.map((puzzle) => access.limited ? { id: String(puzzle._id), rating: puzzle.rating, locked: true } : ({
         id: String(puzzle._id),
         title: puzzle.title ?? null,
         fen: puzzle.fen,

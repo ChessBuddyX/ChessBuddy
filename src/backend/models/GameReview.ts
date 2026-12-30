@@ -1069,6 +1069,7 @@ const gameReviewSchema = new Schema<GameReview>(
   {
     playerColor: { type: String, enum: ["white", "black", "study"] },
     reviewedAt: Date,
+    breakdownLocked: Boolean,
     openingName: String,
     gameId: {
       type: Schema.Types.ObjectId,
@@ -1197,7 +1198,7 @@ gameReviewSchema.index({ userId: 1, reviewedAt: -1 });
 // Dev reloads can leave an earlier compiled schema in Mongoose. Strict
 // updates through that model silently discard the new training fields.
 const cachedReview = models.GameReview?.schema;
-if (cachedReview && ["playerColor", "reviewedAt", "openingName", "moves.puzzleChecks", "white.analysis.tacticalPlay.events.motifs"]
+if (cachedReview && ["playerColor", "reviewedAt", "breakdownLocked", "openingName", "moves.puzzleChecks", "white.analysis.tacticalPlay.events.motifs"]
   .some((path) => !cachedReview.path(path))) {
   mongoose.deleteModel("GameReview");
 }

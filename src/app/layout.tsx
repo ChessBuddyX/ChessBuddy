@@ -2,10 +2,12 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono, Montserrat } from "next/font/google";
 import type { ReactNode } from "react";
 import Providers from "./providers";
-import { themeKey } from "./themes";
+import { FREE_CHOICES } from "@/types/access";
+import { themeKey, themes } from "./themes";
 
 import "./globals.css";
 import "./neumorphism.css";
+import "./components/OriginMenu.css";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -43,11 +45,12 @@ export default function RootLayout({
       className={`${geistSans.variable} ${geistMono.variable} ${montserrat.variable} h-full antialiased`}
     >
       <head>
-        {/* Restore the palette before first paint, including on cached routes. */}
+        {/* Restore only starter palettes before access is known. */}
         <script dangerouslySetInnerHTML={{ __html: `
           try {
             const saved = JSON.parse(localStorage.getItem("${themeKey}"));
-            if (saved?.name) document.documentElement.dataset.theme = saved.name;
+            const starter = ${JSON.stringify(themes.slice(0, FREE_CHOICES).map(theme => theme.name))};
+            if (!saved?.chapter && starter.includes(saved?.name)) document.documentElement.dataset.theme = saved.name;
           } catch {}
         ` }} />
       </head>

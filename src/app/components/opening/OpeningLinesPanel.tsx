@@ -1,3 +1,4 @@
+import OriginMenu from "@/app/components/OriginMenu";
 import { useMemo, type Dispatch, type SetStateAction } from "react";
 import { Check, ChevronDown, Search, Shuffle } from "lucide-react";
 import type { OpeningDetail, OpeningLineSummary } from "@/backend/lib/openings/openingCatalog";
@@ -111,16 +112,12 @@ export default function OpeningLinesPanel({
           value={searchQuery} onChange={e => setFilters({ ...filters, query: e.target.value })} />
       </label>
       <div className={css.filters}>
-        <select aria-label="Variation" value={selectedTag} onChange={e => setFilters({ ...filters, tag: e.target.value })}>
-          <option value="all">All variations</option>
-          {allTagCounts.map(({ tag, count }) => <option key={tag} value={tag}>{tag} ({count})</option>)}
-        </select>
-        <select aria-label="Line depth" value={plyFilter}
-          onChange={e => setFilters({ ...filters, depth: e.target.value as LineFilters["depth"] })}>
-          <option value="all">All depths</option>
-          <option value="short">≤ 6 ply</option>
-          <option value="deep">7+ ply</option>
-        </select>
+        <OriginMenu label="Variation" value={selectedTag} options={["all", ...allTagCounts.map(item => item.tag)]}
+          format={tag => tag === "all" ? "All variations" : `${tag} (${allTagCounts.find(item => item.tag === tag)?.count ?? 0})`}
+          onSelect={tag => setFilters({ ...filters, tag })} />
+        <OriginMenu<LineFilters["depth"]> label="Line depth" value={plyFilter} options={["all", "short", "deep"]}
+          format={depth => ({ all: "All depths", short: "≤ 6 ply", deep: "7+ ply" })[depth]}
+          onSelect={depth => setFilters({ ...filters, depth })} />
       </div>
       <div className={css.list}>
         {!groupedLines.length && <button onClick={() => setFilters({ query: "", tag: "all", depth: "all" })}>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useAccess } from "@/app/AccessSession";
 import { Check, Lock } from "lucide-react";
 import { chapterThemes, type ChapterTheme } from "@/app/themes";
 import { useTheme } from "@/app/useTheme";
@@ -29,6 +30,8 @@ export function ChapterReward({ chapter, locked = false, compact = false }: {
   locked?: boolean;
   compact?: boolean;
 }) {
+  const access = useAccess();
+  const limited = access?.limited;
   const { chapterTheme, pieceTheme, setChapterTheme, setPieceTheme } = useTheme();
   const theme = chapterThemes.find(item => item.chapter === chapter.number)!;
   const choices = [
@@ -43,15 +46,15 @@ export function ChapterReward({ chapter, locked = false, compact = false }: {
           <strong className="block text-sm leading-tight">{theme.name}</strong>
           {!compact && <span className="mt-1 block text-xs text-muted">Chapter {chapter.number} · {chapter.title}</span>}
         </div>
-        {locked ? (
-          <button type="button" disabled aria-label={`${theme.name} unlocks after Level ${chapter.last}`}
+        {limited || locked ? (
+          <button type="button" disabled aria-label={limited ? theme.name + " locked" : `${theme.name} unlocks after Level ${chapter.last}`}
             className="flex min-h-10 w-full items-center justify-center gap-2 rounded-lg bg-background text-xs font-semibold text-muted">
-            <Lock size={13} /> Clear Level {chapter.last}
+            <Lock size={13} /> {limited ? "Locked" : "Clear Level " + chapter.last}
           </button>
         ) : (
           <div className="grid grid-cols-2 gap-1.5">
             {choices.map(({ label, active, select }) => (
-              <button key={label} type="button" aria-pressed={active}
+              <button key={label} type="button" disabled={!access} aria-pressed={active}
                 aria-label={`${active ? "Unequip" : "Equip"} ${theme.name} ${label.toLowerCase()}`}
                 onClick={() => select(active ? undefined : theme)}
                 className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-1 rounded-lg border border-border bg-background text-xs font-semibold text-foreground hover:border-gold aria-pressed:border-green/60 aria-pressed:bg-green/10 aria-pressed:text-green">

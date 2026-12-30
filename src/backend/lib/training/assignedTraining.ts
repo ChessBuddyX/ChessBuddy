@@ -1,4 +1,5 @@
 import { Chess } from "chess.js";
+import type { ClientSession } from "mongoose";
 import Game from "@/backend/models/Game";
 import TrainingDay, { type Exercise } from "@/backend/models/TrainingDay";
 import catalog from "@/backend/lib/puzzles/village.json";
@@ -52,6 +53,29 @@ function warmup(drill: Drill, now: Date, slot: number, used: Set<string>): Exerc
   throw new Error("No training position available");
 }
 
+// The caller passes a validated, canonical ObjectId. Keep the other exercise in
+// its original slot so a deletion cannot transfer completion to a different drill.
+export async function removeGameTraining(userId: string, gameId: string, session: ClientSession | null) {
+  const href = new RegExp("^/games/" + gameId + "(?:[/?#]|$)");
+  const now = new Date();
+  const day = now.toISOString().slice(0, 10);
+  const filter = { userId, "exercises.href": href };
+  await TrainingDay.updateMany({ ...filter, day: { $ne: day } },
+    { $pull: { exercises: { href } } }, { session });
+  const today = await TrainingDay.findOne({ ...filter, day }).session(session).lean();
+  if (!today) return;
+
+  const used = new Set(today.exercises.map(item => item.fen));
+  for (const [slot, item] of today.exercises.entries()) {
+    if (!href.test(item.href)) continue;
+    const replacement = warmup(item, now, slot, used);
+    used.add(replacement.fen);
+    const path = "exercises." + slot;
+    await TrainingDay.updateOne({ _id: today._id, userId, [path + ".href"]: item.href },
+      { $set: { [path]: replacement } }, { session });
+  }
+}
+
 export async function assignedTraining(userId: string, now: Date, drills: Drill[], reviews: ReviewedGame[]) {
   const key = { userId, day: now.toISOString().slice(0, 10) };
   let saved = await TrainingDay.findOne(key).lean();
@@ -69,6 +93,22 @@ export async function assignedTraining(userId: string, now: Date, drills: Drill[
       { upsert: true, new: true }).lean();
   }
   if (!saved) throw new Error("Unable to load training");
+  // A saved exercise can outlive a change to Study only or a side correction.
+  const used = new Set(saved.exercises.map(exercise => exercise.fen));
+  for (const [slot, exercise] of saved.exercises.entries()) {
+    const gameId = /^\/games\/([^/?#]+)/.exec(exercise.href)?.[1];
+    if (!gameId) continue;
+    const side = reviews.find(review => String(review.gameId) === gameId)?.playerColor;
+    if (side && side !== "study" && side[0] === exercise.fen.split(" ")[1]) continue;
+    const replacement = warmup(exercise, now, slot, used);
+    used.add(replacement.fen);
+    const path = "exercises." + slot + ".";
+    // Update just this position, preserving any concurrent completion.
+    await TrainingDay.updateOne({ ...key, [path + "href"]: exercise.href }, {
+      $set: Object.fromEntries(Object.entries(replacement).map(([field, value]) => [path + field, value])),
+    });
+    Object.assign(exercise, replacement);
+  }
   return saved.exercises.map(({ name, reason, href, fen, completedAt }, slot) => ({
     name, reason, href, fen, slot, day: key.day, done: !!completedAt,
   }));

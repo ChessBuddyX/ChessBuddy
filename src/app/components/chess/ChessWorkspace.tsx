@@ -1,8 +1,9 @@
 "use client";
 
+import { detectSide, useChessComName } from "@/app/chessProfiles";
+import { Allowance, useAccess } from "@/app/AccessSession";
 import AIAvatar from "@/app/components/ai/AIAvatar";
 import ChessBoard from "@/app/components/chess/ChessBoard";
-import { useGameStartSound } from "@/app/hooks/chess/useMoveSound";
 import CoachNotes from "./CoachNotes";
 import SaveAnalysis from "./SaveAnalysis";
 import PositionEditor from "./PositionEditor";
@@ -13,7 +14,7 @@ import sidebar from "./WorkspaceSidebar.module.css";
 import frame from "./BoardFrame.module.css";
 import MobileChessWorkspace, { type SidebarTab } from "./MobileChessWorkspace";
 import { useMediaQuery } from "@/app/hooks/useMediaQuery";
-import axios from "axios";
+import { api } from "@/app/apiClient";
 import Link from "next/link";
 import ReviewResults from "../review/ReviewResults";
 import type { ReactNode } from "react";
@@ -74,6 +75,7 @@ interface ChessWorkspaceProps {
 }
 
 interface LoadedGame extends SavedGameData {
+  source?: import("@/types/chess/game").GameSource;
   metadata?: import("@/types/chess/game").GameMetadata;
   playerColor?: "white" | "black";
   _id: string;
@@ -181,9 +183,10 @@ export function WorkspaceGame({ game, initialFen, setupMove, orientation }: Work
   const isAnalysis = !game;
   const title = game?.title ?? "Analysis";
   const [names, setNames] = useState({ white: "", black: "" });
-  const [boardOrientation, setBoardOrientation] = useState<"white" | "black">(
-    game?.playerColor ?? orientation ?? "white",
-  );
+  const profileName = useChessComName();
+  const detectedSide = detectSide(game, profileName);
+  const [manualOrientation, setBoardOrientation] = useState<"white" | "black">();
+  const boardOrientation = manualOrientation ?? detectedSide ?? orientation ?? "white";
 
   const searchParams = useSearchParams();
   const tab = searchParams.get("tab");
@@ -308,12 +311,13 @@ export function WorkspaceGame({ game, initialFen, setupMove, orientation }: Work
   // GAME REVIEW
   // --------------------------------------------------
 
-  useGameStartSound(game?._id);
   const gameReview = useGameReview({
     gameId: game?._id ?? null,
     nodes,
   });
 
+  const access = useAccess();
+  const remainingReviews = access?.remaining?.reviews;
   const reviewAnalysis = useGameReviewAnalysis({
     gameId: game?._id ?? null,
     nodes,
@@ -690,7 +694,7 @@ export function WorkspaceGame({ game, initialFen, setupMove, orientation }: Work
       {mobile ? mobileSaveLabel : retry ? "Retry Save" : status === "saving" ? "Saving..." : "Save Game"}
     </button>
   );
-  const flipBoard = () => setBoardOrientation((side) => side === "white" ? "black" : "white");
+  const flipBoard = () => setBoardOrientation(boardOrientation === "white" ? "black" : "white");
   const boardActions = (
     <>
       {isAnalysis && (
@@ -891,6 +895,7 @@ export function WorkspaceGame({ game, initialFen, setupMove, orientation }: Work
       {/* GAME REVIEW TAB */}
       {game && activeTab === "review" && (
         <div className="review-panel flex min-h-full flex-col gap-4 px-3.5 pb-5">
+          <Allowance feature="reviews" />
           {gameReview.isLoading && <div className="space-y-4 pt-3">
             <div role="status" className="flex items-center gap-3 rounded-xl border border-border/80 bg-background/75 p-3.5">
               <LoaderCircle
@@ -995,19 +1000,22 @@ export function WorkspaceGame({ game, initialFen, setupMove, orientation }: Work
             <ReviewResults review={gameReview.review} gameId={game._id} names={game.metadata}
               moves={reviewGraphMoves} current={currentNodeId} jump={goToNode}/>
             {!reviewAnalysis.isAnalyzing && !reviewAnalysis.isQueued &&
-              <ReviewPractice gameId={game._id} side={gameReview.review.playerColor}
+              <ReviewPractice gameId={game._id} side={gameReview.review.playerColor} allowSideChange
                 count={gameReview.review.puzzleCount} onSaved={(side, count) => {
                   setPracticeFeedback(!count && side !== "study" ? "No qualifying missed moves found." : "");
                   void refreshReview();
                 }} />}
             {practiceFeedback && !gameReview.review.puzzleCount && <p role="status">{practiceFeedback}</p>}
-            <Link className="text-purple underline" href="/dashboard?days=90#reviews">Progress and saved sides · Last 90 days →</Link>
+            <Link className="text-purple underline" href="/dashboard?days=90#reviews">Recent reviews · Last 90 days →</Link>
           </>}
           {(gameReview.needsAnalysis || gameReview.isReady) &&
             !reviewAnalysis.isAnalyzing && !reviewAnalysis.isQueued && (
               !nodes.root?.mainChildId ? <p className="py-5 text-muted">Play or import moves to start a review.</p> :
               <ReviewOptions key={game._id + (gameReview.review?.playerColor ?? "")}
-                savedSide={gameReview.review?.playerColor ?? game.playerColor}
+                detectedSide={detectedSide}
+                quotaReached={remainingReviews === 0}
+                advancedLocked={access?.limited}
+                savedSide={gameReview.review?.playerColor}
                 savedDepth={gameReview.review?.depth}
                 failedDepth={reviewAnalysis.job?.status === "failed" ? reviewAnalysis.job.depth : undefined}
                 onStart={reviewAnalysis.startAnalysis} />
@@ -1209,7 +1217,7 @@ export default function ChessWorkspace({ gameId }: ChessWorkspaceProps) {
         setLoading(true);
         setError(null);
 
-        const response = await axios.get(`/api/games/${gameId}`);
+        const response = await api.get(`/api/games/${gameId}`);
         const responseData = response.data;
 
         const savedGame =
@@ -1235,7 +1243,7 @@ export default function ChessWorkspace({ gameId }: ChessWorkspaceProps) {
       } catch (err) {
         if (!active) return;
 
-        if (axios.isAxiosError(err)) {
+        if (api.isAxiosError(err)) {
           setError(err.response?.data?.message ?? "Unable to load this game.");
         } else {
           setError(

@@ -1,3 +1,4 @@
+import { apiFetch } from "@/app/clientRequests";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { EarnedBadges } from "@/app/components/BotMastery";
@@ -28,7 +29,7 @@ export default function GameResult({ result, record, onSaved, leave, rematch }: 
   useEffect(() => {
     if (save.status !== "saving") return;
     let active = true;
-    fetch("/api/games", { method: "POST", headers: { "Content-Type": "application/json" },
+    apiFetch("/api/games", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ botGame: record }), keepalive: record.moves.length < 1000 })
       .then(async response => {
         if (!response.ok) throw new Error();

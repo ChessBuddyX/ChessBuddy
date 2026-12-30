@@ -1,3 +1,4 @@
+import { withQuota } from "@/backend/lib/access";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { withAuth } from "@/backend/lib/auth/withAuth";
@@ -53,30 +54,40 @@ export const POST = withAuth(async (request, { userId }) => {
   if (selection.length !== ids.size) throw importError("The list changed. Find games again and retry.", 409);
   const pending = selection.filter(({ summary }) => !existing.has(summary.id));
   const failed: string[] = [];
-  let imported = 0;
-  // Save older games first so the newest games lead My Games. Bound the
-  // number of variation trees and database writes in flight at once.
-  pending.reverse();
-  for (let i = 0; i < pending.length; i += 5) {
-    await Promise.all(pending.slice(i, i + 5).map(async (record) => {
-      const { id } = record.summary;
-      let game;
-      try {
-        game = archivedBoard(record);
-      } catch {
-        failed.push(id);
-        return;
+  const { imported, error } = await withQuota(userId, "imports", pending.length, async () => {
+    let imported = 0;
+    let error: unknown;
+    // Save older games first so the newest games lead My Games. Bound the
+    // number of variation trees and database writes in flight at once.
+    pending.reverse();
+    for (let i = 0; i < pending.length; i += 5) {
+      const results = await Promise.allSettled(pending.slice(i, i + 5).map(async (record) => {
+        const { id } = record.summary;
+        let game;
+        try {
+          game = archivedBoard(record);
+        } catch {
+          failed.push(id);
+          return;
+        }
+        try {
+          await Game.create({ ...game, userId });
+          imported++;
+        } catch (error) {
+          // Concurrent imports race on the per-owner unique game index.
+          if (typeof error === "object" && error && "code" in error && error.code === 11000) return;
+          if (error instanceof Error && error.name === "ValidationError") { failed.push(id); return; }
+          throw error;
+        }
+      }));
+      const failure = results.find(result => result.status === "rejected");
+      if (failure) {
+        error = failure.reason;
+        break;
       }
-      try {
-        await Game.create({ ...game, userId });
-        imported++;
-      } catch (error) {
-        // Concurrent imports race on the per-owner unique game index.
-        if (typeof error === "object" && error && "code" in error && error.code === 11000) return;
-        if (error instanceof Error && error.name === "ValidationError") { failed.push(id); return; }
-        throw error;
-      }
-    }));
-  }
+    }
+    return { imported, error };
+  }, result => result.imported);
+  if (error) throw error;
   return NextResponse.json({ imported, skipped: ids.size - imported - failed.length, failed });
 });

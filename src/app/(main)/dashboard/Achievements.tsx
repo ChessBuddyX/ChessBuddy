@@ -35,10 +35,10 @@ export default function Achievements({ completed }: { completed: number }) {
             <span className="flex items-center gap-1.5"><Award size={17} className="text-gold" />{badges.length} / {chapters.length} chapter badges</span>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-4 text-sm">
+        <div className="ml-auto flex w-full flex-wrap items-center gap-4 text-sm sm:w-auto">
           <Link href="/settings" className="font-semibold text-purple">Themes &amp; pieces</Link>
-          <Link href="/puzzles?tab=practice" className="inline-flex items-center gap-2 rounded-xl bg-primary px-4 py-3 font-semibold text-primary-foreground">
-            <MapPinned size={17} /> {next ? "Continue practice" : "Revisit the village"}
+          <Link href="/puzzles?tab=practice" className="ml-auto inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-primary px-3 py-2 text-[13px] font-semibold text-primary-foreground">
+            <MapPinned size={15} /> {next ? "Continue practice" : "Revisit the village"}
           </Link>
         </div>
       </div>

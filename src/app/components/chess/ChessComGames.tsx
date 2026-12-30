@@ -1,3 +1,4 @@
+import OriginMenu from "@/app/components/OriginMenu";
 import { ArrowUpRight, Check, Circle, Clock3, Sun, Timer, Zap } from "lucide-react";
 import type { ChessComList, GameLimit } from "@/types/chess/chesscom";
 import { GAME_LIMITS } from "@/types/chess/chesscom";
@@ -37,11 +38,8 @@ export default function ChessComGames({ list, selected, setSelected, onLimit, bu
             onChange={() => setSelected(new Set(all ? [] : available.map((g) => g.id)))} />
           Select all ({available.length})
         </label>
-        <select aria-label="Number of recent games to show" disabled={busy}
-          value={list.limit} onChange={(e) => onLimit(Number(e.target.value) as GameLimit)}
-          className="cursor-pointer rounded-lg border border-border bg-surface-elevated px-2 py-2 text-xs font-semibold">
-          {GAME_LIMITS.map((limit) => <option key={limit} value={limit}>Latest {limit} games</option>)}
-        </select>
+        <OriginMenu<GameLimit> label="Number of recent games to show" disabled={busy}
+          value={list.limit} options={GAME_LIMITS} format={limit => `Latest ${limit} games`} onSelect={onLimit} />
       </div>
       <div key={list.limit} className="min-h-24 flex-auto overflow-y-auto overscroll-contain" aria-label="Recent games">
         {!list.games.length && <p className="p-6 text-center text-sm text-muted">

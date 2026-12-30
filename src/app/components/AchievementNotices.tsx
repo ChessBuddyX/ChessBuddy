@@ -1,6 +1,8 @@
 "use client";
 
+import { apiFetch } from "@/app/clientRequests";
 import { useEffect, useSyncExternalStore } from "react";
+import { invalidateAchievements, loadAchievements, rememberAchievements } from "../accountRequests";
 import { levelRewards, levels } from "./puzzles/village";
 
 type Notices = { levels: number[]; bots: Record<string, boolean> };
@@ -9,7 +11,7 @@ const empty = { unread: none, shown: none, completed: 0 };
 const endpoint = "/api/achievements";
 const listeners = new Set<() => void>();
 let inbox = empty;
-let pending: AbortController | undefined;
+let version = 0;
 let channel: BroadcastChannel | undefined;
 
 function publish(unread: Notices, shown = inbox.shown) {
@@ -19,18 +21,22 @@ function publish(unread: Notices, shown = inbox.shown) {
   listeners.forEach(listener => listener());
 }
 
-async function refresh() {
-  pending?.abort();
-  const controller = new AbortController();
-  pending = controller;
+async function refresh(initial = false) {
+  const request = ++version;
   try {
-    const response = await fetch(endpoint, { signal: controller.signal, cache: "no-store" });
-    if (!response.ok) return;
-    const data = await response.json();
-    if (!controller.signal.aborted && Array.isArray(data?.levels) && data.bots) publish(data);
+    const data = await loadAchievements(initial);
+    if (request === version && data !== inbox.unread && Array.isArray(data?.levels) && data.bots) publish(data);
   } catch {
     // Keep the last known state until focus returns or another award arrives.
   }
+}
+
+function onFocus() { void refresh(); }
+
+function onChange() {
+  version++;
+  invalidateAchievements();
+  if (listeners.size) void refresh();
 }
 
 function subscribe(listener: () => void) {
@@ -38,25 +44,25 @@ function subscribe(listener: () => void) {
   if (listeners.size === 1) {
     if (typeof BroadcastChannel !== "undefined") {
       channel = new BroadcastChannel("chessbuddy.achievements");
-      channel.onmessage = refresh;
+      channel.onmessage = onChange;
     }
-    window.addEventListener("focus", refresh);
-    void refresh();
+    window.addEventListener("focus", onFocus);
+    void refresh(true);
   }
   return () => {
     listeners.delete(listener);
     if (listeners.size) return;
-    window.removeEventListener("focus", refresh);
+    window.removeEventListener("focus", onFocus);
     channel?.close();
     channel = undefined;
-    pending?.abort();
+    version++;
     inbox = empty;
   };
 }
 
 export function achievementsChanged() {
   channel?.postMessage("refresh");
-  if (listeners.size) void refresh();
+  onChange();
 }
 
 export function countAchievements(data: Notices) {
@@ -97,13 +103,17 @@ export function useAchievementVisit() {
     const bots = Object.keys(unread.bots).filter(key => unread.bots[key]);
     const cleared = { ...unread.bots };
     for (const key of bots) cleared[key] = false;
-    publish({ levels: [], bots: cleared }, duringVisit(state));
-    void fetch(endpoint, {
+    version++;
+    const acknowledged = { levels: [], bots: cleared };
+    rememberAchievements(acknowledged);
+    publish(acknowledged, duringVisit(state));
+    void apiFetch(endpoint, {
       method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ levels: unread.levels, bots }),
     }).then(response => {
       if (response.ok) channel?.postMessage("refresh");
-    }).catch(() => { /* Unconfirmed entries return on the next fetch. */ });
+      else invalidateAchievements();
+    }).catch(invalidateAchievements);
   }, [state]);
   return { ...duringVisit(state), completed: state.completed };
 }

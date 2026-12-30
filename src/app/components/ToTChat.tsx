@@ -1,8 +1,10 @@
 "use client";
 
+import { apiFetch } from "@/app/clientRequests";
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { heroes } from "../test/WarriorArt";
 import { Warrior } from "../test/Warriors";
+import { useAccess } from "../AccessSession";
 import { availableBuddy, selectBuddy, useBuddy, useBuddyProgress } from "./useBuddy";
 import { useToTSize } from "./useToTSize";
 import { buddyNames, chatVoice, greetings } from "../buddyChat";
@@ -123,6 +125,7 @@ function AskSelection({ name, onAsk }: { name: string; onAsk: (text: string) => 
 
 function Conversation({ mood, gameId }: { mood: MascotMood; gameId?: string }) {
   const saved = useBuddy();
+  const limited = useAccess()?.limited !== false;
   const [open, setOpen] = useState(false);
   const { completed } = useBuddyProgress(open || saved === "The Eternal Pawn");
   const name = buddyNames.find(b => b === availableBuddy(saved, completed)) ?? "ToT";
@@ -197,7 +200,7 @@ function Conversation({ mood, gameId }: { mood: MascotMood; gameId?: string }) {
 
   async function ask(text: string) {
     const question = text.trim();
-    if (!question || busy) return;
+    if (!question || busy || pending.current) return;
     const controller = new AbortController();
     pending.current = controller;
     setBusy(true);
@@ -205,7 +208,7 @@ function Conversation({ mood, gameId }: { mood: MascotMood; gameId?: string }) {
     setDraft("");
     setMessages([...messages, { role: "user", content: question }]);
     try {
-      const response = await fetch("/api/coach", {
+      const response = await apiFetch("/api/coach", {
         signal: controller.signal,
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -275,9 +278,9 @@ function Conversation({ mood, gameId }: { mood: MascotMood; gameId?: string }) {
           </div>
         </header>
         <div className={styles.person}>
-          <button disabled={busy} aria-label="Previous buddy" onClick={() => cycle(-1)}><ChevronLeft size={17} /></button>
+          <button disabled={limited || busy} aria-label="Previous buddy" onClick={() => cycle(-1)}><ChevronLeft size={17} /></button>
           <h2>{name}</h2>
-          <button disabled={busy} aria-label="Next buddy" onClick={() => cycle(1)}><ChevronRight size={17} /></button>
+          <button disabled={limited || busy} aria-label="Next buddy" onClick={() => cycle(1)}><ChevronRight size={17} /></button>
         </div>
         <div role="log" ref={log} className={styles.log}>
           {!messages.length && <>

@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import GameResult from "./GameResult";
-import { useGameStartSound } from "@/app/hooks/chess/useMoveSound";
 import { DEFAULT_POSITION } from "chess.js";
 import { ChevronLeft, ChevronRight, ChevronsRight } from "lucide-react";
 import ChessBoard from "@/app/components/chess/ChessBoard";
+import { playBotEndSound, playBotTimeWarning } from "@/app/hooks/chess/useMoveSound";
 import { bots, minutes } from "@/lib/bots";
 import { LiveGame, type MatchSetup } from "./liveGame";
 import LeaveGuard from "./LeaveGuard";
@@ -39,7 +39,6 @@ export default function Match({ setup, source, leave, rematch }: {
   source: string;
   setup: MatchSetup & { started: number }; leave: () => void; rematch: () => void;
 }) {
-  useGameStartSound(setup.id);
   const [game] = useState(() => new LiveGame(setup, setup.started));
   useLayoutEffect(() => {
     // Next.js preserves hidden routes. Keep replay available only for this visit.
@@ -68,6 +67,7 @@ export default function Match({ setup, source, leave, rematch }: {
     }
   }, [leave]);
   const engine = useRef<ReturnType<typeof opponent> | null>(null);
+  const warned = useRef(false);
   const list = useRef<HTMLDivElement>(null);
   const bot = bots[setup.bot];
   const human = setup.side === "white" ? "w" : "b";
@@ -80,6 +80,7 @@ export default function Match({ setup, source, leave, rematch }: {
   const act = useCallback((action: Parameters<LiveGame["act"]>[0]) => {
     if (!game.act(action, Date.now())) return false;
     const next = game.snapshot();
+    if (next.result) playBotEndSound(next.record?.ending === "board");
     update(next);
     if (next.result || next.paused) seek(null);
     return true;
@@ -95,6 +96,16 @@ export default function Match({ setup, source, leave, rematch }: {
     if (result || paused || turn === human) return;
     return engine.current?.reply(view.fen, moves, lan => act({ lan, human: false }), () => act("engineError"));
   }, [act, human, turn, moves, view.fen, result, paused]);
+
+  useEffect(() => {
+    if (result || paused || turn !== human || deadline === null || warned.current) return;
+    const timer = window.setTimeout(() => {
+      if (Date.now() >= deadline) return;
+      warned.current = true;
+      playBotTimeWarning();
+    }, Math.max(0, deadline - Date.now() - 10_000));
+    return () => window.clearTimeout(timer);
+  }, [deadline, human, paused, result, turn]);
 
   useEffect(() => {
     if (result || paused || deadline === null) return;

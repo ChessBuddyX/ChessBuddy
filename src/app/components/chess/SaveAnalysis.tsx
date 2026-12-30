@@ -1,6 +1,6 @@
 "use client";
 
-import axios from "axios";
+import { api } from "@/app/apiClient";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition, type FormEvent } from "react";
 import type { SavedGameData } from "@/app/hooks/chess/useChessGame";
@@ -31,13 +31,13 @@ export default function SaveAnalysis({ analysis }: { analysis: Analysis }) {
     setSaving(true);
     setError("");
     try {
-      const { data } = await axios.post("/api/games", { title, analysis });
+      const { data } = await api.post("/api/games", { title, analysis });
       if (!data.game?._id) throw new Error("Missing saved game");
       // Next can keep this route mounted. Release the modal before navigation.
       dialog.current?.close();
       startTransition(() => router.replace(`/games/${data.game._id}`));
     } catch (err) {
-      setError((axios.isAxiosError(err) && err.response?.data?.message) ||
+      setError((api.isAxiosError(err) && err.response?.data?.message) ||
         "Couldn’t save the analysis. Your moves are still here. Please try again.");
     } finally {
       setSaving(false);

@@ -1,5 +1,6 @@
 "use client";
 
+import OriginMenu from "@/app/components/OriginMenu";
 import { useId, useState } from "react";
 import { Award, CalendarDays, Check, ChevronDown, PanelLeft, PanelTop, Rows2, Trophy } from "lucide-react";
 import { userRoles, type UserRole } from "@/types/user";
@@ -60,11 +61,9 @@ export default function DashboardLab() {
           <Icon size={16} /><small>2{"ABC"[i]}</small>{name}
         </button>)}
       </div>
-      <label>Preview role
-        <select value={role} onChange={e => setRole(e.target.value as UserRole)}>
-          {userRoles.map(value => <option key={value} value={value}>{value}</option>)}
-        </select>
-      </label>
+      <div className="flex items-center gap-2">Preview role
+        <OriginMenu<UserRole> label="Preview role" value={role} options={userRoles} onSelect={setRole} />
+      </div>
     </div>;
   const trophy = <button className={s.awardsButton} aria-expanded={showAwards} aria-controls={awardsId}
     aria-label={seen || showAwards ? "Sample achievements" : `Sample achievements, ${rewards.length} new`} onClick={() => {

@@ -1,4 +1,6 @@
 import { useRef, useState } from "react";
+import { useAccess } from "@/app/AccessSession";
+import OriginMenu from "@/app/components/OriginMenu";
 import { ChartNoAxesCombined, ChartPie, ChevronLeft, ChevronRight } from "lucide-react";
 import { palette } from "@/app/components/review/classification";
 import type { Insights } from "@/backend/lib/training/insights";
@@ -21,16 +23,20 @@ const metrics = {
   games: { label: "Games reviewed", color: "var(--gold)", unit: "" },
 };
 type Metric = keyof typeof metrics;
+const metricOptions = Object.keys(metrics) as Metric[];
 
 export function Trend({ report }: { report: Pick<Insights, "daily"> }) {
-  const [metric, setMetric] = useState<Metric>("accuracy");
+  const [choice, setMetric] = useState<Metric>("accuracy");
   const [selected, setSelected] = useState<number | null>(null);
   const [hover, setHover] = useState<number>();
   const [zoom, setZoom] = useState(false);
   const drag = useRef<{ x: number; y: number; start: number; horizontal: boolean } | null>(null);
   const { daily } = report;
+  const limited = useAccess()?.limited || daily[0]?.games == null;
+  const locked = (key: string) => limited && (key === "errors" || key === "games");
+  const metric = locked(choice) ? "accuracy" : choice;
   const { color, unit } = metrics[metric];
-  const values = daily.map(day => day.games || metric === "games" ? day[metric] : null);
+  const values = daily.map(day => metric === "errors" && !day.games ? null : day[metric] ?? null);
   const measured = values.filter((v): v is number => v !== null);
   const last = values.findLastIndex(n => n !== null);
   const active = selected ?? (last < 0 ? daily.length - 1 : last);
@@ -42,7 +48,7 @@ export function Trend({ report }: { report: Pick<Insights, "daily"> }) {
   const ceiling = unit ? Math.min(100, Math.ceil((Math.max(35,...measured)+5)/10)*10) : Math.ceil(Math.max(4,...measured)/4)*4;
   const x = (i:number) => (i + .5)*100/visible.length;
   const y = (v:number) => (ceiling-v)*100/(ceiling-floor);
-  const label = (i:number) => values[i] === null ? daily[i].games ? "No chances" : "No reviews" : values[i]+unit;
+  const label = (i:number) => values[i] === null ? daily[i].accuracy != null ? "No chances" : "No reviews" : values[i]+unit;
   function pick(e: React.MouseEvent<HTMLDivElement>, origin = start) {
     const rect = e.currentTarget.getBoundingClientRect();
     return origin + Math.max(0,Math.min(visible.length-1,Math.floor((e.clientX-rect.left)*visible.length/rect.width)));
@@ -55,10 +61,10 @@ export function Trend({ report }: { report: Pick<Insights, "daily"> }) {
   return <section className={panel+" flex flex-col"}>
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h2 className="flex items-center gap-2 font-semibold"><ChartNoAxesCombined size={18} className="text-purple"/>Daily trends</h2>
-      <select aria-label="Graph metric" value={metric} className="w-52"
-        onChange={e => { setMetric(e.target.value as Metric); setSelected(null); setHover(undefined); }}>
-        {Object.entries(metrics).map(([key,m]) => <option value={key} key={key}>{m.label}</option>)}
-      </select>
+      <OriginMenu<Metric> label="Graph metric" value={metric} options={metricOptions}
+        className="dashboard-metric relative min-w-0 w-52 max-w-full max-lg:w-full"
+        format={key => metrics[key].label} isLocked={locked}
+        onSelect={key => { setMetric(key); setSelected(null); setHover(undefined); }} />
     </div>
     <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm">
       <span>{!measured.length ? "No measured chances" : unit ? "Daily average · "+(sum/measured.length).toFixed(1)+"% · "+measured.length+" days" : "Total · "+sum}</span>
@@ -117,13 +123,15 @@ export function Trend({ report }: { report: Pick<Insights, "daily"> }) {
     </div>
     <div className="flex items-center justify-between gap-1">
       <button aria-label="Previous day" className="grid size-10 place-items-center disabled:opacity-40" disabled={!active} onClick={() => select(active-1)}><ChevronLeft/></button>
-      <select className="min-w-0 flex-1" aria-label="Inspect day" value={active} onChange={e => select(Number(e.target.value))}>
-        {daily.map((d,i) => <option key={d.date} value={i}>{dateLabel(d.date)} · {label(i)}</option>)}
-      </select>
+      <OriginMenu label="Inspect day" value={active} options={daily.map((_, i) => i)}
+        className="dashboard-day relative min-w-0 flex-1" maxHeight={186}
+        format={i => `${dateLabel(daily[i].date)} · ${label(i)}`} onSelect={select} />
       <button aria-label="Next day" className="grid size-10 place-items-center disabled:opacity-40" disabled={active===daily.length-1} onClick={() => select(active+1)}><ChevronRight/></button>
     </div>
     <p aria-live="polite" className="mt-2 min-h-12 text-center text-sm text-muted">
-      {dateLabel(day.date)} · <b style={{color}}>{label(index)}</b> · {day.games} {day.games === 1 ? "game" : "games"} · {day.errors} {day.errors === 1 ? "error" : "errors"}{day.opportunities > 0 && " · "+day.missed+"/"+day.opportunities+" missed"}
+      {dateLabel(day.date)} · <b style={{color}}>{label(index)}</b>
+      {!limited && <> · {day.games} {day.games === 1 ? "game" : "games"} · {day.errors} {day.errors === 1 ? "error" : "errors"}</>}
+      {day.opportunities > 0 && " · "+day.missed+"/"+day.opportunities+" missed"}
     </p>
   </section>;
 }

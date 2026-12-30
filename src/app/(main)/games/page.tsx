@@ -1,15 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowRight, LoaderCircle, Trash2 } from "lucide-react";
-import axios from "axios";
+import { api } from "@/app/apiClient";
 import PgnTextImport from "@/app/components/chess/PgnTextImport";
 import ChessComImport from "@/app/components/chess/ChessComImport";
+import { gameDeleted, onGameDeleted } from "@/app/gameDeletion";
+import { detectSide, useChessComName } from "@/app/chessProfiles";
 import type { GameSource } from "@/types/chess/game";
 
 interface ImportInfo {
+  metadata?: { white?: string; black?: string };
   source?: GameSource;
   playerColor?: "white" | "black";
   playedAt?: string;
@@ -95,10 +98,13 @@ function formatDate(date: string) {
 
 export default function GamesPage() {
   const router = useRouter();
+  const profileName = useChessComName();
 
   const [games, setGames] = useState<GameSummary[]>([]);
   const [loading, setLoading] = useState(true);
-  const [creating, setCreating] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [opening, startTransition] = useTransition();
+  const creating = saving || opening;
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -111,12 +117,9 @@ export default function GamesPage() {
   // Fetch all games belonging to the authenticated user.
   const fetchGames = useCallback(async (isActive: () => boolean = () => true) => {
     try {
-      const response = await axios.get("/api/games", {
+      const response = await api.get("/api/games", {
         headers: {
           "Cache-Control": "no-cache",
-        },
-        params: {
-          _: Date.now(),
         },
       });
 
@@ -133,6 +136,7 @@ export default function GamesPage() {
             title: game.title || "Untitled game",
             source: game.source,
             playerColor: game.playerColor,
+            metadata: game.metadata,
             playedAt: game.playedAt,
             timeClass: game.timeClass,
             currentNodeId: game.currentNodeId || "root",
@@ -173,11 +177,12 @@ export default function GamesPage() {
 
   // Create a new database game.
   const handleCreateGame = async () => {
+    if (creating) return;
     try {
-      setCreating(true);
+      setSaving(true);
       setError(null);
 
-      const response = await axios.post("/api/games", {
+      const response = await api.post("/api/games", {
         title: "Untitled game",
       });
 
@@ -188,13 +193,13 @@ export default function GamesPage() {
         throw new Error("The server did not return the new game ID");
       }
 
-      router.push(`/games/${gameId}`);
+      startTransition(() => router.push(`/games/${gameId}`));
     } catch (error) {
       setError(
         error instanceof Error ? error.message : "Unable to create game",
       );
     } finally {
-      setCreating(false);
+      setSaving(false);
     }
   };
 
@@ -216,6 +221,7 @@ export default function GamesPage() {
 
   // Save the new title.
   const handleRenameGame = async (game: GameSummary) => {
+    if (renamingId) return;
     const title = editingTitle.trim();
 
     if (!title) {
@@ -237,7 +243,7 @@ export default function GamesPage() {
       setRenamingId(game.id);
       setRenameError(null);
 
-      const response = await axios.patch(`/api/games/${game.id}/rename`, {
+      const response = await api.patch(`/api/games/${game.id}/rename`, {
         title,
       });
 
@@ -255,7 +261,7 @@ export default function GamesPage() {
       setEditingTitle("");
     } catch (error) {
       setRenameError(
-        axios.isAxiosError(error)
+        api.isAxiosError(error)
           ? error.response?.data?.message || "Unable to rename game."
           : error instanceof Error
             ? error.message
@@ -266,10 +272,15 @@ export default function GamesPage() {
     }
   };
 
+  useEffect(() => onGameDeleted(id => {
+    setGames(previous => previous.filter(item => item.id !== id));
+  }), []);
+
   // Delete a saved game.
   const handleDeleteGame = async (game: GameSummary) => {
+    if (deletingId === game.id) return;
     const confirmed = window.confirm(
-      `Are you sure you want to delete "${game.title}"? This action cannot be undone.`,
+      `Delete "${game.title}", its review, personal puzzles, and related statistics? This cannot be undone.`,
     );
 
     if (!confirmed) return;
@@ -278,9 +289,8 @@ export default function GamesPage() {
       setDeletingId(game.id);
       setError(null);
 
-      await axios.delete(`/api/games/${game.id}`);
-
-      setGames((previous) => previous.filter((item) => item.id !== game.id));
+      await api.delete(`/api/games/${game.id}`);
+      gameDeleted(game.id);
     } catch (error) {
       setError(
         error instanceof Error ? error.message : "Unable to delete game",
@@ -328,7 +338,8 @@ export default function GamesPage() {
 
           <button
             type="button"
-            onClick={() => void fetchGames()}
+            disabled={loading}
+            onClick={() => { setLoading(true); void fetchGames(); }}
             className="shrink-0 cursor-pointer font-semibold underline"
           >
             Retry
@@ -402,6 +413,7 @@ export default function GamesPage() {
           <div className="grid grid-cols-1 gap-3 sm:gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {games.map((game) => {
               const isEditing = editingId === game.id;
+              const side = detectSide(game, profileName);
               const isRenaming = renamingId === game.id;
 
               return (
@@ -517,7 +529,7 @@ export default function GamesPage() {
                   {(game.source === "chesscom" || game.source === "bot") && (
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-xs sm:mt-2">
                       <span className="rounded-md bg-purple/10 px-2 py-1 font-semibold text-purple">{game.source === "bot" ? "Computer" : "Chess.com"}</span>
-                      <span className="capitalize text-muted">{game.timeClass} · {game.playerColor}</span>
+                      <span className="capitalize text-muted">{game.timeClass}{side && " · " + side}</span>
                     </div>
                   )}
                   <p className="mt-1.5 text-xs text-muted sm:mt-2 sm:text-sm">

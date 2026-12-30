@@ -1,3 +1,4 @@
+import { LimitError, recordActivity, withQuota } from "@/backend/lib/access";
 import { NextRequest, NextResponse } from "next/server";
 import mongoose from "mongoose";
 
@@ -217,8 +218,10 @@ export const POST = withAuth<[RouteContext]>(
           : undefined;
 
         if (solved) {
-          const updateResult =
-            await UserPuzzleProgressModel.updateOne(
+          const solvedAt = new Date();
+          const day = solvedAt.toISOString().slice(0, 10);
+          const updateResult = await withQuota(user.userId, "practice", 1, async () =>
+            UserPuzzleProgressModel.updateOne(
               {
                 userId: user.userId,
                 "practiceQueue.puzzleIds": puzzleObjectId,
@@ -232,7 +235,7 @@ export const POST = withAuth<[RouteContext]>(
                   $push: { personalSolves: {
                     puzzleId: puzzleObjectId,
                     house: (queue.batchNumber - 1) * LEVEL_SIZE + position + 1,
-                    solvedAt: new Date(),
+                    solvedAt,
                     attempts: body.attempts ?? 1,
                     hints: body.hints ?? 0,
                   } },
@@ -242,12 +245,13 @@ export const POST = withAuth<[RouteContext]>(
                   ...(milestone && { unreadLevels: queue.batchNumber }),
                 },
                 $inc: {
-                  ...(puzzle.source !== "mistake" && { ["practiceDays." + new Date().toISOString().slice(0, 10)]: 1 }),
+                  ...(puzzle.source !== "mistake" && { ["practiceDays." + day]: 1 }),
                   totalSolved: 1,
                   totalAttempted: 1,
                 },
               },
-            );
+            ), result => result.modifiedCount);
+          if (updateResult.modifiedCount) await recordActivity(user.userId, day);
 
           if (updateResult.modifiedCount === 0) {
             const latestProgress =
@@ -297,6 +301,7 @@ export const POST = withAuth<[RouteContext]>(
             {
               $inc: {
                 totalAttempted: 1,
+                ...(puzzle.source === "mistake" && { ["personalActivity." + puzzleObjectId + ".failed"]: 1 }),
               },
             },
           );
@@ -401,6 +406,9 @@ export const POST = withAuth<[RouteContext]>(
         },
       });
     } catch (error) {
+      if (error instanceof LimitError) {
+        return NextResponse.json({ success: false, message: error.message }, { status: error.statusCode });
+      }
       console.error("Puzzle completion error:", error);
 
       return NextResponse.json(

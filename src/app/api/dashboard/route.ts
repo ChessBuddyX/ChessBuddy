@@ -1,14 +1,22 @@
+import { validZone } from "@/types/access";
+import { getAccess } from "@/backend/lib/access";
 import { NextResponse } from "next/server";
 import { withAuth } from "@/backend/lib/auth/withAuth";
 import { connectDB } from "@/backend/lib/mongodb";
+import { restrictInsights } from "@/backend/lib/training/insights";
 import { dashboard } from "@/backend/lib/training/dashboard";
 import TrainingDay from "@/backend/models/TrainingDay";
 import { z } from "zod";
 export type { DashboardData } from "@/backend/lib/training/dashboard";
 
-export const GET = withAuth(async (_request, user) => {
+export const GET = withAuth(async (request, user) => {
   await connectDB();
-  return NextResponse.json(await dashboard(user.userId), { headers: { "Cache-Control": "private, no-store" } });
+  const zone = validZone(request.headers.get("X-Time-Zone"));
+  const [data, access] = await Promise.all([dashboard(user.userId), getAccess(user.userId, zone)]);
+  if (access.limited) {
+    for (const report of Object.values(data.windows)) restrictInsights(report);
+  }
+  return NextResponse.json({ ...data, access }, { headers: { "Cache-Control": "private, no-store" } });
 });
 
 const attempt = z.object({

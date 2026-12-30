@@ -95,7 +95,7 @@
   border-radius: 13px;
   background: var(--surface);
 }
-.picker button { width: 38px; height: 40px; flex: none; }
+.picker > button { width: 38px; height: 40px; flex: none; }
 .picker button:hover { color: var(--primary); }
 .picker label { position: relative; min-width: 0; }
 .picker label svg { position: absolute; top: 50%; right: 3px; transform: translateY(-50%); pointer-events: none; }

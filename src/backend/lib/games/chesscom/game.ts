@@ -32,7 +32,7 @@ export function archivedBoard({ pgn, summary, whiteRating, blackRating }: Archiv
   return {
     title: summary.white + " vs " + summary.black, source: "chesscom",
     currentNodeId: "root", nodes, forwardNodeIds: [], schemaVersion: 1,
-    externalGameId: summary.id, playerColor: summary.side,
+    externalGameId: summary.id,
     timeClass: summary.format, timeControl: summary.timeControl, playedAt: new Date(summary.endedAt),
     metadata: {
       whiteRating, blackRating,

@@ -53,3 +53,15 @@ export type SignupSchemaOutput = z.output<typeof signupSchema>;
 
 export type LoginSchemaInput = z.input<typeof loginSchema>;
 export type LoginSchemaOutput = z.output<typeof loginSchema>;
+
+export const emailSchema = loginSchema.pick({ email: true });
+export const verifiedSignupSchema = signupSchema.safeExtend({
+    otp: z.string().regex(/^\d{6}$/, "Enter the six-digit email code."),
+});
+export const resetSchema = z.object({
+    token: z.string().regex(/^[a-f0-9]{64}$/, "Invalid reset link. Request another link."),
+    password: signupSchema.shape.password,
+    confirmPassword: signupSchema.shape.confirmPassword,
+}).refine(data => data.password === data.confirmPassword, {
+    message: "Passwords do not match", path: ["confirmPassword"],
+});

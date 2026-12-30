@@ -117,6 +117,7 @@ export interface UserPuzzleProgress {
   recallDays?: Map<string, number> | Record<string, number>;
   repetitions?: Map<string, Repetition> | Record<string, Repetition>;
   personalSolves?: PersonalSolve[];
+  personalActivity?: Map<string, { failed?: number; recalls?: Map<string, number> }>;
   _id: Types.ObjectId;
   userId: Types.ObjectId;
   dailyCompletions: DailyPuzzleCompletion[];
@@ -198,6 +199,7 @@ export interface PuzzleData {
 export interface PracticeBatchPuzzle
   extends Omit<PuzzleData, "progress"> {
   databaseId: string;
+  locked?: false;
   completed: boolean;
   completedAt: string | null;
 }
@@ -211,7 +213,10 @@ export interface PracticeBatchResponse {
   levelCount: number;
   puzzleRating: number;
   lockedRatings: number[];
-  puzzles: PracticeBatchPuzzle[];
+  puzzles: (PracticeBatchPuzzle | (Pick<PracticeBatchPuzzle, "id" | "databaseId" | "rating" | "themes" | "completed"> & {
+    locked: true;
+    personal?: never;
+  }))[];
 }
 
 export interface DailyCompleteResponse {
@@ -254,6 +259,7 @@ export type MainTab = "daily" | "practice";
 export type VillageStatus = "locked" | "unlocked" | "completed";
 
 export interface VillagePuzzle {
+  replayLocked?: boolean;
   personal?: boolean;
   puzzleId: string;
   position: number;

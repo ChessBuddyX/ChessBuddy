@@ -33,23 +33,72 @@ test("review controls offer both depths, then only the replacement or retry", ()
   const { renderToStaticMarkup } = require("react-dom/server");
   require.extensions[".css"] = () => {};
   const Options = require("../src/app/components/review/ReviewOptions.tsx").default;
-  const render = (savedDepth, failedDepth, savedSide) =>
-    renderToStaticMarkup(createElement(Options, { savedDepth, failedDepth, savedSide }));
+  const render = (savedDepth, failedDepth, detectedSide, savedSide, quotaReached) =>
+    renderToStaticMarkup(createElement(Options, { savedDepth, failedDepth, detectedSide, savedSide, quotaReached }));
   const initial = render();
   assert.match(initial, /Which side did you play\?.*Study only/);
   assert.equal(initial.match(/ disabled=/g)?.length, 2);
-  for (const side of ["white", "black", "study"]) {
+  assert.match(initial, />white<.*>black<.*>Study only</i);
+  assert.doesNotMatch(initial, /aria-pressed="true"/);
+  for (const side of ["white", "black"]) {
     const known = render(undefined, undefined, side);
-    assert.doesNotMatch(known, /<fieldset| disabled=/);
+    assert.equal(known.match(/aria-pressed=/g).length, 3);
+    assert.equal(known.match(/aria-pressed="true"/g).length, 1);
+    assert.match(known, new RegExp("✓ " + side + "<", "i"));
     assert.match(known, /Start Basic Review.*Start Advanced Review/);
-    assert.doesNotMatch(render(20, 24, side), /<fieldset| disabled=/);
+    assert.doesNotMatch(known, / disabled=/);
+    assert.doesNotMatch(render(20, 24, side), / disabled=/);
   }
+  assert.match(render(20, undefined, "black", "white"), /✓ white</i);
+  assert.match(render(20, 24, "white", "black"), /✓ black</i);
+  const study = render(20, undefined, "white", "study");
+  assert.match(study, /✓ Study only</);
+  assert.match(study, /This review won’t affect your performance stats\./);
+  for (const setup of [initial, render(undefined, undefined, "white"), render(undefined, undefined, "black")]) {
+    assert.match(setup, /<\/div>\s*<\/fieldset>/);
+  }
+  assert.match(render(20), / disabled=/);
+  const limited = render(undefined, undefined, "black", undefined, true);
+  assert.equal(limited.match(/aria-pressed=/g).length, 3);
+  assert.equal(limited.match(/ disabled=/g).length, 2);
   assert.match(initial, /Start Basic Review.*Depth 20/);
   assert.match(initial, /Start Advanced Review.*Depth 24/);
   assert.match(render(20), /Switch to Advanced Review/);
   assert.doesNotMatch(render(20), /Basic Review/);
   assert.equal(render(24), "");
   assert.match(render(20, 24), /Retry Advanced Review/);
+});
+
+test("post-trial reviews only allow Basic, including when retrying an Advanced job", () => {
+  const { createElement } = require("react");
+  const { renderToStaticMarkup } = require("react-dom/server");
+  require.extensions[".css"] = () => {};
+  const Options = require("../src/app/components/review/ReviewOptions.tsx").default;
+  const render = props => renderToStaticMarkup(createElement(Options, { advancedLocked: true, detectedSide: "white", ...props }));
+  for (const props of [{}, { failedDepth: 24 }, { savedSide: "study" }]) {
+    const html = render(props);
+    assert.match(html, /Start Basic Review/);
+    assert.match(html, /Advanced Review.*Depth 24 · Locked after 30 active days/);
+    assert.doesNotMatch(html, /Start Advanced|Retry Advanced|upgrade Basic| disabled=/);
+  }
+  assert.match(render({ quotaReached: true }), /disabled=""/);
+  assert.doesNotMatch(render({ savedDepth: 20, failedDepth: 24 }), /<button|Upgrade|Retry|Switch to/);
+  assert.equal(render({ savedDepth: 24 }), "");
+});
+
+test("a saved side is read-only in the detailed report and editable in the game workspace", () => {
+  const { createElement } = require("react");
+  const { renderToStaticMarkup } = require("react-dom/server");
+  const ReviewPractice = require("../src/app/components/review/ReviewPractice.tsx").default;
+  const render = props => renderToStaticMarkup(createElement(ReviewPractice, { gameId: "game", count: 2, ...props }));
+  for (const side of ["white", "black", "study"]) {
+    assert.doesNotMatch(render({ side }), /Change side|Choose your side|aria-pressed/);
+    assert.match(render({ side, allowSideChange: true }), /Change side/);
+  }
+  assert.match(render({ side: "white" }), /Played as White.*Open Practice/);
+  assert.match(render({ side: "black" }), /Played as Black/);
+  assert.match(render({ side: "study" }), /Study only.*Activity Map/);
+  assert.match(render({}), /Choose your side/);
 });
 
 test("one job per game and mainline can switch depths after completion", async () => {
@@ -59,10 +108,13 @@ test("one job per game and mainline can switch depths after completion", async (
     gameId: "switch", mainlineSignature: "same", totalMoves: 3, depth,
     execute: async (context) => { seen.push(context.depth); },
   });
+  const before = reviewManager.getCompletionCount();
   const basic = run(20);
   assert.equal(run(24).depth, 20);
   await new Promise(setImmediate);
+  assert.equal(reviewManager.getCompletionCount(), before + 1);
   const advanced = run(24);
+  assert.equal(reviewManager.getCompletionCount(), before + 1);
   assert.equal(advanced.id, basic.id);
   await new Promise(setImmediate);
   run(20);
@@ -70,6 +122,7 @@ test("one job per game and mainline can switch depths after completion", async (
   assert.deepEqual(seen, [20, 24, 20]);
   assert.equal(reviewManager.getSnapshot().length, 1);
   reviewManager.removeFinished(basic.id);
+  assert.equal(reviewManager.getCompletionCount(), before + seen.length);
 });
 
 test("Brilliant is synchronous and requires both evaluations", () => {
