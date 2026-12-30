@@ -117,13 +117,19 @@ function session(t) {
   });
   return { record, jar };
 }
-test("simulation remaps the owner server-side and rejects expired markers and Guest writes", async t => {
+test("simulation remaps the owner server-side and rejects expired markers and Guest reads and writes", async t => {
   const { record, jar } = session(t);
   t.mock.method(require("next/server"), "connection", async () => {});
   const identity = { userId: "owner" };
   const request = new NextRequest("http://localhost/api/games", { method: "POST", headers: { cookie: "cb-simulation=scope" } });
   assert.equal((await playerFor(request,identity)).userId, "sim-player");
   record.developer.session.role = "Guest";
+  for (const pathname of ["games", "achievements", "reward-inbox"]) {
+    for (const method of ["GET", "POST"]) {
+      const guest = new NextRequest("http://localhost/api/" + pathname, { method, headers: { cookie: "cb-simulation=scope" } });
+      await assert.rejects(playerFor(guest, identity), { statusCode: 403 });
+    }
+  }
   await assert.rejects(playerFor(request,identity), { statusCode: 403 });
   record.developer.session.key = "stale";
   await assert.rejects(playerFor(request,identity), { statusCode: 403 });

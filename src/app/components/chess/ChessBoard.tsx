@@ -1,12 +1,13 @@
 "use client";
+import { useAdaptivePieces } from "./AdaptivePieces";
 
 import { useToTReaction } from "../useToTReaction";
 import { useMoveSound } from "@/app/hooks/chess/useMoveSound";
 import { useMediaQuery } from "@/app/hooks/useMediaQuery";
 import CapturedPieces, { estimateCaptures, type CaptureMove } from "./CapturedPieces";
 
-import { defaults, type Preferences } from "./BoardSettings";
 import { palettes } from "../../themes";
+import { mobilePalettes, useBoardPreferences, type Preferences } from "./BoardSettings";
 import { useTheme } from "../../useTheme";
 import { piecesFor } from "./ChapterPieces";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -212,18 +213,22 @@ export default function ChessBoard({
   showAccuracy,
   enableToT,
   solved,
-  prefs = defaults,
-  colors: boardColors = palettes[prefs.palette],
+  prefs: suppliedPrefs,
+  colors: suppliedColors,
   className = "",
   highlightedSquares,
   highlightColor = "#facc15",
 }: ChessBoardProps) {
-  useMoveSound(position);
+  const mobile = useMediaQuery("(width < 64rem)");
+  const [savedPrefs] = useBoardPreferences(mobile);
+  const prefs = suppliedPrefs ?? savedPrefs;
+  const boardColors = suppliedColors ?? (mobile ? mobilePalettes : palettes)[prefs.palette];
+  useMoveSound(position, prefs.sound);
   useToTReaction(enableToT && showAccuracy && lastMove ? moveAccuracy : undefined,
     enableToT && lastMove ? position : undefined, enableToT && solved);
-  const { boardPalette: theme, matchBoard, boardTheme: chapterTheme, pieceTheme, preferences } = useTheme();
-  const colors = matchBoard ? theme.board : boardColors;
-  const pieces = pieceTheme ? piecesFor(pieceTheme) : defaultPieces;
+  const { boardColors: themeColors, boardState, boardSurface: surface, matchBoard, boardTheme: chapterTheme, pieceTheme, preferences } = useTheme();
+  const colors = matchBoard ? themeColors : boardColors;
+  const pieces = useAdaptivePieces(pieceTheme ? piecesFor(pieceTheme, boardOrientation) : prefs.symbols ? symbols : defaultPieces, colors);
   const touch = useMediaQuery("(pointer: coarse)");
   const [selection, setSelection] = useState<{ position: string; square: Square } | null>(null);
   const selectedSquare = selection?.position === position ? selection.square : null;
@@ -317,7 +322,7 @@ export default function ChessBoard({
       };
     }
 
-    for (const move of legalMoves) {
+    for (const move of prefs.legal ? legalMoves : []) {
       styles[move.to] = {
         backgroundImage: move.captured
           ? "radial-gradient(transparent 58%, rgba(0, 0, 0, 0.45) 90%)"
@@ -380,6 +385,7 @@ export default function ChessBoard({
     selectedSquare,
     lastMove,
     legalMoves,
+    prefs.legal,
     highlightedSquares,
     highlightColor,
     hintSquares,
@@ -528,7 +534,7 @@ export default function ChessBoard({
         onPieceDragCancel: () => setSelectedSquare(null),
       }),
 
-      pieces: prefs.symbols && !pieceTheme ? symbols : pieces,
+      pieces,
       showNotation: prefs.coordinates,
       showAnimations:
         prefs.motion &&
@@ -551,17 +557,18 @@ export default function ChessBoard({
       squareStyles,
 
       boardStyle: {
+        ...surface,
         borderRadius: "8px",
-        overflow: "hidden" as const,
+        overflow: pieceTheme && "staunton" in pieceTheme && pieceTheme.staunton ? "visible" : "hidden",
       },
 
       darkSquareStyle: {
-        backgroundColor: colors[1],
+        backgroundColor: surface ? "transparent" : colors[1],
         backgroundImage: chapterTheme?.texture,
       },
 
       lightSquareStyle: {
-        backgroundColor: colors[0],
+        backgroundColor: surface ? "transparent" : colors[0],
         backgroundImage: chapterTheme?.texture,
       },
       darkSquareNotationStyle: { color: colors[0] },
@@ -585,6 +592,7 @@ export default function ChessBoard({
       pieces,
       pieceTheme,
       chapterTheme,
+      surface,
       preferences,
       prefs,
       bestMove,
@@ -611,6 +619,7 @@ export default function ChessBoard({
   const board = (
     <div
       data-playable={isDraggable}
+      data-board-state={boardState}
       className={`neo-board relative @container mx-auto aspect-square w-full max-w-160 rounded-lg ${className}`}
     >
       <Chessboard options={chessboardOptions} />

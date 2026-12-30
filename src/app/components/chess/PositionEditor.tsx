@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { SQUARES, type Square } from "chess.js";
 import { defaultPieces } from "react-chessboard";
+import { useAdaptivePieces } from "../chess/AdaptivePieces";
 import { piecesFor } from "./ChapterPieces";
 import DragStage from "./DragStage";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
@@ -28,9 +29,9 @@ const pieces: Record<string, string> = {
 const side = (piece: string) => piece === piece.toUpperCase() ? "white" : "black";
 const label = (piece: string) => side(piece) + " " + pieces[piece.toUpperCase()];
 
-function Piece({ symbol }: { symbol: string }) {
+function Piece({ symbol, colors, orientation }: { orientation: Props["orientation"]; symbol: string; colors: readonly string[] }) {
   const { pieceTheme } = useTheme();
-  const army = pieceTheme ? piecesFor(pieceTheme) : defaultPieces;
+  const army = useAdaptivePieces(pieceTheme ? piecesFor(pieceTheme, orientation) : defaultPieces, colors);
   const Icon = army[side(symbol)[0] + symbol.toUpperCase()];
   return <Icon />;
 }
@@ -61,7 +62,7 @@ export default function PositionEditor(props: Props) {
 function Editor({ fen, colors, orientation: initialOrientation, hasMoves, load, initialMode, close }: Props & {
   initialMode: "edit" | "import"; close: () => void;
 }) {
-  const { boardPalette: theme, matchBoard } = useTheme();
+  const { boardPalette: theme, boardSurface, matchBoard } = useTheme();
   const [mode, setMode] = useState(initialMode);
   const [draft, setDraft] = useState(() => readDraft(fen));
   const [tool, setTool] = useState("move");
@@ -147,7 +148,7 @@ function Editor({ fen, colors, orientation: initialOrientation, hasMoves, load, 
             <button key={piece} type="button" data-drag-piece={piece} aria-label={"Place " + label(piece)}
               title={"Place " + label(piece)} aria-pressed={tool === piece}
               onClick={() => choose(tool === piece ? "move" : piece)}>
-              <Piece symbol={piece} />
+              <Piece orientation={orientation} symbol={piece} colors={palette} />
             </button>
           );
         })}
@@ -211,22 +212,22 @@ function Editor({ fen, colors, orientation: initialOrientation, hasMoves, load, 
             <button type="button" title="Restore original position" aria-label="Restore original position"
               onClick={() => { setDraft(readDraft(fen)); choose("move"); orient(initialOrientation); setError(""); setPanel(""); }}><RotateCcw size={16} /></button>
           </div>
-          <DragStage className={styles.position} drop={(to, piece, from) => {
+          <DragStage orientation={orientation} className={styles.position} drop={(to, piece, from) => {
             place(to, piece, from);
             choose("move");
           }}>
             {tray(orientation === "white" ? "black" : "white")}
-            <div className={styles.board} aria-label="Position draft" role="group">
+            <div className={styles.board} style={boardSurface} aria-label="Position draft" role="group">
               {(orientation === "white" ? SQUARES : [...SQUARES].reverse()).map((square, index) => {
                 const piece = draft.squares[square];
                 const dark = (index + Math.floor(index / 8)) % 2;
                 return (
                   <button key={square} type="button" aria-label={square + (piece ? " " + label(piece) : " empty")}
                     aria-pressed={selected === square} data-editor-square={square}
-                    style={{ background: palette[dark], color: palette[1 - dark] }}
+                    style={{ background: boardSurface ? "transparent" : palette[dark], color: palette[1 - dark] }}
                     onClick={() => clickSquare(square)}
                     data-square={square} data-drag-piece={tool !== "delete" ? piece : undefined}>
-                    {piece && <Piece symbol={piece} />}
+                    {piece && <Piece orientation={orientation} symbol={piece} colors={palette} />}
                     {index % 8 === 0 && <i>{square[1]}</i>}
                     {index >= 56 && <b>{square[0]}</b>}
                   </button>

@@ -1,5 +1,6 @@
 "use client";
 
+import { Locked, SampleRows, useGuest } from "../guest/GuestProvider";
 import styles from "./Study.module.css";
 import { BestAgainstCard, OpeningCard } from "./CatalogCards";
 import { useMemo, useState } from "react";
@@ -59,6 +60,7 @@ export default function OpeningsCatalogView({
   trapCountsBySlug = {},
   totalTraps = 0,
 }: OpeningsCatalogViewProps) {
+  const { guest } = useGuest();
   const [query, setQuery] = useState("");
   const [sideFilter, setSideFilter] = useState<SideFilter>("all");
   const [traitFilter, setTraitFilter] = useState<TraitFilter>("all");
@@ -366,6 +368,11 @@ export default function OpeningsCatalogView({
         )}
 
         {/* Best against Section */}
+        {guest ? <section id="responses" className="mt-10 scroll-mt-20">
+          <Locked feature="lines" title="Recommended replies">
+            <SampleRows rows={["Sicilian Defense", "French Defense", "Queen’s Gambit Declined"]} />
+          </Locked>
+        </section> : (
         <section
           id="responses"
           className="mt-12 scroll-mt-20 border-t border-border pt-6"
@@ -449,7 +456,7 @@ export default function OpeningsCatalogView({
               </div>
             ))}
           </div>
-        </section>
+        </section>)}
       </div>
     </div>
   );

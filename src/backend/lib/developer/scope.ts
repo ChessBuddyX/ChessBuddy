@@ -26,10 +26,7 @@ export async function playerFor(request: NextRequest, identity: Player): Promise
   const role = activeRole(owner?.developer, key, filter["devAccess.session.hash"]);
   const userId = owner?.developer?.simulationId;
   if (!role || !userId) throw createAppError("Simulation expired. Exit to continue.", 403);
-  const acknowledging = request.method === "POST" && ["/api/reward-inbox", "/api/achievements"].includes(request.nextUrl.pathname);
-  if (role === "Guest" && request.method !== "GET" && !acknowledging) {
-    throw createAppError("Guest preview is read only.", 403);
-  }
+  if (role === "Guest") throw createAppError("Log in to use this feature.", 403);
   return { userId, simulation: { owner: identity.userId, role, key } };
 }
 

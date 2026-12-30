@@ -1,5 +1,6 @@
 "use client";
 
+import { guestSession } from "../playerStorage";
 import { useEffect, useSyncExternalStore } from "react";
 import { collectionOf, type Collection } from "@/lib/rewards";
 import { bots } from "@/lib/bots";
@@ -50,6 +51,8 @@ async function refresh() {
     if (!controller.signal.aborted && listeners.size) scheduled = setTimeout(refresh, 30000);
   }
 }
+
+function skipSubscription() { return () => {}; }
 
 function subscribe(listener: () => void) {
   listeners.add(listener);
@@ -113,7 +116,7 @@ export function countAchievements(data: Notices) {
 }
 
 export function useUnreadAchievementCount() {
-  return useSyncExternalStore(subscribe, () => countAchievements(inbox.unread), () => 0);
+  return useSyncExternalStore(guestSession ? skipSubscription : subscribe, () => countAchievements(inbox.unread), () => 0);
 }
 
 export function achievementLabel(count: number) {
@@ -125,7 +128,7 @@ function extras(data: Notices) {
 }
 
 export function useSettingsCount(collection?: Collection | "Appearance") {
-  const { unread } = useSyncExternalStore(subscribe, () => inbox, () => empty);
+  const { unread } = useSyncExternalStore(guestSession ? skipSubscription : subscribe, () => inbox, () => empty);
   return [...extras(unread)].filter(id => !collection || (collection === "Appearance"
     ? collectionOf(id) !== "Buddies" : collectionOf(id) === collection)).length;
 }
@@ -156,7 +159,7 @@ function mergeVisit(a: Notices, b: Notices): Notices {
 
 // Only a mounted collection acknowledges its own items. Retain its tags until navigation.
 export function useCollectionVisit(collection?: Collection) {
-  const state = useSyncExternalStore(subscribe, () => inbox, () => empty);
+  const state = useSyncExternalStore(guestSession ? skipSubscription : subscribe, () => inbox, () => empty);
   useEffect(() => {
     if (active !== collection && inbox.shown !== none) publish(inbox.unread, none);
     active = collection;
@@ -172,7 +175,7 @@ export function useCollectionVisit(collection?: Collection) {
     };
   }, [collection]);
   useEffect(() => {
-    if (!collection || document.hidden || inbox !== state) return;
+    if (guestSession || !collection || document.hidden || inbox !== state) return;
     const { viewed, remaining } = splitVisit(state.unread, collection);
     if (!countAchievements(viewed) && !extras(viewed).size) return;
     const bots = Object.keys(viewed.bots).filter(key => viewed.bots[key]);

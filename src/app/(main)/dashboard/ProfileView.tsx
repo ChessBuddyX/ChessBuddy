@@ -6,8 +6,8 @@ import {
 import { ChapterBadge } from "@/app/components/puzzles/VillageCard";
 import { chapters, levels } from "@/app/components/puzzles/village";
 import { availableBuddy } from "@/app/components/useBuddy";
-import { heroes } from "@/app/test/WarriorArt";
-import { Warrior } from "@/app/test/Warriors";
+import { heroes } from "@/app/warriors/WarriorArt";
+import { Warrior } from "@/app/warriors/Warriors";
 import { allowed, type Overlay } from "@/lib/developer";
 import type { UserRole } from "@/types/user";
 import { Trend } from "./Charts";

@@ -6,7 +6,8 @@ import { achievementLabel, useSettingsCount, useUnreadAchievementCount } from ".
 import { NotificationBadge } from "../NotificationBadge";
 import Image from "next/image";
 import Link from "next/link";
-import { useTheme } from "@/app/useTheme";
+import { useGuest } from "../guest/GuestProvider";
+import { LockKeyhole, LogIn } from "lucide-react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
@@ -105,17 +106,18 @@ function BrandMark({ compact = false }: { compact?: boolean }) {
 }
 
 function useNavigationGroups() {
-  const { simulatedRole } = useTheme();
+  const { guest } = useGuest();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const practice = pathname === "/puzzles" && searchParams.get("tab") === "practice";
 
   return navigationGroups.map((group) => ({
     ...group,
-    items: group.items.filter(item => simulatedRole !== "Guest" || item.href !== "/games").map((item) => {
+    items: group.items.map((item) => {
       const isPuzzles = item.href === "/puzzles";
       return {
         ...item,
+        icon: guest && item.href === "/games" ? LockKeyhole : item.icon,
         active: isRouteActive(pathname, item.href),
         badge: isPuzzles ? (practice ? "Practice" : "Daily") : item.badge,
         href: isPuzzles && practice ? "/puzzles?tab=practice" : item.href,
@@ -217,8 +219,9 @@ function SidebarContent({ onNavigate, desktop = false, compact = false, unread }
   compact?: boolean;
 }) {
   const groups = useNavigationGroups();
+  const { guest, prompt } = useGuest();
   const settingsCount = useSettingsCount();
-  const settingsActive = usePathname() === "/settings";
+  const settingsActive = usePathname().startsWith("/settings");
   return (
     <div className={styles.content} data-compact={compact} data-sidebar-scroll>
       <div className={styles.scroll}>
@@ -263,6 +266,10 @@ function SidebarContent({ onNavigate, desktop = false, compact = false, unread }
       </div>
 
       <div className={styles.dock}>
+        {guest && <button className={styles.item} aria-label="Guest · Log in or sign up" onClick={() => { onNavigate(); prompt("account"); }}>
+          <span className={styles.icon}><LogIn size={19}/></span>
+          {!compact && <span className="text-left">Guest · Log in</span>}
+        </button>}
         <Link href="/settings" onClick={onNavigate} className={styles.item}
           aria-current={settingsActive ? "page" : undefined}
           aria-label={settingsCount ? "Settings, " + settingsCount + " new rewards" : "Settings"} title={compact ? "Settings" : undefined}>

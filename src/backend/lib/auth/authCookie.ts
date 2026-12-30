@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
 
+import { guestCookie } from "@/lib/guest";
+
 const COOKIE_NAME = "token";
 
 export function setAuthCookie(
     response: NextResponse,
     token: string
 ) {
+    response.cookies.delete(guestCookie);
     response.cookies.delete("cb-simulation");
     response.cookies.set({
         name: COOKIE_NAME,
@@ -21,6 +24,7 @@ export function setAuthCookie(
 }
 
 export function clearAuthCookie(response: NextResponse) {
+    response.cookies.delete(guestCookie);
     response.cookies.delete("cb-simulation");
     response.cookies.set({
         name: COOKIE_NAME,

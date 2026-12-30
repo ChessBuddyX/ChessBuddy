@@ -85,13 +85,13 @@ export function moveSound(before: string, after: string): Clip | undefined {
   }
 }
 
-export function useMoveSound(position: string) {
+export function useMoveSound(position: string, enabled = true) {
   const previous = useRef(position);
   useEffect(() => {
     const before = previous.current;
     previous.current = position;
     const ctx = audio;
-    if (before === position || document.hidden || !ctx) return;
+    if (!enabled || before === position || document.hidden || !ctx) return;
     const clip = moveSound(before, position);
     if (!clip) return;
     let stale = false;
@@ -103,5 +103,5 @@ export function useMoveSound(position: string) {
       source.start();
     }).catch(() => {});
     return () => { stale = true; };
-  }, [position]);
+  }, [position, enabled]);
 }

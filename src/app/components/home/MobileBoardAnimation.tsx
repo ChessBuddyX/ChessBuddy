@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Chess } from "chess.js";
-import { Chessboard } from "react-chessboard";
+import { Chessboard, defaultPieces } from "react-chessboard";
 import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from "lucide-react";
 import { useMediaQuery } from "@/app/hooks/useMediaQuery";
 import { useMoveSound } from "@/app/hooks/chess/useMoveSound";
 import { useTheme } from "../../useTheme";
+import { useAdaptivePieces } from "../chess/AdaptivePieces";
 import { piecesFor } from "../chess/ChapterPieces";
 import styles from "./MobileHero.module.css";
 
@@ -26,7 +27,8 @@ function buildReplay() {
 const replay = buildReplay();
 
 export default function MobileBoardAnimation() {
-  const { boardPalette: theme, matchBoard, boardTheme: chapterTheme, pieceTheme } = useTheme();
+  const { boardColors, boardState, boardSurface, matchBoard, boardTheme: chapterTheme, pieceTheme } = useTheme();
+  const pieces = useAdaptivePieces(pieceTheme ? piecesFor(pieceTheme) : defaultPieces, matchBoard ? boardColors : ["#f3e6d2", "var(--board-dark, #9576a4)"]);
   const board = useRef<HTMLDivElement>(null);
   const [step, setStep] = useState(0);
   const [round, setRound] = useState(0);
@@ -62,7 +64,7 @@ export default function MobileBoardAnimation() {
   return (
     <>
       <div className={styles.stage} ref={board} aria-hidden="true" inert>
-        <div className={styles.board}>
+        <div className={styles.board} data-board-state={boardState}>
           <Chessboard key={round} options={{
             id: "mobile-replay",
             position: move.after,
@@ -72,9 +74,11 @@ export default function MobileBoardAnimation() {
             showAnimations: !reduced,
             animationDurationInMs: 360,
             squareStyles: { [move.from]: highlight, [move.to]: highlight },
-            pieces: pieceTheme ? piecesFor(pieceTheme) : undefined,
-            lightSquareStyle: { backgroundImage: chapterTheme?.texture, backgroundColor: matchBoard ? theme.board[0] : "#f3e6d2" },
-            darkSquareStyle: { backgroundImage: chapterTheme?.texture, backgroundColor: matchBoard ? theme.board[1] : "var(--board-dark, #9576a4)" },
+            pieces,
+            boardStyle: pieceTheme && "staunton" in pieceTheme && pieceTheme.staunton
+              ? { ...boardSurface, overflow: "visible" } : boardSurface,
+            lightSquareStyle: { backgroundImage: chapterTheme?.texture, backgroundColor: boardSurface ? "transparent" : matchBoard ? boardColors[0] : "#f3e6d2" },
+            darkSquareStyle: { backgroundImage: chapterTheme?.texture, backgroundColor: boardSurface ? "transparent" : matchBoard ? boardColors[1] : "var(--board-dark, #9576a4)" },
           }} />
         </div>
       </div>

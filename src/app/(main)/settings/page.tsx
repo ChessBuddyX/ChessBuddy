@@ -2,16 +2,22 @@
 
 import { buddyNames } from "@/app/buddyChat";
 import { NewTag, NotificationBadge } from "@/app/components/NotificationBadge";
+import { BoardSettings, mobilePalettes, useBoardPreferences } from "@/app/components/chess/BoardSettings";
+import { useMediaQuery } from "@/app/hooks/useMediaQuery";
+import { Locked, useGuest } from "@/app/components/guest/GuestProvider";
 import { useCollectionVisit, useSettingsCount } from "@/app/components/AchievementNotices";
 import { useState, type ReactNode } from "react";
 import { allowed } from "@/lib/developer";
-import { themes, chapterThemes } from "@/app/themes";
+import { palettes, themes, imageBoards, chapterThemes } from "@/app/themes";
 import { chapters } from "@/app/components/puzzles/village";
-import { ChapterPreview } from "@/app/components/chess/ChapterReward";
-import { useTheme } from "@/app/useTheme";
-import { sets, Piece } from "@/app/components/chess/PieceArt";
+import { defaultPieces } from "react-chessboard";
+import { piecesFor } from "@/app/components/chess/ChapterPieces";
+import { useAdaptivePieces } from "@/app/components/chess/AdaptivePieces";
+import { usePathname } from "next/navigation";
+import { useTheme, type PieceTheme } from "@/app/useTheme";
+import { sets } from "@/app/components/chess/PieceArt";
 import { availableBuddy, selectBuddy, useBuddy, useBuddyProgress } from "@/app/components/useBuddy";
-import { heroes } from "@/app/test/WarriorArt";
+import { heroes } from "@/app/warriors/WarriorArt";
 import { Buddy } from "@/app/components/ToTChat";
 import { setToTSize, useToTSize } from "@/app/components/useToTSize";
 import buddy from "@/app/components/ToTChat.module.css";
@@ -21,10 +27,13 @@ const panel = "min-w-0 rounded-xl bg-surface p-4 sm:p-5 xl:p-6";
 export default function SettingsPage() {
   const [tab, setTab] = useState("Appearance");
   const progress = useBuddyProgress(true);
+  const { guest, prompt } = useGuest();
 
   return (
     <div className="mx-auto max-w-6xl space-y-5 px-4 py-6 text-sm sm:px-8">
       <h1 className="text-xl font-bold sm:text-2xl">Settings</h1>
+      {guest && <p className="rounded-xl bg-surface p-4 text-muted">Guest settings reset when you reload the page. <button className="font-semibold text-primary" onClick={() => prompt("account")}>Log in or sign up</button></p>}
+      {guest && <GuestBoardSettings />}
       <div className="flex max-w-sm rounded-2xl p-1.5 shadow-(--neo-inset)" role="group" aria-label="Settings sections">
         {(["Appearance", "Buddies"] as const).map(name => (
           <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}
@@ -38,6 +47,30 @@ export default function SettingsPage() {
   );
 }
 
+function GuestBoardSettings() {
+  const mobile = useMediaQuery("(width < 64rem)");
+  const [prefs, update] = useBoardPreferences(mobile);
+  const { language, setLanguage } = useGuest();
+  return <section className={panel}>
+    <div className="flex items-center justify-between gap-4">
+      <h2 className="font-semibold">Board and play</h2>
+      <BoardSettings value={prefs} update={update} mobile={mobile}/>
+    </div>
+    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+      {([["sound", "Board sounds"], ["motion", "Animate moves"], ["legal", "Legal move indicators"], ["coordinates", "Coordinates"]] as const).map(([key,label]) =>
+        <label className="flex items-center gap-2" key={key}>
+          <input type="checkbox" checked={prefs[key]} className="size-4 accent-primary" onChange={() => update({ ...prefs, [key]: !prefs[key] })}/>{label}
+        </label>)}
+      <label>Guest language
+        <select value={language} onChange={e => setLanguage(e.target.value === "es" ? "es" : "en")} className="ml-2 rounded-lg bg-background p-2">
+          <option value="en">English</option><option value="es">Español</option>
+        </select>
+      </label>
+    </div>
+    <p className="mt-3 text-xs text-muted">Flip the board in analysis or a local match. Guest language applies to the dashboard and login prompts.</p>
+  </section>;
+}
+
 const buddies = [
   { name: "ToT", story: "Your original chess clock companion, ready to think through every move with you." },
   ...heroes,
@@ -46,6 +79,7 @@ const buddies = [
 function BuddySettings({ completed, failed, retry, preferences }: ReturnType<typeof useBuddyProgress>) {
   const fresh = useCollectionVisit(completed !== undefined ? "Buddies" : undefined);
   const saved = useBuddy();
+  const { guest } = useGuest();
   const active = availableBuddy(buddies.find(b => b.name === saved)?.name ?? "ToT", completed, preferences);
   const size = useToTSize();
   return (
@@ -72,6 +106,9 @@ function BuddySettings({ completed, failed, retry, preferences }: ReturnType<typ
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {buddies.map(({ name, story }) => {
         const locked = availableBuddy(name, completed, preferences) !== name;
+        if (guest && locked) return <Locked key={name} feature="achievements" title={name}>
+          <div className="mx-auto grid size-52 place-items-center p-6"><Buddy name={name} mood="idle" /></div>
+        </Locked>;
         return <button key={name} disabled={locked} aria-label={name} aria-pressed={active === name}
           aria-describedby={name.replaceAll(" ", "-")} onClick={() => selectBuddy(name)}
           className={panel + " relative flex cursor-pointer flex-col items-center gap-2 text-center shadow-(--neo-small) aria-pressed:ring-2 aria-pressed:ring-primary disabled:cursor-not-allowed"}>
@@ -101,6 +138,10 @@ function Marker({ name }: { name: Section | "Appearance" | "Buddies" }) {
 function Tile({ name, active, choose, locked, fresh, children }: {
   name: string; active: boolean; choose: () => void; locked?: number; fresh?: boolean; children: ReactNode;
 }) {
+  const { guest } = useGuest();
+  if (guest && locked) return <Locked feature="achievements" title={name + " · Level " + locked}>
+    <div className="grid h-full items-center p-3">{children}</div>
+  </Locked>;
   return <button type="button" disabled={!!locked} onClick={choose} aria-pressed={active}
     className="relative flex min-w-0 cursor-pointer flex-col gap-3 rounded-xl border border-border bg-surface p-3 text-left hover:border-primary aria-pressed:ring-2 aria-pressed:ring-primary disabled:cursor-not-allowed">
     {fresh && !locked && <NewTag />}
@@ -130,9 +171,44 @@ function Swatch({ option, board }: { option: typeof themes[number] | typeof chap
   </span>;
 }
 
+function PiecePreview({ set, colors, texture }: { set?: PieceTheme; colors: readonly string[]; texture?: string }) {
+  const army = useAdaptivePieces(set ? piecesFor(set) : defaultPieces, colors);
+  const raised = set && "staunton" in set && set.staunton;
+  return <span className="grid grid-cols-4" style={{ paddingTop: raised ? "10%" : undefined }} aria-hidden>
+    {["wN", "wQ", "bK", "bR"].map((code, i) => {
+      const Icon = army[code];
+      return <span key={code} className="grid aspect-square place-items-center"
+        style={{ backgroundColor: colors[i % 2], backgroundImage: texture }}>
+        <Icon />
+      </span>;
+    })}
+  </span>;
+}
+
+function PieceOptions() {
+  const { adaptiveTint, setAdaptiveTint } = useTheme();
+  return <button type="button" role="switch" aria-label="Adaptive Piece Tint" aria-describedby="piece-tint-description"
+    aria-checked={adaptiveTint} onClick={() => setAdaptiveTint(!adaptiveTint)}
+    className="group flex cursor-pointer flex-col gap-2 rounded-xl bg-surface p-3 text-left shadow-(--neo-small) sm:p-4">
+    <span className="flex w-full flex-wrap-reverse items-center justify-between gap-2">
+      <strong>Adaptive Piece Tint</strong>
+      <span className="flex h-6 w-11 shrink-0 items-center rounded-full bg-muted/40 p-1 group-aria-checked:bg-primary">
+        <span className="size-4 rounded-full bg-foreground transition-transform group-aria-checked:translate-x-5 group-aria-checked:bg-primary-foreground" />
+      </span>
+    </span>
+    <span id="piece-tint-description" className="text-xs text-muted">
+      Give pieces a soft, moving porcelain sheen using your board?s colors.
+    </span>
+  </button>;
+}
+
 function ThemeSettings({ completed, failed, retry, preferences }: ReturnType<typeof useBuddyProgress>) {
-  const { ready, theme, pieceTheme, standardTheme, boardTheme, setBoardTheme, setTheme, setChapterTheme, setPieceTheme } = useTheme();
-  const [section, open] = useState<Section>();
+  const { ready, themePending, boardPending, matchBoard, boardColors, theme, pieceTheme, standardTheme, boardTheme, setBoardTheme, setTheme, setChapterTheme, setPieceTheme } = useTheme();
+  const path = usePathname();
+  const [section, open] = useState<Section | undefined>(path === "/settings/appearance" ? "Chess pieces" : undefined);
+  const mobile = useMediaQuery("(width < 64rem)");
+  const [{ palette }] = useBoardPreferences(mobile);
+  const previewBoard = { colors: matchBoard ? boardColors : (mobile ? mobilePalettes : palettes)[palette], texture: boardTheme?.texture };
   const fresh = useCollectionVisit(ready && completed !== undefined ? section : undefined);
   const board = section === "Chessboards";
   const pieces = section === "Chess pieces";
@@ -144,13 +220,16 @@ function ThemeSettings({ completed, failed, retry, preferences }: ReturnType<typ
       {sections.map((name, i) => <button key={name} aria-pressed={section === name} onClick={() => open(name)}
         className="relative flex cursor-pointer flex-col gap-1 rounded-xl bg-surface px-5 py-4 text-left shadow-(--neo-small) aria-pressed:ring-2 aria-pressed:ring-primary">
         <strong>{name}</strong><Marker name={name} />
-        <span className="text-xs text-muted">{[theme.name, pieceTheme?.name ?? "Standard pieces", boardTheme?.name ?? "Default board"][i]}</span>
+        <span className="text-xs text-muted" style={{ visibility: !ready || (i === 0 ? themePending : boardPending) ? "hidden" : "visible" }}>
+          {[theme.name, pieceTheme?.name ?? "Standard pieces", boardTheme?.name ?? "Default board"][i]}
+        </span>
       </button>)}
     </div>
     {failed && <p role="alert">Could not check rewards. <button className="underline" onClick={retry}>Try again</button></p>}
     {!section && <p className="text-muted">Choose a collection to preview and equip your rewards.</p>}
     {section && ready && <>
       <h2 className="font-semibold">{section}</h2>
+      {pieces && <PieceOptions />}
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-4">
         {chapterThemes.map(option => {
           const last = chapters.find(c => c.number === option.chapter)!.last;
@@ -159,25 +238,29 @@ function ThemeSettings({ completed, failed, retry, preferences }: ReturnType<typ
           return <Tile key={id} name={option.name} active={equipped === option} fresh={fresh.ids.has(id)}
             locked={unlocked ? undefined : last}
             choose={() => board ? setBoardTheme(option) : pieces ? setPieceTheme(option) : setChapterTheme(option)}>
-            {pieces ? <ChapterPreview theme={option} /> : <Swatch option={option} board={board} />}
+            {pieces ? <PiecePreview set={option} {...previewBoard} /> : <Swatch option={option} board={board} />}
           </Tile>;
         })}
+        {board && imageBoards.map(option => <Tile key={option.name} name={option.name}
+          active={boardTheme === option} choose={() => setBoardTheme(option)}>
+          <span aria-hidden className="block aspect-[2/1] w-full overflow-hidden">
+            {/* Show the first six files and three ranks of the full board. */}
+            <span className="block aspect-square w-[133.333333%]" style={option.surface} />
+          </span>
+        </Tile>)}
         {board ? <Tile name="Default board" active={!boardTheme} choose={() => setBoardTheme()}>
           <Swatch option={standardTheme} board />
         </Tile> : pieces ? [undefined, ...sets].map(set =>
           <Tile key={set?.name ?? "default"} name={set?.name ?? "Standard pieces"} active={pieceTheme === set} choose={() => setPieceTheme(set)}>
-            <span className="grid grid-cols-4">
-              {["N", "Q", "k", "r"].map((code, i) => <span key={code} className="grid aspect-square place-items-center text-3xl"
-                style={{ backgroundColor: theme.board[i % 2], color: i < 2 ? "white" : "black" }}>
-                {set ? <Piece code={code} set={set} /> : String.fromCodePoint([9816, 9813, 9818, 9820][i])}
-              </span>)}
-            </span>
+            <PiecePreview set={set} {...previewBoard} />
           </Tile>) : themes.map(option =>
           <Tile key={option.name} name={option.name} active={theme === option} choose={() => setTheme(option)}>
             <Swatch option={option} board={false} />
           </Tile>)}
       </div>
     </>}
+      {board && <p className="text-xs text-muted">Board artwork by clarkerubber (<a className="underline" href="/images/board-demo/staunton/LICENSE">MIT</a>) and the lila authors and pirouetti (<a className="underline" href="/images/board-demo/lichess/AGPL-3.0.txt">AGPL-3.0+</a>, <a className="underline" href="/images/board-demo/lichess/boards/credits.txt">sources</a>).</p>}
+      {pieces && <p className="text-xs text-muted">Staunton pieces by <a className="underline" href="/images/board-demo/staunton/LICENSE">clarkerubber</a>. Fantasy, Spatial and Celtic by <a className="underline" href="/images/board-demo/lichess/MIT.txt">Maurizio Monge</a>.</p>}
       {preferences?.flags?.includes("Early access themes") && <section className={panel + " grid gap-3"}>
         <label className="grid gap-2">Early access theme preview
           <select value={preview} onChange={event => choosePreview(event.target.value)}>

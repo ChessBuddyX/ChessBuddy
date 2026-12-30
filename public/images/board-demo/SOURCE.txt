@@ -1,0 +1,1 @@
+Classic 3D pieces from https://github.com/Clariity/react-chessboard/tree/main/docs/assets/3d-pieces (repository license included in LICENSE).

@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { withErrorHandler } from "@/backend/lib/errors/withErrorHandler";
+import { guestCookie } from "@/lib/guest";
 import { getAuthUser } from "./getAuthUser";
 
 import { playerFor, preferences, type Player } from "../developer/scope";
@@ -16,6 +17,9 @@ export function withAuth<TArgs extends unknown[] = []>(
 ) {
     return withErrorHandler(
         async (request: NextRequest, ...args: TArgs) => {
+            if (context !== "owner" && request.cookies?.get(guestCookie)?.value === "1") {
+                return NextResponse.json({ success: false, message: "Authentication required" }, { status: 401 });
+            }
             const user = await getAuthUser();
 
             if (context === "owner") return handler(request, user, ...args);

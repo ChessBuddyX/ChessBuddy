@@ -11,7 +11,7 @@ require.extensions[".css"] = module => { module.exports = {}; };
 
 test("Admin and Dev use the same dashboard identity", () => {
   const Profile = require("../src/app/(main)/dashboard/ProfileView.tsx").default;
-  const { reports, activity } = require("../src/app/test/dashboardSample.ts");
+  const { reports, activity } = require("./dashboardSample.ts");
   const render = role => renderToStaticMarkup(createElement(Profile, {
     player: { username: "sample", role, rating: 500, completedLevels: 2 }, report: reports[30], activity,
   }));

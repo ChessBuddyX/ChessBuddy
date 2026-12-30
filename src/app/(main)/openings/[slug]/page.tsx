@@ -1,3 +1,7 @@
+import { cookies } from "next/headers";
+import { getAuthUser } from "@/backend/lib/auth/getAuthUser";
+import { guestOpening } from "@/lib/guestOpenings";
+import { guestCookie } from "@/lib/guest";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
@@ -14,6 +18,8 @@ interface OpeningDetailPageProps {
     tab?: string;
   }>;
 }
+
+export const metadata = { title: "Opening Trainer" };
 
 export default function OpeningDetailPage(props: OpeningDetailPageProps) {
   return (
@@ -42,12 +48,13 @@ async function OpeningDetail({
     notFound();
   }
 
-  const recommendations = getRecommendationsForOpening(slug);
+  const guest = (await cookies()).has(guestCookie) || !await getAuthUser().catch(() => null);
+  const recommendations = guest ? [] : getRecommendationsForOpening(slug);
   const traps = getTrapsForOpening(slug);
 
   return (
     <OpeningTrainer
-      opening={opening}
+      opening={guest ? guestOpening(opening) : opening}
       recommendations={recommendations}
       traps={traps}
       initialTab={tab}

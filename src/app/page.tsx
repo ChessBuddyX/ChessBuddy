@@ -10,6 +10,8 @@ import { useEffect, useRef, useState } from "react";
 import { useTheme } from "./useTheme";
 import { achievementLabel, useUnreadAchievementCount } from "./components/AchievementNotices";
 import { NotificationBadge } from "./components/NotificationBadge";
+import { defaultPieces } from "react-chessboard";
+import { useAdaptivePieces } from "./components/chess/AdaptivePieces";
 import { piecesFor } from "./components/chess/ChapterPieces";
 import MobileHero from "@/app/components/home/MobileHero";
 import { useMediaQuery } from "@/app/hooks/useMediaQuery";
@@ -295,7 +297,8 @@ function getGameEvalLabel(ply: number): string {
 --------------------------------- */
 
 export default function Home() {
-  const { boardPalette: theme, matchBoard, boardTheme: chapterTheme, pieceTheme } = useTheme();
+  const { boardColors, boardState, boardSurface, matchBoard, boardTheme: chapterTheme, pieceTheme, adaptiveTint } = useTheme();
+  const army = useAdaptivePieces(pieceTheme ? piecesFor(pieceTheme) : defaultPieces, matchBoard ? boardColors : ["var(--board-light, #e7d9c7)", "var(--board-dark, #72527f)"]);
   const unread = useUnreadAchievementCount();
   const menuRef = useRef<HTMLElement>(null);
   const experienceRef = useRef<HTMLElement>(null);
@@ -818,9 +821,11 @@ export default function Home() {
             <div className="board-3d-frame">
               <div
                 className="actual-chessboard"
+                data-board-state={boardState}
                 style={matchBoard ? {
-                  "--board-light": theme.board[0],
-                  "--board-dark": theme.board[1],
+                  ...boardSurface,
+                  "--board-light": boardColors[0],
+                  "--board-dark": boardColors[1],
                 } as CSSProperties : undefined}
                 aria-label={`Chess position after ${currentPly} half-moves`}
               >
@@ -836,7 +841,7 @@ export default function Home() {
                   return (
                     <div
                       key={square}
-                      style={{ backgroundImage: chapterTheme?.texture }}
+                      style={{ backgroundImage: chapterTheme?.texture, backgroundColor: boardSurface ? "transparent" : undefined }}
                       className={`board-square ${isLight ? "light-square" : "dark-square"} ${highlighted ? "last-move-square" : ""}`}
                       aria-hidden="true"
                     />
@@ -850,7 +855,7 @@ export default function Home() {
                   const row = Math.floor(index / 8);
                   const col = index % 8;
                   const isWhite = piece === piece.toUpperCase();
-                  const Piece = pieceTheme && piecesFor(pieceTheme)[(isWhite ? "w" : "b") + piece.toUpperCase()];
+                  const Piece = (pieceTheme || adaptiveTint) && army[(isWhite ? "w" : "b") + piece.toUpperCase()];
                   const destination = squareFor(index);
                   const isMoving =
                     currentState.to === destination && currentPly > 0;

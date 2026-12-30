@@ -1,5 +1,6 @@
 "use client";
 
+import { Locked, SampleRows, useGuest } from "../guest/GuestProvider";
 import { useMediaQuery } from "@/app/hooks/useMediaQuery";
 import { useBoardViewport } from "@/app/hooks/useBoardViewport";
 import styles from "./Study.module.css";
@@ -225,7 +226,8 @@ export default function OpeningTrainer({
   traps,
   initialTab,
 }: OpeningTrainerProps) {
-  const initialLine = opening.lines[0];
+  const { guest } = useGuest();
+  const initialLine = (guest && opening.lines.find(line => line.variationTag === "Main Line")) || opening.lines[0];
   const initialSession = useMemo(
     () => buildInitialSession(initialLine, opening.primarySide),
     // Initial state snapshot; subsequent changes run through startSession.
@@ -346,7 +348,7 @@ export default function OpeningTrainer({
   } = useOpeningExplorer(
     studyFen,
     explorerSource,
-    activeTab === "stats" || activeTab === "ai",
+    !guest && (activeTab === "stats" || activeTab === "ai"),
     10,
   );
 
@@ -526,6 +528,7 @@ export default function OpeningTrainer({
       clearAutoTimer();
       clearTrapTimer();
 
+      if (line.locked) return;
       const nextSteps = parseLineSteps(line.pgn);
       const targetColor = sideCode(nextSide);
 
@@ -638,7 +641,7 @@ export default function OpeningTrainer({
       if (nextMode === "random-test") {
         const minPlies = userSide === "white" ? 1 : 2;
         const eligible = candidates.filter(
-          (line) => line.plyCount >= minPlies,
+          (line) => !line.locked && line.plyCount >= minPlies,
         );
         const withoutCurrent = eligible.filter(
           (line) => line.id !== selectedLine.id,
@@ -820,6 +823,10 @@ export default function OpeningTrainer({
       setLineStatus("Line complete! Reset to test again.");
       return;
     }
+    if (guest) {
+      setLineStatus("Line complete! Sign in to track mastery.");
+      return;
+    }
     recordedRef.current = true;
     const clean = !hadMistakeRef.current;
     const id = selectedLine.id;
@@ -838,7 +845,7 @@ export default function OpeningTrainer({
       }));
     }
     setLineStatus(clean ? "Line mastered!" : "Line mastered! Try again without hints or mistakes for a clean test.");
-  }, [mode, selectedLine.id]);
+  }, [guest, mode, selectedLine.id]);
 
   const handleLinePieceDrop = useCallback(
     (from: string, to: string, promotion: PromotionPiece = "q"): boolean => {
@@ -1495,7 +1502,7 @@ export default function OpeningTrainer({
               </span>
 
               <span className="hidden shrink-0 rounded-full border border-purple/30 bg-purple/10 px-2.5 py-0.5 text-xs font-medium text-purple xl:inline-flex">
-                {masteredCount} Mastered
+                {guest ? "Guest practice" : masteredCount + " Mastered"}
               </span>
             </div>
 
@@ -1519,7 +1526,7 @@ export default function OpeningTrainer({
             </button>
           </header>
 
-          <div
+          {!guest && <div
             role="progressbar"
             aria-label="Opening lines mastered"
             aria-valuemin={0}
@@ -1537,7 +1544,7 @@ export default function OpeningTrainer({
                   ) + "%",
               }}
             />
-          </div>
+          </div>}
           {showOverview && (
             <div
               role="dialog"
@@ -1554,7 +1561,7 @@ export default function OpeningTrainer({
                       {opening.lineCount} Named Lines
                     </span>
                     <span className="rounded-full border border-purple/30 bg-purple/10 px-2.5 py-0.5 text-xs font-medium text-purple">
-                      {masteredCount} Mastered
+                      {guest ? "Guest practice" : masteredCount + " Mastered"}
                     </span>
                     <span className="rounded-md border border-border bg-background px-2 py-0.5 font-mono text-[11px] text-cream">
                       {opening.firstMoves}
@@ -2041,7 +2048,14 @@ export default function OpeningTrainer({
             )}
 
             {/* TAB 2: BEST AGAINST RECOMMENDATIONS */}
-            {activeTab === "best-against" && (
+            {guest && (activeTab === "best-against" || activeTab === "ai" || activeTab === "stats") &&
+              <div className="overflow-y-auto p-4">
+                <Locked feature={activeTab === "ai" ? "coach" : activeTab === "stats" ? "explorer" : "lines"}
+                  title={activeTab === "best-against" ? "Recommended replies" : undefined}>
+                  <SampleRows rows={activeTab === "ai" ? ["Key ideas", "Weak squares", "Your next plan"] : ["1. e4 · 45%", "1. d4 · 36%", "1. Nf3 · 12%", "1. c4 · 7%"]}/>
+                </Locked>
+              </div>}
+            {!guest && activeTab === "best-against" && (
               <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
                 <OpeningBestAgainstPanel
                   key={opening.slug}
@@ -2057,7 +2071,7 @@ export default function OpeningTrainer({
             )}
 
             {/* TAB 3: POPULARITY STATISTICS & STOCKFISH MISTAKE SCAN */}
-            {activeTab === "stats" && (
+            {!guest && activeTab === "stats" && (
               <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
                 <OpeningStatsAndMistakesPanel
                   openingName={studyOpeningName}
@@ -2121,7 +2135,7 @@ export default function OpeningTrainer({
             )}
 
             {/* TAB 5: WEAKNESSES & AI EXPLANATIONS */}
-            {activeTab === "ai" && (
+            {!guest && activeTab === "ai" && (
               <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-4">
                 <OpeningWeaknessesAIPanel
                   key={studyFen}

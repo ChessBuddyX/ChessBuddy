@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 
+import { GuestGames } from "@/app/components/guest/GuestPages";
 import ChessWorkspace from "@/app/components/chess/ChessWorkspace";
 
 interface GamePageProps {
@@ -20,6 +21,8 @@ async function GameContent({ params }: GamePageProps) {
   );
 }
 
+export const metadata = { title: "Game" };
+
 export default function GamePage({ params }: GamePageProps) {
   return (
     <Suspense
@@ -29,7 +32,7 @@ export default function GamePage({ params }: GamePageProps) {
         </main>
       }
     >
-      <GameContent params={params} />
+      <GuestGames><GameContent params={params} /></GuestGames>
     </Suspense>
   );
 }

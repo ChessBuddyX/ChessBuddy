@@ -1,5 +1,7 @@
 "use client";
 
+import { useGuest } from "@/app/components/guest/GuestProvider";
+import GuestPuzzles from "./GuestPuzzles";
 import styles from "./Puzzles.module.css";
 import axios from "axios";
 import Link from "next/link";
@@ -1632,6 +1634,7 @@ function PuzzlesPageContent() {
 // --------------------------------------------------
 
 export default function PuzzlesPage() {
+  const { guest } = useGuest();
   return (
     <Suspense
       fallback={
@@ -1640,7 +1643,7 @@ export default function PuzzlesPage() {
         </div>
       }
     >
-      <PuzzlesPageContent />
+      {guest ? <GuestPuzzles /> : <PuzzlesPageContent />}
     </Suspense>
   );
 }

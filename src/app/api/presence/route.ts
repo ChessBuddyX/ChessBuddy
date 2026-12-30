@@ -3,6 +3,7 @@ import { z } from "zod";
 import { withAuth } from "@/backend/lib/auth/withAuth";
 import { connectDB } from "@/backend/lib/mongodb";
 import User from "@/backend/models/User";
+import { guestCookie } from "@/lib/guest";
 import { simulationCookie } from "@/lib/developer";
 import { areas, heartbeat } from "@/lib/userDirectory";
 
@@ -10,7 +11,7 @@ const input = z.strictObject({ area: z.enum(areas) });
 
 export const POST = withAuth(async (request, { userId }) => {
   const site = request.headers.get("sec-fetch-site");
-  if (request.cookies.has(simulationCookie) || (site && site !== "same-origin")) {
+  if (request.cookies.has(guestCookie) || request.cookies.has(simulationCookie) || (site && site !== "same-origin")) {
     return new NextResponse(null, { status: 403 });
   }
   if (request.headers.get("content-type")?.split(";")[0] !== "application/json") {

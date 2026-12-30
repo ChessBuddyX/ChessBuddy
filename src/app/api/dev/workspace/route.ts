@@ -11,6 +11,7 @@ import { naturalAccount } from "@/backend/lib/developer/account";
 import { activeRole } from "@/backend/lib/developer/scope";
 import { createAppError } from "@/backend/lib/errors/createAppError";
 import User from "@/backend/models/User";
+import { guestCookie } from "@/lib/guest";
 import { simulationCookie, type Target, type View } from "@/lib/developer";
 
 const headers = { "Cache-Control": "private, no-store" };
@@ -85,6 +86,8 @@ export const POST = withAuth(async (request, { userId }) => {
   }
   const response = NextResponse.json({ ...view, ...next, account: effective(view.natural, next.settings) }, { headers });
   // This marker also namespaces browser preferences. It grants no authority.
+  if (session?.role === "Guest") response.cookies.set(guestCookie, "1", { path: "/", sameSite: "lax" });
+  else if (session) response.cookies.delete(guestCookie);
   if (session) response.cookies.set(simulationCookie, session.key, {
     path: "/", sameSite: "lax", secure: process.env.NODE_ENV === "production",
   });

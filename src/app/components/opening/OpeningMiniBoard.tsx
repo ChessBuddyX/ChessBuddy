@@ -5,6 +5,7 @@ import { useMoveSound } from "@/app/hooks/chess/useMoveSound";
 import { Chess } from "chess.js";
 import { defaultPieces } from "react-chessboard";
 import { useTheme } from "../../useTheme";
+import { useAdaptivePieces } from "../chess/AdaptivePieces";
 import { piecesFor } from "../chess/ChapterPieces";
 
 interface OpeningMiniBoardProps {
@@ -20,15 +21,15 @@ export default function OpeningMiniBoard({
   orientation = "white",
   className = "",
 }: OpeningMiniBoardProps) {
-  const { boardPalette: theme, matchBoard, boardTheme: chapterTheme, pieceTheme } = useTheme();
-  const pieces = pieceTheme ? piecesFor(pieceTheme) : defaultPieces;
+  const { boardColors, boardState, boardSurface, matchBoard, boardTheme: chapterTheme, pieceTheme } = useTheme();
   const lightSquareColor = matchBoard
-    ? theme.board[0]
+    ? boardColors[0]
     : "var(--board-light, #F0D9B5)";
   const darkSquareColor = matchBoard
-    ? theme.board[1]
+    ? boardColors[1]
     : "var(--board-dark, #B58863)";
 
+  const pieces = useAdaptivePieces(pieceTheme ? piecesFor(pieceTheme, orientation) : defaultPieces, [lightSquareColor, darkSquareColor]);
   const { squares, lastMove, fen } = useMemo(() => {
     const chess = new Chess();
     let last: { from: string; to: string } | null = null;
@@ -82,6 +83,7 @@ export default function OpeningMiniBoard({
 
   return (
     <div
+      data-board-state={boardState} style={boardSurface}
       aria-label={`Chessboard preview after ${pgn}${lastMove ? ` (last move ${lastMove.from} to ${lastMove.to})` : ""}`}
       className={`grid aspect-square grid-cols-8 grid-rows-8 overflow-hidden rounded-xl border border-border shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] ${className}`}
     >
@@ -93,7 +95,7 @@ export default function OpeningMiniBoard({
             key={cell.square}
             className="relative flex items-center justify-center"
             style={{
-              backgroundColor: cell.isLight ? lightSquareColor : darkSquareColor,
+              backgroundColor: boardSurface ? "transparent" : cell.isLight ? lightSquareColor : darkSquareColor,
               backgroundImage: chapterTheme?.texture,
             }}
           >

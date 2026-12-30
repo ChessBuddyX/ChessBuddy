@@ -7,6 +7,7 @@ import { bots, minutes, type Format, type Setup, type Side } from "@/lib/bots";
 import Portrait from "./Portrait";
 import Match from "./Match";
 import { MasteryPanel, useMastery } from "@/app/components/BotMastery";
+import { Locked, useGuest } from "@/app/components/guest/GuestProvider";
 import { Crown } from "lucide-react";
 import { nextGreeting } from "./reactions";
 
@@ -21,7 +22,8 @@ export default function Computer({ portraits }: { portraits: string[] }) {
   const [format, setFormat] = useState<Format>("rapid");
   const [side, setSide] = useState<Side | "random">("white");
   const [match, setMatch] = useState<(Setup & { id: string; started: number; opening: string }) | null>(null);
-  const mastery = useMastery(!match);
+  const { guest } = useGuest();
+  const mastery = useMastery(!match && !guest);
   // Cleanup from the previous board must not discard a newly started rematch.
   const leave = useCallback(() => setMatch(current => current === match ? null : current), [match]);
   function start() {
@@ -49,7 +51,10 @@ export default function Computer({ portraits }: { portraits: string[] }) {
         <span className="rounded-full px-3 py-1 font-bold tabular-nums" style={{ backgroundColor: item.color + "21", color: item.color }}>{item.rating}</span>
       </button>)}
     </div>
-    {mastery === null ? <p className="text-xs text-muted">Couldn’t load mastery.</p> : <MasteryPanel index={bot} stats={mastery?.[bot]} />}
+    {guest ? <div className="mt-4"><Locked feature="mastery">
+      <div className="flex h-44 items-center justify-around p-4">{bots.map(item =>
+        <Crown key={item.id} size={38} style={{color:item.color}} />)}</div>
+    </Locked></div> : mastery === null ? <p className="text-xs text-muted">Couldn’t load mastery.</p> : <MasteryPanel index={bot} stats={mastery?.[bot]} />}
     <div className="mt-3 grid gap-3 sm:mt-5 md:grid-cols-[4fr_3fr] md:gap-6">
       <fieldset><legend className="mb-1.5 text-xs font-semibold sm:text-sm">Time per side</legend>
         <div className="grid grid-cols-4 gap-1.5">

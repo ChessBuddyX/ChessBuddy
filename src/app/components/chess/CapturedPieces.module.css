@@ -30,7 +30,7 @@
   gap: 0;
   color: var(--cream);
 }
-.pieces svg { width: min(6cqw, 24px); height: auto; filter: drop-shadow(0 0 1px white) drop-shadow(0 0 1px #fff); }
+.pieces svg:not(svg svg) { width: min(6cqw, 24px); height: auto; filter: drop-shadow(0 0 1px white) drop-shadow(0 0 1px #fff); }
 @container (width < 330px) {
   .pieces span[role=img] { padding-inline: 1px; }
   .row strong, .row output { font-size: 12px; }
@@ -127,10 +127,10 @@
 .face output { font-weight: 650; }
 .face output small { font-size: inherit; }
 .face .pieces span[role=img] { background: none; padding: 0; color: var(--muted); }
-.face .pieces svg { width: min(24px, 6cqw); }
+.face .pieces svg:not(svg svg) { width: min(24px, 6cqw); }
 @container player (width < 390px) {
   .face .pieces { gap: 0; font-size: 10px; }
-  .face .pieces svg { width: 16px; }
+  .face .pieces svg:not(svg svg) { width: 16px; }
   .face:has(.pieces span:nth-child(4)) .pieces { display: none; }
 }
 @container player (height < 52px) or (width < 290px) {

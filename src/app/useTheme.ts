@@ -1,34 +1,73 @@
 "use client";
 
 import { allowed, type Overlay } from "@/lib/developer";
-import { playerStorage, playerKey } from "./playerStorage";
-import { useEffect, useSyncExternalStore } from "react";
+import { guestSession, playerStorage, playerKey } from "./playerStorage";
+import { useLayoutEffect, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
-import { chapterThemes, themeKey, themes, type ChapterTheme } from "./themes";
+import { chapterThemes, imageBoards, type BoardTheme, defaultTheme, themeKey, themes, type ChapterTheme } from "./themes";
 import { chapters } from "./components/puzzles/village";
 import { sets, type PieceSet } from "./components/chess/PieceArt";
 
 type Theme = (typeof themes)[number];
 export type PieceTheme = ChapterTheme | PieceSet;
-type Settings = { theme: Theme; matchBoard: boolean; chapterTheme?: ChapterTheme; boardTheme?: ChapterTheme; pieceTheme?: PieceTheme; preferences?: Overlay; completed?: number; simulatedRole?: string };
+type Selection = {
+  theme: Theme;
+  matchBoard: boolean;
+  adaptiveTint: boolean;
+  chapterTheme?: ChapterTheme;
+  boardTheme?: BoardTheme;
+  pieceTheme?: PieceTheme;
+};
+type Rewards = { preferences?: Overlay; completed: number; simulatedRole?: string };
+type Settings = Selection & Partial<Rewards> & { themePending?: boolean; boardPending?: boolean };
 
-const defaults: Settings = { theme: themes[0], matchBoard: true };
+const defaults: Selection = { theme: defaultTheme, matchBoard: true, adaptiveTint: false };
+const initialBoard = [
+  `var(--initial-board-light, ${defaultTheme.board[0]})`,
+  `var(--initial-board-dark, ${defaultTheme.board[1]})`,
+] as const;
 let current: Settings | undefined;
 // Keep unverified chapter choices separate from what this player can display.
 let preferred = defaults;
+let verified: Rewards | undefined;
 const listeners = new Set<() => void>();
 let pending: { controller: AbortController; result: Promise<number> } | undefined;
 
-function apply(settings: Settings) {
-  document.documentElement.dataset.theme = (settings.chapterTheme ?? settings.theme).name;
+function apply(waiting = false) {
+  const { chapterTheme, boardTheme, pieceTheme } = preferred;
+  const chapterPieces = pieceTheme && "chapter" in pieceTheme;
+  const rewards = verified;
+  const earned = (kind: string, item?: ChapterTheme) =>
+    item && rewards && allowed(rewards.preferences, kind + "-" + item.chapter,
+      chapters.some(c => c.number === item.chapter && rewards.completed >= c.last)) ? item : undefined;
+  const settings: Settings = {
+    ...preferred,
+    ...verified,
+    chapterTheme: earned("theme", chapterTheme),
+    boardTheme: boardTheme && "surface" in boardTheme ? boardTheme : earned("board", boardTheme),
+    pieceTheme: chapterPieces ? earned("piece", pieceTheme) : pieceTheme,
+    themePending: !verified && waiting && !!chapterTheme,
+    boardPending: !verified && waiting && !!((boardTheme && "chapter" in boardTheme) || chapterPieces),
+  };
+  document.documentElement.dataset.theme = settings.themePending
+    ? "pending" : (settings.chapterTheme ?? settings.theme).name;
   if (current?.theme === settings.theme && current.matchBoard === settings.matchBoard &&
-      current.simulatedRole === settings.simulatedRole && current.preferences === settings.preferences && current.completed === settings.completed && current.boardTheme === settings.boardTheme && current.chapterTheme === settings.chapterTheme && current.pieceTheme === settings.pieceTheme) return;
+      current.adaptiveTint === settings.adaptiveTint &&
+      current.themePending === settings.themePending && current.boardPending === settings.boardPending &&
+      current.simulatedRole === settings.simulatedRole && current.preferences === settings.preferences &&
+      current.completed === settings.completed && current.boardTheme === settings.boardTheme &&
+      current.chapterTheme === settings.chapterTheme && current.pieceTheme === settings.pieceTheme) return;
   current = settings;
   listeners.forEach((notify) => notify());
 }
 
 async function checkRewards(signal: AbortSignal) {
   const response = await fetch("/api/puzzles/progress?view=themes", { signal });
+  signal.throwIfAborted();
+  if (response.status === 401 || response.status === 403) {
+    verified = undefined;
+    apply();
+  }
   if (!response.ok) throw new Error("Unable to load progress");
   const { completedLevels, preferences, simulatedRole } = await response.json();
   signal.throwIfAborted();
@@ -36,25 +75,25 @@ async function checkRewards(signal: AbortSignal) {
     throw new Error("Invalid chapter progress");
   }
 
-  const earned = (kind: string, item?: ChapterTheme) =>
-    item && allowed(preferences, kind + "-" + item.chapter, chapters.some(c => c.number === item.chapter && completedLevels >= c.last)) ? item : undefined;
-  const { chapterTheme, pieceTheme } = preferred;
-  apply({
-    ...preferred,
-    preferences, simulatedRole, completed: completedLevels,
-    chapterTheme: earned("theme", chapterTheme),
-    boardTheme: earned("board", preferred.boardTheme),
-    pieceTheme: pieceTheme && "chapter" in pieceTheme ? earned("piece", pieceTheme) : pieceTheme,
-  });
+  verified = { preferences, simulatedRole, completed: completedLevels };
+  apply();
   return completedLevels;
 }
 
 // Settings, the buddy picker and session restoration can mount together.
 // Share only the in-flight check, so a retry also restores saved rewards.
 export function loadRewardProgress() {
+  if (guestSession) return Promise.resolve(0);
   if (pending) return pending.result;
   const controller = new AbortController();
-  const result = checkRewards(controller.signal).finally(() => {
+  const timeout = setTimeout(() => controller.abort(), 8000);
+  const result = checkRewards(controller.signal).catch(error => {
+    // Release initial placeholders on failure. A transient refresh failure
+    // leaves the verified choices for this session intact.
+    if (pending?.controller === controller && !verified && (current?.themePending || current?.boardPending)) apply();
+    throw error;
+  }).finally(() => {
+    clearTimeout(timeout);
     if (pending?.controller === controller) pending = undefined;
   });
   pending = { controller, result };
@@ -77,23 +116,23 @@ function restore(authPage: boolean) {
   // Older saves paired the pieces with the board. An explicit null now means standard pieces.
   const pieceTheme = saved?.pieces === undefined ? chapterTheme
     : chapterThemes.find(item => item.chapter === saved.pieces);
-  const boardTheme = saved?.board === undefined ? chapterTheme : chapterThemes.find(item => item.chapter === saved.board);
-  preferred = { ...standard, chapterTheme, boardTheme, pieceTheme: freeSet ?? pieceTheme };
-  apply({ ...standard, pieceTheme: freeSet });
-  if (!authPage) {
-    // Keep the standard palette until the current player's rewards are verified.
-    void loadRewardProgress().catch(() => {});
-  }
+  const boardTheme = saved?.board === undefined ? chapterTheme : chapterThemes.find(item => item.chapter === saved.board)
+    ?? imageBoards.find(item => item.name === saved.board);
+  preferred = { ...standard, adaptiveTint: saved?.adaptiveTint === true, chapterTheme, boardTheme, pieceTheme: freeSet ?? pieceTheme };
+  if (authPage) verified = undefined;
+  apply(!authPage);
+  if (!authPage) void loadRewardProgress().catch(() => {});
 }
 
 export function ThemeSession() {
   const path = usePathname();
-  const authPage = path === "/login" || path === "/signup";
-  useEffect(() => {
+  const authPage = guestSession || path === "/login" || path === "/signup";
+  useLayoutEffect(() => {
     const sync = (event?: StorageEvent) => {
       if (!event || event.key === null || event.key === playerKey(themeKey)) restore(authPage);
     };
     sync();
+    if (guestSession) return;
     const reload = () => { if (!authPage) void loadRewardProgress().catch(() => {}); };
     const channel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("cb-rewards") : null;
     if (channel) channel.onmessage = event => { if (event.data !== "visited") reload(); };
@@ -117,19 +156,21 @@ function subscribe(notify: () => void) {
   };
 }
 
-function save(change: Partial<Settings>) {
+function save(change: Partial<Selection>) {
   const settings = { ...preferred, ...change };
   preferred = settings;
-  apply({ ...(current ?? defaults), ...change });
+  apply(!!pending);
   try {
     playerStorage.setItem(themeKey, JSON.stringify({
       name: settings.theme.name,
       boardMode: settings.matchBoard ? "theme" : "manual",
       chapter: settings.chapterTheme?.chapter,
-      board: settings.boardTheme?.chapter ?? null,
+      board: settings.boardTheme && "chapter" in settings.boardTheme
+        ? settings.boardTheme.chapter : settings.boardTheme?.name ?? null,
       pieces: settings.pieceTheme && "chapter" in settings.pieceTheme
         ? settings.pieceTheme.chapter : settings.pieceTheme?.name ?? null,
       matchBoard: settings.matchBoard,
+      adaptiveTint: settings.adaptiveTint,
     }));
   } catch {
     // Keep the active theme for this session when storage is unavailable.
@@ -138,20 +179,25 @@ function save(change: Partial<Settings>) {
 
 export function useTheme() {
   const snapshot = useSyncExternalStore(subscribe, () => current, () => undefined);
-  const settings = snapshot ?? defaults;
+  const settings: Settings = snapshot ?? defaults;
+  const boardPalette = settings.boardTheme ?? settings.theme;
   return {
     ...settings,
     ready: snapshot !== undefined,
     theme: settings.chapterTheme ?? settings.theme,
-    boardPalette: settings.boardTheme ?? settings.theme,
+    boardPalette,
+    boardSurface: "surface" in boardPalette ? boardPalette.surface : undefined,
+    boardColors: snapshot ? boardPalette.board : initialBoard,
+    boardState: !snapshot ? "initial" : settings.boardPending ? "pending" : undefined,
     standardTheme: settings.theme,
     standardMatch: settings.matchBoard,
     matchBoard: !!settings.boardTheme || settings.matchBoard,
-    setBoardTheme: (boardTheme?: ChapterTheme) => save({ boardTheme }),
+    setBoardTheme: (boardTheme?: BoardTheme) => save({ boardTheme }),
     setChapterTheme: (chapterTheme?: ChapterTheme) => save({
       chapterTheme, boardTheme: chapterTheme && allowed(settings.preferences, "board-" + chapterTheme.chapter,
         chapters.some(c => c.number === chapterTheme.chapter && (settings.completed ?? 0) >= c.last)) ? chapterTheme : undefined,
     }),
+    setAdaptiveTint: (adaptiveTint: boolean) => save({ adaptiveTint }),
     setPieceTheme: (pieceTheme?: PieceTheme) => save({ pieceTheme }),
     setTheme: (theme: Theme) => save({ theme, chapterTheme: undefined, boardTheme: undefined }),
     setMatchBoard: (matchBoard: boolean) => save({ matchBoard }),

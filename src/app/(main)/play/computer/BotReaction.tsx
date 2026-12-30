@@ -1,3 +1,4 @@
+import { useGuest } from "@/app/components/guest/GuestProvider";
 import { playerStorage } from "@/app/playerStorage";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { RotateCcw, Volume2, VolumeX } from "lucide-react";
@@ -67,6 +68,7 @@ function Speech({ index, reaction }: { index: number; reaction: Reaction }) {
 export default function BotReaction({ index, reaction, turn, source }: {
   index: number; reaction: Reaction; turn: number; source: string;
 }) {
+  const { guest } = useGuest();
   const bot = bots[index];
   const { mood, text, san } = reaction;
   return <div className={styles.panel} style={{ "--bot": bot.color } as CSSProperties} data-mood={mood}>
@@ -75,7 +77,7 @@ export default function BotReaction({ index, reaction, turn, source }: {
       <div className="flex items-center gap-1 text-xs font-bold" style={{color: bot.color}}>
         {bot.name}
         {san && <span className="rounded bg-black/20 px-1 py-0.5 font-mono text-[11px] text-muted">{san}</span>}
-        <Speech index={index} reaction={reaction} />
+        {!guest && <Speech index={index} reaction={reaction} />}
       </div>
       <p className={styles.line} aria-live="polite">{text}</p>
     </div>
