@@ -4,12 +4,20 @@ import { connectDB } from "@/backend/lib/mongodb";
 import { dashboard } from "@/backend/lib/training/dashboard";
 import TrainingDay from "@/backend/models/TrainingDay";
 import { z } from "zod";
-export type { DashboardData } from "@/backend/lib/training/dashboard";
+import { publicSettings, type Overlay } from "@/lib/developer";
+import type { DashboardData as Report } from "@/backend/lib/training/dashboard";
+export type DashboardData = Omit<Report, "role"> & { role: Report["role"] | "guest"; preferences?: Overlay };
 
 export const GET = withAuth(async (_request, user) => {
   await connectDB();
-  return NextResponse.json(await dashboard(user.userId), { headers: { "Cache-Control": "private, no-store" } });
-});
+  const data = await dashboard(user.userId);
+  const settings = user.settings;
+  return NextResponse.json({
+    ...data, preferences: settings && publicSettings(settings),
+    ...(user.simulation && { username: "Practice player", role: user.simulation.role.toLowerCase() }),
+    rating: settings?.rating ?? data.rating, completedLevels: settings?.completed ?? data.completedLevels,
+  }, { headers: { "Cache-Control": "private, no-store" } });
+}, "preferences");
 
 const attempt = z.object({
   day: z.string(), slot: z.union([z.literal(0), z.literal(1)]),

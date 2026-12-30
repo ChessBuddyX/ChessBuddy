@@ -108,7 +108,8 @@ const pawPoses: Partial<Record<MascotMood, PawPose>> = {
 function FoxPaws({ mood, paint }: Pick<Art, "mood" | "paint">) {
   const pose = pawPoses[mood];
   const [ex, ey, wx, wy] = pose ?? [50, 165, 45, 141];
-  const angle = Math.atan2(wx - ex, ey - wy);
+  // Keep subpixel angle differences between server and browser out of the markup.
+  const angle = Math.atan2(wx - ex, ey - wy).toFixed(5);
   const sleeve = `M76 146L${ex} ${ey}L${wx} ${wy}`;
   return <g className={s.foxPaws} opacity={pose ? 1 : 0}>
     {[-1, 1].map(side => (

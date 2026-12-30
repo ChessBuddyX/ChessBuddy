@@ -1,5 +1,6 @@
 "use client";
 
+import { playerStorage } from "@/app/playerStorage";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import {
   ArrowUpDown, BookOpen, ChartNoAxesCombined, ChevronLeft, ChevronRight,
@@ -44,7 +45,7 @@ function SplitHandle() {
   const across = useMediaQuery("(orientation: landscape)");
   const [value, setValue] = useState(() => {
     try {
-      const saved = Number(localStorage.getItem(splitKey));
+      const saved = Number(playerStorage.getItem(splitKey));
       if (saved >= 35 && saved <= 75) return saved;
     } catch { /* Storage is optional. */ }
     return 55;
@@ -60,7 +61,7 @@ function SplitHandle() {
     const next = commit && Math.abs(bounded - 55) <= 2 ? 55 : bounded;
     setValue(next);
     if (commit) {
-      try { localStorage.setItem(splitKey, String(next)); } catch { /* Keep the in-memory size. */ }
+      try { playerStorage.setItem(splitKey, String(next)); } catch { /* Keep the in-memory size. */ }
     }
   }
 

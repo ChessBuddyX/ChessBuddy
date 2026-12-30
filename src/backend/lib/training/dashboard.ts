@@ -4,6 +4,7 @@ import { replayLine, savedMotifs } from "@/backend/lib/game-review/analysis/tact
 import { buildInsights, reviewedTime, windowStart } from "@/backend/lib/training/insights";
 import { dailyTraining } from "@/backend/lib/training/dailyTraining";
 import { assignedTraining } from "./assignedTraining";
+import { resultFor } from "./performance";
 import { firstEligibleHouse, housesSolved, LEVEL_SIZE, PERSONAL_INTERVAL } from "@/backend/lib/training/personal";
 import { repetitionsOf } from "@/backend/lib/training/repetition";
 import Game from "@/backend/models/Game";
@@ -34,7 +35,7 @@ export async function dashboard(userId: string) {
   const now = new Date();
   const cutoff = new Date(windowStart(now, 180));
   const [owner, reviews, progress] = await Promise.all([
-    User.findById(userId).select("username").lean(),
+    User.findById(userId).select("username role").lean(),
     GameReview.find({
       userId, status: "completed", analysisVersion: ANALYSIS_VERSION,
       $or: [{ reviewedAt: { $gte: cutoff } }, { reviewedAt: null, createdAt: { $gte: cutoff } }],
@@ -113,6 +114,7 @@ export async function dashboard(userId: string) {
       practice: count(progress?.practiceDays, date), recalls: count(progress?.recallDays, date),
     })),
     username: owner?.username,
+    role: owner?.role ?? "user",
     completedLevels: Math.floor(completed / LEVEL_SIZE),
     rating: progress?.puzzleRating ?? 300,
     pending: houses.length,
@@ -128,6 +130,8 @@ export async function dashboard(userId: string) {
       const { white, black } = game.metadata ?? {};
       return {
         id: String(review.gameId), title: white && black ? white + " vs " + black : game.title,
+        opponent: side === "white" ? black : side === "black" ? white : undefined,
+        outcome: side && side !== "study" ? resultFor(review.result, side) : undefined,
         day: new Date(reviewedTime(review)).toISOString().slice(0, 10),
         side, depth: review.depth, opening: review.openingName,
         accuracy: side && side !== "study" ? review[side].accuracy : null,

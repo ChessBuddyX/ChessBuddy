@@ -390,6 +390,34 @@ test("daily training uses rotating warmups without inventing mistakes for a new 
   assert.ok(assisted.some(t=>t.reason.includes("2 of 5")));
 });
 
+test("Profile heatmap counts all activity types and keeps dates off the blocks", () => {
+  const { activityStats, volume } = require("../src/app/(main)/dashboard/profileData.ts");
+  const days = [{ games: 1 }, { practice: 2 }, { personal: 1 }, {}, { daily: true }, { recalls: 1 }]
+    .map((day, i) => ({ date: "2026-12-0" + (i + 1), games: 0, practice: 0, personal: 0, recalls: 0, daily: false, ...day }));
+  assert.deepEqual(days.map(volume), [1, 2, 1, 0, 1, 1]);
+  assert.deepEqual(activityStats(days), { active: 5, streak: 2, best: 3 });
+  const { createElement } = require("react");
+  const { renderToStaticMarkup } = require("react-dom/server");
+  require.extensions[".css"] = mod => { mod.exports = {}; };
+  const { ActivityHeatmap } = require("../src/app/(main)/dashboard/ProfileInsights.tsx");
+  const html = renderToStaticMarkup(createElement(ActivityHeatmap, { days }));
+  assert.equal(html.match(/<button [^>]*data-heat=[^>]*><\/button>/g).length, days.length);
+  assert.match(html, /aria-label="Dec 2, 2 activities"/);
+});
+
+test("Profile compares partial scores without treating missing skills as zero", () => {
+  const { createElement } = require("react");
+  const { renderToStaticMarkup } = require("react-dom/server");
+  require.extensions[".css"] = mod => { mod.exports = {}; };
+  const { SkillRadar, ImprovementReport } = require("../src/app/(main)/dashboard/ProfileInsights.tsx");
+  const report = buildInsights([fixture().review], [], 30, now);
+  const radar = renderToStaticMarkup(createElement(SkillRadar, { report }));
+  const improvement = renderToStaticMarkup(createElement(ImprovementReport, { report }));
+  assert.match(radar, /Opening<\/th><td>70<\/td><td>—/);
+  assert.match(improvement, /70\.0%/);
+  assert.doesNotMatch(radar + improvement, /NaN|null%|undefined/);
+});
+
 test("dashboard only includes the owner's available games and keeps raw engine lines private", async () => {
   const Game = require("../src/backend/models/Game.ts").default;
   const Review = require("../src/backend/models/GameReview.ts").default;
@@ -410,13 +438,13 @@ test("dashboard only includes the owner's available games and keeps raw engine l
     assert.equal(filter.userId, userId);
     return query(data);
   };
-  Game.find = owned([{ _id: gameId, title: "Reviewed", metadata: { result: "0-1" } }]);
+  Game.find = owned([{ _id: gameId, title: "Reviewed", metadata: { white: "Rival", black: "Sam", result: "0-1" } }]);
   Review.find = owned([review, { ...review, gameId: String(new Types.ObjectId()) }]);
   const today = review.reviewedAt.toISOString().slice(0,10);
   Progress.findOne = owned({ puzzleRating: 700, personalSolves: [],
     practiceQueue: { rated: true, batchNumber: 5, completedPuzzleIds: ["a", "b"] },
     practiceDays: { [today]: 2 }, recallDays: new Map([[today, 1]]), dailyCompletions: [{dateKey:today}] });
-  User.findById = () => query({ username: "Sam" });
+  User.findById = () => query({ username: "Sam", role: "member" });
   Puzzle.find = owned([{ availableHouse: 44, rating: 740 }]);
   const response = await GET({}, { userId });
   const data = await response.json();
@@ -428,10 +456,15 @@ test("dashboard only includes the owner's available games and keeps raw engine l
   assert.deepEqual(data.activity.at(-1), {date:today, practice:2, games:1, daily:true, personal:0, recalls:1});
   assert.equal(data.windows[30].results.wins, 1);
   assert.equal(data.recent.length, 1);
+  assert.equal(data.role, "member");
+  assert.equal(data.recent[0].opponent, "Rival");
+  assert.equal(data.recent[0].outcome, "wins");
   assert.equal(data.nextHouse, 44);
   assert.equal(data.rating, 700);
   assert.equal(data.completedLevels, 4);
   assert.doesNotMatch(JSON.stringify(data), /bestLineUci|solutionMoves|evaluationBeforeWhiteCp|clocks/);
+  User.findById = () => query({ username: "Sam" });
+  assert.equal((await (await GET({}, { userId })).json()).role, "user");
 });
 
 test("training verifies moves per owner and UTC day, persists both checks and ignores repeats", async () => {

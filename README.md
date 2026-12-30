@@ -16,6 +16,99 @@ bun dev
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
+## Developer Console
+
+Use Node.js 22 or newer. The console requires a signed-in account with the existing
+`dev` or `admin` role in MongoDB. Signup and passkey enrollment cannot assign either
+role. Both roles display the same Dev badge on the dashboard.
+
+1. For first enrollment, run `npm run dev:enroll -- <username>` from a trusted
+   terminal in the project directory with the matching `MONGODB_URI`. The code
+   expires in ten minutes. Keep it private. A new code invalidates the previous one.
+2. Enter the setup code and account password, then register a passkey. Confirm
+   the password and use that passkey to open the console.
+
+Local development defaults to `http://localhost:3000` (or the dev server's port).
+For deployment, set `DEV_CONSOLE_ORIGIN` to the exact public HTTPS origin, e.g.
+`https://chess.example.org`, with no path or trailing slash. Use separate databases
+for local and deployed environments. A passkey is scoped to its registered domain.
+
+Each grant lasts 15 minutes, belongs to one login, and replaces any earlier grant for
+the account. **Lock & exit to settings** and normal sign-out revoke it. Five attempts
+are allowed per five-minute window. Developer Utilities shows the last 20 access events
+from a history of 100. For a lost device, a trusted database operator must verify
+the owner's identity, revoke the grant and remove the existing credential, challenge
+and enrollment before issuing a new code. Preserve the access history.
+
+### Using the console
+
+Open `/dev` after verification. **My account** edits your own persisted developer
+settings. **Simulation** edits a separate practice player. Check the destination
+above the panel before applying changes. The local design preview at `/test/dev`
+still uses sample data. In production that URL redirects to `/dev`.
+
+Open **Users** at `/dev/users` after verification. Exit any active simulation first.
+Dev has read-only access. The server excludes Admin accounts from Dev searches,
+profiles, activity and totals. Only Admin sees email addresses, can export all
+matching directory rows to CSV or can change another account's role.
+
+To change a role, open a profile, select a role and confirm **Change role**.
+The change ends that account's developer grant and simulation. Leaving the staff
+roles removes its passkey. New staff need to enroll through the usual setup.
+Role changes and CSV exports appear in the acting admin's access history.
+Role changes use MongoDB transactions and require a replica set or sharded cluster.
+The first Admin must already be assigned in MongoDB.
+
+Each visible signed-in tab reports its current app section every 30 seconds. Only the
+latest section and time are stored. The directory refreshes every 15 seconds and
+shows an account as online for 90 seconds after the latest update. Last seen is
+unknown until the first update. Simulations and preview pages do not send updates.
+
+The development preview at `/test/dev/users` uses sample data only. Switch **View as**
+between Admin and Dev to compare the two views. Reloading resets the preview.
+In production the preview URL redirects to the verified directory.
+
+- Choose **Unlock Manager** or **Achievements**. Lock and Unlock override normal
+  access. Auto removes the override. Use checkboxes to select specific rewards.
+  With no selection, bulk actions apply to every item matching the current filter.
+- Choose **Send notification** on an unlocked reward to replay it without a grant.
+  Use **Notification Center** for scheduled deliveries, read status, history and
+  resends. Unlocking a batch sends one message for newly available rewards.
+  Red badges lead to Dashboard > Achievements for cards and badges, Settings >
+  Buddies for companions, and Settings > Appearance for themes, chess pieces and
+  chessboards. Open the collection to acknowledge its items. New labels last
+  until you leave. Only Achievements shows the inbox and celebration popups.
+  **Mark all as read** acknowledges delivered rewards in the selected workspace.
+  **Clear all read** preserves unread and scheduled messages. Undo the latest
+  deletion within five seconds. Read history expires seven days after being
+  read and is removed on the next notification refresh. Cleanup keeps earned
+  rewards, progress and developer audit entries intact.
+  Scheduling uses local time, up to 30 days ahead. Sound can require a browser
+  gesture. Each workspace holds up to 100 notifications.
+- **Progression** changes the effective values. Village levels are sequential.
+  An overridden level uses a separate library practice queue. Restoring earned
+  progression returns to the original queue, rating, streak and bot mastery.
+  The profile streak override leaves activity reports intact.
+- **Save state** stores a named snapshot of the selected workspace's developer
+  settings and progress. Keep up to 20 per workspace. Use **Developer Utilities**
+  for a JSON export, reset or one-step undo. Snapshots do not copy game records,
+  credentials or delivery history. Original achievement dates appear when
+  recorded. Older village saves have no per-level dates.
+- In **Account Simulation**, select the simulation workspace, choose a role and
+  start. All tabs in this browser switch to a separate player ID. Use **Simulation
+  tools** to make more changes, then **Exit simulation** to return to the console.
+  Guest is a read-only preview. User and Member share the existing player
+  permissions. Dev previews use the same verified owner for console access.
+  The simulation never changes the owner's role. On grant expiry, exit the
+  simulation before re-verifying. The simulated player's records persist between
+  sessions. Local preferences are separate for each simulation session.
+
+Developer state is private on the user document. All console mutations check the
+current grant and workspace revision on the write. **Refresh** the workspace if a
+different tab has changed it. No migration is needed for existing accounts.
+
+Run `node tests/developerWorkspace.cjs` for the offline workspace tests.
+
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.

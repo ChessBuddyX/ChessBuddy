@@ -54,9 +54,9 @@ export function BoardSettings({
   analysis?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const { matchBoard, setMatchBoard, chapterTheme, setChapterTheme, pieceTheme, setPieceTheme, standardTheme, standardMatch } = useTheme();
+  const { matchBoard, setMatchBoard, boardTheme, setBoardTheme, pieceTheme, setPieceTheme, standardTheme, standardMatch } = useTheme();
   const previousMatch = useRef(false);
-  const previousChapter = useRef(chapterTheme);
+  const previousChapter = useRef(boardTheme);
   const previousPieces = useRef(pieceTheme);
   const [last, setLast] = useState<Preferences>(defaults);
   return (
@@ -69,7 +69,7 @@ export function BoardSettings({
         onClick={() => {
           setLast(value);
           previousMatch.current = standardMatch;
-          previousChapter.current = chapterTheme;
+          previousChapter.current = boardTheme;
           previousPieces.current = pieceTheme;
           dialog.current?.showModal();
         }}
@@ -122,11 +122,11 @@ export function BoardSettings({
           </fieldset>
         )}
         {!analysis && <>
-        {chapterTheme && (
+        {boardTheme && (
           <div className="mb-4 rounded-xl bg-background p-3 text-sm">
-            <strong className="text-gold">{chapterTheme.name} board</strong>
-            <button type="button" className="mt-2 block font-medium underline" onClick={() => setChapterTheme()}>
-              Restore {standardTheme.name} and my board settings
+            <strong className="text-gold">{boardTheme.name} board</strong>
+            <button type="button" className="mt-2 block font-medium underline" onClick={() => setBoardTheme()}>
+              Restore {standardTheme.name} board settings
             </button>
           </div>
         )}
@@ -141,7 +141,7 @@ export function BoardSettings({
         <Link href="/settings" className="mb-3 block text-sm font-semibold text-purple"
           onClick={() => dialog.current?.close()}>Choose themes and pieces →</Link>
         </>}
-        {!analysis && <fieldset hidden={!!chapterTheme} className="mb-4 grid grid-cols-2 gap-2">
+        {!analysis && <fieldset hidden={!!boardTheme} className="mb-4 grid grid-cols-2 gap-2">
           <legend className="mb-2 text-sm text-muted">Board colours</legend>
           <label className="col-span-2 flex cursor-pointer items-center gap-2 text-sm">
             <input
@@ -215,7 +215,7 @@ export function BoardSettings({
         <div className="mt-4 flex justify-between gap-2 text-sm">
           <button type="button" onClick={() => {
             if (!analysis) {
-              setChapterTheme();
+              setBoardTheme();
               setPieceTheme();
               setMatchBoard(true);
             }
@@ -237,7 +237,7 @@ export function BoardSettings({
             onClick={() => {
               update(last);
               setMatchBoard(previousMatch.current);
-              setChapterTheme(previousChapter.current);
+              setBoardTheme(previousChapter.current);
               setPieceTheme(previousPieces.current);
               dialog.current?.close();
             }}

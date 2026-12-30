@@ -30,6 +30,8 @@ import ChessBoard, {
 
 import PracticeVillage from "@/app/components/puzzles/PracticeVillage";
 import LevelUnlock from "@/app/components/puzzles/LevelUnlock";
+import { loadRewardProgress } from "@/app/useTheme";
+import { achievementsChanged } from "@/app/components/AchievementNotices";
 import { levels } from "@/app/components/puzzles/village";
 import ReviewPractice from "@/app/components/review/ReviewPractice";
 import { useReviewManager } from "@/app/providers/ReviewManagerProvider";
@@ -589,10 +591,14 @@ function PuzzlesPageContent() {
 
       setPuzzleCompleted(true);
 
-      if (data.milestone && !data.alreadyCompleted && requestVersion === puzzleLoadVersionRef.current) {
-        pendingCompletion.current = { completed: level, finalPosition, attempts, hints };
-        setVillageLoading(true);
-        router.replace("/puzzles?tab=practice");
+      if (data.milestone && !data.alreadyCompleted) {
+        achievementsChanged();
+        void loadRewardProgress().catch(() => {});
+        if (requestVersion === puzzleLoadVersionRef.current) {
+          pendingCompletion.current = { completed: level, finalPosition, attempts, hints };
+          setVillageLoading(true);
+          router.replace("/puzzles?tab=practice");
+        }
       }
       setPracticePuzzles((current) =>
         current.map((entry) =>
@@ -946,7 +952,7 @@ function PuzzlesPageContent() {
       if (!isCorrect) {
         if (!puzzleCompleted && puzzle._id) {
           missesRef.current++;
-          if (!scheduledRef.current) {
+          if (!scheduledRef.current && !puzzle._id.startsWith("preview-")) {
             const moves = [...chess.history({ verbose: true }).map((m) => m.lan), playedUci];
             const body = { puzzleId: puzzle._id, moves, mode: puzzle.reviewDay ? "recall" : activePuzzleKindRef.current };
             scheduledRef.current = axios.post("/api/puzzles/repetition", body, { fetchOptions: { keepalive: true } })

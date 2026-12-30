@@ -51,6 +51,10 @@ function request(username: string, tail: string) {
   return result;
 }
 
+export function playerStats(username: string) {
+  return request(username, "/stats");
+}
+
 export function parseGame(value: unknown, username: string): ArchivedGame | null {
   const parsed = gameSchema.safeParse(value);
   if (!parsed.success) return null;

@@ -221,7 +221,7 @@ export default function ChessBoard({
   useMoveSound(position);
   useToTReaction(enableToT && showAccuracy && lastMove ? moveAccuracy : undefined,
     enableToT && lastMove ? position : undefined, enableToT && solved);
-  const { theme, matchBoard, chapterTheme, pieceTheme } = useTheme();
+  const { boardPalette: theme, matchBoard, boardTheme: chapterTheme, pieceTheme, preferences } = useTheme();
   const colors = matchBoard ? theme.board : boardColors;
   const pieces = pieceTheme ? piecesFor(pieceTheme) : defaultPieces;
   const touch = useMediaQuery("(pointer: coarse)");
@@ -534,7 +534,7 @@ export default function ChessBoard({
         prefs.motion &&
         (typeof window === "undefined" ||
           !window.matchMedia("(prefers-reduced-motion: reduce)").matches),
-      animationDurationInMs: touch ? 145 : 200,
+      animationDurationInMs: preferences?.flags?.includes("Animated boards") ? 370 : touch ? 145 : 200,
 
       onPieceDrop: handlePieceDrop,
       onSquareClick: handleSquareClick,
@@ -585,6 +585,7 @@ export default function ChessBoard({
       pieces,
       pieceTheme,
       chapterTheme,
+      preferences,
       prefs,
       bestMove,
       threatMove,

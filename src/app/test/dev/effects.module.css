@@ -1,0 +1,170 @@
+.lab { --terminal-font: var(--font-geist-mono, ui-monospace), monospace; }
+.lab[data-hacker=true][data-collapsed] {
+  isolation: isolate;
+  background-image: none;
+}
+.matrix {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  display: flex;
+  justify-content: space-around;
+}
+.matrix::before {
+  content: "";
+  position: absolute;
+  inset: -28px 0 0;
+  background: linear-gradient(#96ffca06 1px, transparent 1px),
+    linear-gradient(90deg, #96ffca06 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+.matrix span {
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  white-space: nowrap;
+  align-self: flex-start;
+  font: 11px/1 var(--terminal-font);
+  letter-spacing: 3px;
+  color: #99ffcb1c;
+  mask-image: linear-gradient(transparent, #0009 65%, black 97%, transparent);
+}
+@media (max-width: 720px) {
+  .matrix span:nth-child(even) { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .matrix::before { animation: drift 9s linear infinite; }
+  .matrix span { animation: fall linear infinite; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .matrix span { display: none; }
+}
+@keyframes drift { to { transform: translateY(28px); } }
+@keyframes fall { from { transform: translateY(-100%); } to { transform: translateY(100vh); } }
+
+.lab .switchButton { position: relative; overflow: hidden; }
+.lab .switchButton[aria-checked=true] { gap: 0; }
+.switchButton[aria-checked=true] svg { width: 0; opacity: 0; }
+
+.signal {
+  color: var(--muted);
+  background: linear-gradient(105deg, #0b2119, #04110e 65%);
+  border: 1px solid var(--active-edge);
+  border-radius: 5px;
+  display: flex;
+  align-items: center;
+  gap: clamp(18px, 3vw, 50px);
+  padding: 16px 22px;
+  font: 12px/20px var(--terminal-font);
+  position: relative;
+  overflow: hidden;
+}
+.signal::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(transparent 0 3px, #020f0940 3px 4px);
+}
+.shell { flex: 1; min-width: 0; }
+.shell strong, .shell code, .stream b { color: var(--primary); }
+.shell strong { font-size: 10px; letter-spacing: .13em; }
+.shell i, .lab[data-hacker=true] h1::after {
+  display: inline-block;
+  content: "";
+  background: var(--primary);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-right: 5px;
+  box-shadow: 0 0 10px #53ff9c99;
+}
+.shell div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.shell code { display: flex; gap: 1ch; font: inherit; }
+.shell code span { overflow: hidden; white-space: nowrap; border-right: 6px solid; }
+.stream { height: 60px; overflow: hidden; width: 29%; min-width: 235px; }
+.stream span { float: right; color: var(--foreground); }
+.spectrum { display: flex; align-items: center; gap: 2px; }
+.spectrum i { width: 3px; background: linear-gradient(#a3ffd2, #37e695 40%, #0d704a); }
+.radar {
+  height: 72px;
+  width: 72px;
+  border-radius: 50%;
+  border: 1px solid #53ff9c55;
+  background: radial-gradient(circle at 69% 28%, #95ffbf 1px, transparent 2px),
+    radial-gradient(circle at 32% 68%, #53ff9c 2px, transparent 3px),
+    repeating-radial-gradient(circle, #53ff9c44 0 1px, transparent 1px 12px),
+    linear-gradient(90deg, transparent 49%, #53ff9c33 50%, transparent 51%),
+    linear-gradient(transparent 49%, #53ff9c33 50%, transparent 51%);
+}
+.radar i { display: block; height: 100%; border-radius: inherit; background: conic-gradient(transparent 72%, #53ff9c55 99%, #afffd3); }
+.lab[data-hacker=true] h1::after {
+  margin-left: .25em;
+  width: .47em;
+  height: .83em;
+  border-radius: 0;
+  vertical-align: -.04em;
+}
+.lab[data-hacker=true] :is(nav[aria-label="Developer console"], [data-console-stats]) a svg {
+  color: var(--primary);
+  stroke-width: 1.65;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+  filter: drop-shadow(0 0 4px #53ff9c55);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .switchButton[aria-checked=false] { animation: glitch 6.4s steps(1) infinite -3s; }
+  .switchButton[aria-checked=false]::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(transparent 0 3px, #53ff9c77 3px 5px);
+    animation: noise 6.4s steps(1) infinite -3s;
+  }
+  .lab .switchButton { transition: gap .32s; }
+  .switchButton svg { transition: width .32s, opacity .23s, transform .32s, filter .32s; }
+  .lab .switchButton[aria-checked=true] svg { transform: skewX(-28deg) scaleY(.3); filter: blur(2px); }
+  .shell i, .lab[data-hacker=true] h1::after { animation: blink 1.25s steps(1) infinite; }
+  .shell code span { animation: type 6s steps(21) infinite; }
+  .stream > div { animation: scroll 10s steps(5) infinite; }
+  .spectrum i { animation: pulse ease-in-out infinite alternate; }
+  .radar i { animation: spin 3.6s linear infinite; }
+  .signal::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(90deg, transparent, #53ff9c0d, transparent);
+    animation: scan 5s linear infinite;
+  }
+  .lab[data-hacker=true] nav a[aria-current=page] svg { animation: beacon 2.5s infinite; }
+  .lab[data-hacker=true] main > :is(section, div):has([data-done]) { animation: beacon 4s infinite; }
+  .lab[data-hacker=true] main [data-done=true] { animation: blink 3s infinite alternate; }
+  .lab[data-hacker=true] main [data-done=true]:nth-child(even) { animation-delay: -1s; }
+}
+@keyframes glitch {
+  0%, 91%, 92.5%, 95%, 100% { transform: none; filter: none; }
+  91.5%, 94% { transform: translateX(1px); filter: drop-shadow(-2px 0 #53ff9c) drop-shadow(2px 0 #dc5bfc); color: #3ad98a; }
+  92%, 94.5% { transform: translateX(-1px) skewX(-4deg); }
+}
+@keyframes noise {
+  0%, 92.5%, 95%, 100% { opacity: 0; }
+  91.5%, 94% { opacity: 1; clip-path: inset(20% 0 45%); }
+  92%, 94.5% { opacity: 1; clip-path: inset(55% 0 10%); }
+}
+@keyframes blink { 55%, 90% { opacity: .28; } }
+@keyframes type { 0%, 10% { width: 0; } 45%, 100% { width: calc(21ch + 6px); } }
+@keyframes scroll { to { transform: translateY(-50%); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes pulse { from { transform: scaleY(.19); opacity: .6; } to { transform: scaleY(1); } }
+@keyframes scan { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+@keyframes beacon { 50% { filter: drop-shadow(0 0 6px #53ff9c44); } }
+@media (max-width: 1190px) { .spectrum { display: none; } }
+@media (max-width: 700px) {
+  .stream { display: none; }
+  .signal { padding: 12px 14px; }
+  .radar { width: 56px; height: 56px; }
+}
+

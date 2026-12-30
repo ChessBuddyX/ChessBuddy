@@ -1,0 +1,12 @@
+.preview { display: grid; justify-items: center; gap: 12px; text-align: center; }
+.preview ul { max-height: 140px; overflow-y: auto; width: 100%; font-size: 13px; color: var(--muted); }
+.prize { display: grid; place-items: center; width: min(170px, 100%); }
+.prize > :is(span,svg) { width: 100%; height: auto; }
+.square { width: 100%; aspect-ratio: 1; border-radius: 14px; }
+@media (prefers-reduced-motion: no-preference) {
+  .prize[data-animate=true] { animation: celebrate .8s ease both; }
+  @keyframes celebrate {
+    from { opacity: 0; transform: translateY(20px) scale(.72) rotate(-8deg); }
+    60% { transform: scale(1.05); filter: drop-shadow(0 0 18px var(--primary)); }
+  }
+}

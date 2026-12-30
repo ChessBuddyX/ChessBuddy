@@ -1,4 +1,5 @@
 
+import { practiceBatch } from "@/backend/lib/developer/practice";
 import { NextResponse } from "next/server";
 import type { UserPuzzleProgress, PracticeBatchPuzzle } from "@/types/puzzle";
 import { LEVEL_SIZE as PRACTICE_BATCH_SIZE, levelFloor, planHouses } from "@/backend/lib/training/personal";
@@ -224,6 +225,9 @@ export const GET = withAuth(async (request, user) => {
     }
     await connectDB();
 
+    const settings = user.settings;
+    if (settings?.completed !== undefined) return NextResponse.json(practiceBatch(settings, requestedLevel));
+
     // Create the user's progress document if it does not exist.
     await UserPuzzleProgressModel.updateOne(
       {
@@ -257,6 +261,7 @@ export const GET = withAuth(async (request, user) => {
       throw new Error("Unable to retrieve puzzle progress.");
     }
 
+    if (settings?.rating !== undefined) progress.puzzleRating = settings.rating;
     const queue = progress.practiceQueue;
     const puzzleIds = queue.puzzleIds ?? [];
     const completedIds = queue.completedPuzzleIds ?? [];
@@ -378,7 +383,7 @@ export const GET = withAuth(async (request, user) => {
       puzzleCount: newPuzzleIds.length,
     });
 
-    return await createBatchResponse(assignedProgress, requestedLevel, true);
+    return await createBatchResponse({ ...assignedProgress, puzzleRating: settings?.rating ?? assignedProgress.puzzleRating }, requestedLevel, true);
   } catch (error) {
     console.error("Practice batch API error:", error);
 
@@ -392,4 +397,4 @@ export const GET = withAuth(async (request, user) => {
       },
     );
   }
-});
+}, "preferences");

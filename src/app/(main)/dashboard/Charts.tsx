@@ -22,7 +22,7 @@ const metrics = {
 };
 type Metric = keyof typeof metrics;
 
-export function Trend({ report }: { report: Insights }) {
+export function Trend({ report }: { report: Pick<Insights, "daily"> }) {
   const [metric, setMetric] = useState<Metric>("accuracy");
   const [selected, setSelected] = useState<number | null>(null);
   const [hover, setHover] = useState<number>();

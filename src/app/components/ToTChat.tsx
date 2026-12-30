@@ -124,8 +124,8 @@ function AskSelection({ name, onAsk }: { name: string; onAsk: (text: string) => 
 function Conversation({ mood, gameId }: { mood: MascotMood; gameId?: string }) {
   const saved = useBuddy();
   const [open, setOpen] = useState(false);
-  const { completed } = useBuddyProgress(open || saved === "The Eternal Pawn");
-  const name = buddyNames.find(b => b === availableBuddy(saved, completed)) ?? "ToT";
+  const { completed, preferences } = useBuddyProgress(open || saved === "The Eternal Pawn");
+  const name = buddyNames.find(b => b === availableBuddy(saved, completed, preferences)) ?? "ToT";
   const { launcher, style } = useToTPlacement();
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
@@ -174,7 +174,7 @@ function Conversation({ mood, gameId }: { mood: MascotMood; gameId?: string }) {
   }
 
   function cycle(direction: number) {
-    const choices = buddyNames.filter(buddy => availableBuddy(buddy, completed) === buddy);
+    const choices = buddyNames.filter(buddy => availableBuddy(buddy, completed, preferences) === buddy);
     selectBuddy(choices[(choices.indexOf(name) + direction + choices.length) % choices.length]);
   }
   const input = useRef<HTMLInputElement>(null);
@@ -300,5 +300,6 @@ function Conversation({ mood, gameId }: { mood: MascotMood; gameId?: string }) {
       </section>
     </>
   );
+  if (!availableBuddy(name, completed, preferences)) return null;
   return modal ? createPortal(chat, modal) : chat;
 }

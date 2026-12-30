@@ -1,7 +1,10 @@
 "use client";
 
+import { allowed, type Overlay } from "@/lib/developer";
 import { useState } from "react";
 import { BotCollection } from "@/app/components/BotMastery";
+import { useAchievementVisit } from "@/app/components/AchievementNotices";
+import { NewTag } from "@/app/components/NotificationBadge";
 import Link from "next/link";
 import { ArrowRight, Award, GalleryVerticalEnd, Lock, MapPinned, RotateCcw } from "lucide-react";
 import { CardDialog, ChapterBadge, VillageCard } from "@/app/components/puzzles/VillageCard";
@@ -9,18 +12,23 @@ import { MythicCard, PawnJourney } from "@/app/components/puzzles/EternalPawn";
 import { ChapterReward } from "@/app/components/chess/ChapterReward";
 import { chapters, levelRewards, levels, type Achievement } from "@/app/components/puzzles/village";
 
-export default function Achievements({ completed }: { completed: number }) {
+export default function Achievements({ completed, preferences }: { completed: number; preferences?: Overlay }) {
   const [selected, setSelected] = useState<Achievement | null>(null);
   const [replay, setReplay] = useState(0);
-  const next = levels[completed];
-  const earned = levels.slice(0, completed).flatMap(levelRewards);
+  const fresh = useAchievementVisit();
+  const cleared = preferences?.completed ?? Math.max(completed, fresh.completed);
+  const next = levels[cleared];
+  const earned = levels.flatMap(level => levelRewards(level).filter(item =>
+    allowed(preferences, item.kind === "card" ? "house-" + level.number : item.kind === "badge"
+      ? "badge-" + item.chapter.number : "mythic", level.number <= cleared)));
   const cards = earned.filter(reward => reward.kind === "card").reverse();
   const badges = earned.filter(reward => reward.kind === "badge");
   const mythic = earned.find(reward => reward.kind === "mythic");
+  const newMythic = fresh.ids.has("mythic");
 
   return (
     <div className="space-y-6">
-    <BotCollection />
+    <BotCollection preferences={preferences} awards={fresh.bots} fresh={fresh.ids} />
     <section className="space-y-6" aria-labelledby="collection-title">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -40,15 +48,16 @@ export default function Achievements({ completed }: { completed: number }) {
       <div className={mythic ? "grid items-stretch gap-4 md:grid-cols-[minmax(0,1fr)_17rem]" : ""}>
         <section className="grid content-center gap-4 rounded-2xl border border-border bg-surface p-4 text-center sm:p-6">
           <h3 className="text-lg font-semibold">The Eternal Pawn</h3>
-          <PawnJourney completed={completed} />
+          <PawnJourney completed={cleared} />
           <p className="text-xs text-muted">{mythic
-            ? "All 260 houses complete. Open your Mythic card to replay the promotion."
+            ? "Open your Mythic card to replay the promotion."
             : "Carry the pawn through all five chapters to earn its Mythic card."}</p>
         </section>
         {mythic && (
-          <button type="button" aria-haspopup="dialog" aria-label="Replay The Eternal Pawn promotion"
-            onClick={() => setSelected(mythic)} className="w-full max-w-68 cursor-pointer justify-self-center rounded-2xl">
+          <button type="button" aria-haspopup="dialog" aria-label={(newMythic ? "New achievement. " : "") + "Replay The Eternal Pawn promotion"}
+            onClick={() => setSelected(mythic)} className="relative w-full max-w-68 cursor-pointer justify-self-center rounded-2xl">
             <MythicCard />
+            {newMythic && <NewTag />}
           </button>
         )}
       </div>
@@ -57,12 +66,13 @@ export default function Achievements({ completed }: { completed: number }) {
         <div className="grid grid-cols-3 gap-x-2 gap-y-4 rounded-2xl border border-border bg-surface px-2 py-5 sm:grid-cols-5 sm:gap-4">
           {chapters.map(chapter => {
             const badge = badges.find(b => b.chapter === chapter);
+            const isNew = badge && fresh.ids.has("badge-" + chapter.number);
             return (
               <button key={chapter.number} type="button" aria-haspopup="dialog" disabled={!badge}
-                aria-label={badge ? `Chapter ${chapter.number} badge, conquered ${chapter.title}` : `${chapter.title} badge unlocks after Level ${chapter.last}`}
+                aria-label={badge ? `${isNew ? "New " : ""}Chapter ${chapter.number} badge, conquered ${chapter.title}` : `${chapter.title} badge unlocks after Level ${chapter.last}`}
                 className="flex flex-col items-center gap-1 rounded-xl text-center enabled:cursor-pointer disabled:text-muted"
                 onClick={() => badge && setSelected(badge)}>
-                <span className="w-full max-w-28"><ChapterBadge chapter={chapter} locked={!badge} /></span>
+                <span className="relative w-full max-w-28"><ChapterBadge chapter={chapter} locked={!badge} />{isNew && <NewTag />}</span>
                 <strong className="text-xs font-semibold text-balance sm:text-sm">{chapter.title}</strong>
                 <span className={badge ? "text-xs text-gold" : "flex items-center gap-1 text-xs"}>
                   {badge ? "Conquered" : <><Lock size={11} /> Level {chapter.last}</>}
@@ -90,9 +100,10 @@ export default function Achievements({ completed }: { completed: number }) {
             <h4 className="text-sm font-semibold text-muted">Chapter {chapter.number} · {chapter.title}</h4>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(11.5rem,1fr))] sm:gap-4">
               {group.map(card => (
-                <button key={card.level.number} type="button" className="cursor-pointer rounded-2xl"
+                <button key={card.level.number} type="button" className="relative cursor-pointer rounded-2xl"
                   aria-haspopup="dialog" onClick={() => setSelected(card)}>
                   <VillageCard level={card.level} rarity="Common" gallery />
+                  {fresh.ids.has("house-" + card.level.number) && <NewTag />}
                 </button>
               ))}
             </div>

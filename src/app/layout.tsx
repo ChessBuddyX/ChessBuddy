@@ -46,7 +46,8 @@ export default function RootLayout({
         {/* Restore the palette before first paint, including on cached routes. */}
         <script dangerouslySetInnerHTML={{ __html: `
           try {
-            const saved = JSON.parse(localStorage.getItem("${themeKey}"));
+            const simulation = document.cookie.split("; ").find(pair => pair.startsWith("cb-simulation="))?.split("=")[1];
+            const saved = JSON.parse(localStorage.getItem((simulation ? "simulation." + simulation + "." : "") + "${themeKey}"));
             if (saved?.name) document.documentElement.dataset.theme = saved.name;
           } catch {}
         ` }} />

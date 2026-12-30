@@ -61,7 +61,7 @@ export default function PositionEditor(props: Props) {
 function Editor({ fen, colors, orientation: initialOrientation, hasMoves, load, initialMode, close }: Props & {
   initialMode: "edit" | "import"; close: () => void;
 }) {
-  const { theme, matchBoard } = useTheme();
+  const { boardPalette: theme, matchBoard } = useTheme();
   const [mode, setMode] = useState(initialMode);
   const [draft, setDraft] = useState(() => readDraft(fen));
   const [tool, setTool] = useState("move");

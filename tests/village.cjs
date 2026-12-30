@@ -150,13 +150,13 @@ test("the collection survives queue rollover and includes the completed final qu
 test("settings render standard choices while chapter access is pending", () => {
   const SettingsPage = require("../src/app/(main)/settings/page.tsx").default;
   const html = renderToStaticMarkup(createElement(SettingsPage));
-  assert.match(html, /<optgroup label="Standard themes">/);
-  assert.match(html, /<optgroup label="Piece sets">/);
-  for (const theme of chapterThemes) {
-    const options = html.match(new RegExp('<option value="' + theme.name + '"[^>]*>', 'g'));
-    assert.equal(options.length, 2);
-    for (const option of options) assert.match(option, /disabled/);
+  assert.match(html, /aria-label="Appearance"/);
+  for (const name of ["Themes", "Chess pieces", "Chessboards"]) {
+    assert.ok(html.includes("<strong>" + name + "</strong>"));
   }
+  assert.match(html, /Standard pieces/);
+  assert.match(html, /Default board/);
+  assert.doesNotMatch(html, /<select|>Equip</);
 });
 
 test("reward checks share a pending request and allow retries after errors or invalid data", async t => {
@@ -227,7 +227,9 @@ test("a fresh queue introduces the level once and a confirmed tenth solve unlock
     for (const [path, value] of Object.entries($set)) queue[path.split(".")[1]] = value;
     return query(progress);
   };
+  const notices = [];
   Progress.updateOne = async (_, update) => {
+    if (update.$addToSet?.unreadLevels) notices.push(update.$addToSet.unreadLevels);
     if (update.$addToSet) queue.completedPuzzleIds.push(update.$addToSet["practiceQueue.completedPuzzleIds"]);
     if (update.$set) progress.puzzleRating = update.$set.puzzleRating;
     return { modifiedCount: 1 };
@@ -257,4 +259,5 @@ test("a fresh queue introduces the level once and a confirmed tenth solve unlock
     assert.equal(after.completedCount, end === 26 ? 10 : 0);
     assert.equal((await visit()).newLevel, false);
   }
+  assert.deepEqual(notices, [6, 26]);
 });
