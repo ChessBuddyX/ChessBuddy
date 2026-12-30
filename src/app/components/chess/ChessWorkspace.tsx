@@ -40,8 +40,8 @@ import ReviewOptions from "@/app/components/review/ReviewOptions";
 import ReviewPractice from "@/app/components/review/ReviewPractice";
 
 import {
+  ACCURACY_LABELS,
   useMoveClassification,
-  type Classification,
 } from "@/app/hooks/chess/useMoveClassification";
 
 
@@ -89,27 +89,6 @@ interface WorkspaceGameProps {
   setupMove?: string;
   orientation?: "white" | "black";
 }
-
-const ACCURACY_LABELS: Record<
-  Classification,
-  | "Brilliant"
-  | "Great"
-  | "Best"
-  | "Book"
-  | "Good"
-  | "Inaccuracy"
-  | "Mistake"
-  | "Blunder"
-> = {
-  brilliant: "Brilliant",
-  great: "Great",
-  best: "Best",
-  book: "Book",
-  good: "Good",
-  inaccuracy: "Inaccuracy",
-  mistake: "Mistake",
-  blunder: "Blunder",
-};
 
 // --------------------------------------------------
 // ANALYSIS TOGGLE

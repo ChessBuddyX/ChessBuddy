@@ -1,6 +1,16 @@
 export const buddyNames = ["ToT", "The Eternal Pawn", "Ember Fox", "Frostwing", "Iron Rook", "Jade Ronin", "War Fan"] as const;
 export type BuddyName = typeof buddyNames[number];
 
+export const woodpeckerPraise = {
+  ToT: ["Nice!", "You know your stuff!", "That’s the move!", "Spot on!", "You got it!"],
+  "The Eternal Pawn": ["Well earned!", "You saw it through!", "A brave finish!", "Steady and sure.", "Onward, my friend!"],
+  "Ember Fox": ["Smooth…", "Sly move!", "Very sneaky.", "A little mischief!", "Caught ’em!"],
+  Frostwing: ["Beautifully done.", "You found it!", "So graceful!", "That was lovely.", "I’m proud of you!"],
+  "Iron Rook": ["WHOA!", "You did it!", "I saw that too!", "Can we do it again?!", "Oh, that was GOOD!"],
+  "Jade Ronin": ["Precise.", "Well read.", "Clean finish.", "Perfect timing.", "Sharp eyes."],
+  "War Fan": ["Ha! Nailed it.", "Now that’s a move!", "Ruthless!", "I like your style.", "Keep ’em coming!"],
+} as const satisfies Record<BuddyName, readonly [string, string, string, string, string]>;
+
 export const greetings: Record<BuddyName, string> = {
   ToT: "Hi, I’m ToT, your chess coach.",
   "The Eternal Pawn": "Even the toughest position can be understood. Let’s work through it one move at a time.",

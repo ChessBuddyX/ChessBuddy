@@ -1,0 +1,112 @@
+﻿.page {
+  min-height: 100vh;
+  background: radial-gradient(ellipse at 30% 0%, #1a1528, transparent 50%), #0e0e15;
+  color: #faf9ff;
+  font-family: var(--font-geist-sans), sans-serif;
+  color-scheme: dark;
+}
+.page button { cursor: pointer; transition: 150ms; }
+.page button:hover { filter: brightness(1.18); }
+.panel, .hero, .coach, .course, .recommend, .modal {
+  border-radius: 20px;
+  border: 1px solid #ffffff12;
+  background: #191922;
+  padding: 24px;
+}
+.hero {
+  position: relative;
+  overflow: hidden;
+  background: radial-gradient(circle at 80% 44%, #a985fa, transparent 38%), linear-gradient(110deg,#281945,#523496);
+  padding: 30px;
+}
+.art {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 47%;
+  display: grid;
+  place-items: center;
+}
+.art::before {
+  content: "";
+  position: absolute;
+  inset: -30%;
+  background: repeating-conic-gradient(#fff2 0 25%, transparent 0 50%) 0 0 / 108px 108px;
+  transform: rotate(-16deg);
+  mask-image: linear-gradient(90deg,transparent,#000);
+}
+.art img { width: 88%; filter: drop-shadow(5px 18px 12px #14093099); }
+.headline {
+  margin-block: 24px 12px;
+  max-width: 65%;
+  font-size: clamp(1.65rem, 2.5vw, 2.2rem);
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -.025em;
+  text-wrap: balance;
+}
+.label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #d4baff;
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: .13em;
+  text-transform: uppercase;
+}
+.page progress {
+  display: block;
+  appearance: none;
+  height: 5px;
+  border: none;
+  border-radius: 8px;
+  overflow: hidden;
+  color: #ceb0ff;
+  background: #ffffff19;
+}
+.page progress::-webkit-progress-bar { background: transparent; }
+.page progress::-webkit-progress-value { background: currentColor; }
+.page progress::-moz-progress-bar { background: currentColor; }
+.primary, .coach button, .recommend {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.primary { padding: 12px 18px; border-radius: 11px; background: #f6f1ff; color: #311c57; }
+.panel h2, .coach h2 { font-size: 20px; font-weight: 650; letter-spacing: -.025em; }
+.task { display: flex; align-items: center; gap: 12px; border-top: 1px solid #ffffff0e; }
+.task button:first-child { border: 1px solid #6d6b7c; border-radius: 50%; width: 20px; height: 20px; display: grid; place-items: center; }
+.task button[aria-pressed=true] { background: #79dfb8; color: #12281e; border-color: transparent; }
+.task button[aria-pressed=true] + button span { color: #9997aa; text-decoration: line-through; }
+.task button:last-child { display: flex; align-items: center; flex: 1; gap: 8px; font-size: 14px; padding: 14px 0; }
+.task small { margin-left: auto; color: #aaa8b9; }
+.coach {
+  margin-top: 20px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  background: linear-gradient(115deg,#272226,#191922 60%);
+}
+.coach .label { color: #ffd586; }
+.coach button { padding: 10px 13px; border-radius: 10px; background: #292934; border: 1px solid #ffffff12; font-size: 13px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 2px; }
+.tabs button { padding: 7px 11px; font-size: 13px; color: #aaa8ba; border-radius: 10px; }
+.tabs button[aria-pressed=true] { background: #392958; color: #ddcaff; }
+.course, .recommend { text-align: left; padding: 20px; }
+.course progress, .recommend { width: 100%; }
+.course:hover, .recommend:hover { border-color: #9984da88; transform: translateY(-2px); }
+.recommend { gap: 16px; font-weight: 400; }
+.modal { margin: auto; width: min(410px,90vw); color: white; }
+.modal::backdrop { background: #060410b8; backdrop-filter: blur(5px); }
+@media (max-width: 540px) {
+  .panel, .hero, .coach { padding: 18px; }
+  .art { width: 36%; top: 0; bottom: 22%; }
+  .art img { width: 100%; }
+  .hero h2 { font-size: clamp(21px,5.5vw,27px); }
+  .tabs button { padding: 7px; font-size: 12px; }
+  .coach button { font-size: 12px; padding: 9px; }
+}

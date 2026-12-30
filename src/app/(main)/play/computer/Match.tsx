@@ -147,7 +147,7 @@ export default function Match({ setup, source, leave, rematch }: {
       <ChessBoard position={last?.fen ?? DEFAULT_POSITION} boardOrientation={setup.side}
         bestMove={bestLine.split(" ")[0]} captureHistory={false} enableToT={false} showAccuracy={false}
         lastMove={last ? { from: last.lan.slice(0,2), to: last.lan.slice(2,4) } : null}
-        isDraggable={live && !result && human === turn}
+        allowPremoves isDraggable={live && !result && !paused}
         onPieceDrop={(from, to, promotion) => live && act({ lan: from + to + (promotion ?? ""), human: true })} />
       {player(human)}
     </div>

@@ -10,7 +10,7 @@ const { setAuthCookie, clearAuthCookie } = require("../src/backend/lib/auth/auth
 const { withAuth } = require("../src/backend/lib/auth/withAuth.ts");
 const { variationGroups, guestOpening } = require("../src/lib/guestOpenings.ts");
 const { getOpeningsCatalog, getOpeningBySlug } = require("../src/backend/lib/openings/openingCatalog.ts");
-const { practicePuzzle, playStep } = require("../src/app/(main)/puzzles/guestPuzzle.ts");
+const { practicePuzzle, playStep } = require("../src/lib/tactics.ts");
 const pack = require("../src/app/(main)/puzzles/guestPack.json");
 
 function request(path, method = "GET") {
@@ -21,7 +21,7 @@ test("guest opt-in only opens the public chess screens", async () => {
   const first = await proxy(new NextRequest("https://local.test/analysis"));
   assert.equal(first.status, 307);
   for (const path of ["/", "/analysis", "/dashboard", "/games", "/games/id/review", "/play/local",
-    "/play/computer", "/puzzles?tab=practice", "/openings/sicilian-defense", "/settings"]) {
+    "/play/computer", "/puzzles?tab=practice", "/learn?lesson=coordinates", "/openings/sicilian-defense", "/settings"]) {
     assert.equal((await proxy(request(path))).headers.get("x-middleware-next"), "1", path);
   }
   for (const path of ["/dev", "/dev/users", "/unknown"]) assert.equal((await proxy(request(path))).status, 404);

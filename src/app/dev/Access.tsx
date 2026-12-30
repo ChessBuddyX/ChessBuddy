@@ -18,7 +18,10 @@ async function send(body: object) {
   return data;
 }
 
-export function VerifyDeveloper({ username, registered }: { username: string; registered: boolean }) {
+export function VerifyDeveloper({ username, registered, rpID, unscoped }: {
+  username: string; registered: boolean; rpID: string; unscoped: boolean;
+}) {
+  const [added, setAdded] = useState(false);
   const [ready, setReady] = useState(registered);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -41,7 +44,7 @@ export function VerifyDeveloper({ username, registered }: { username: string; re
         : await startAuthentication({ optionsJSON: options });
       const result = await send({ action: "finish", response });
       form.reset();
-      if (result.registered) setReady(true);
+      if (result.registered) { setAdded(true); setReady(true); }
       else window.location.reload();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Unable to verify access. Try again.");
@@ -55,11 +58,11 @@ export function VerifyDeveloper({ username, registered }: { username: string; re
       <div className="flex items-center gap-2 font-semibold text-purple"><ShieldCheck size={19} /> Developer Console</div>
       <div className="space-y-2">
         <h1 className="text-2xl font-bold">{ready ? "Verify your identity" : "Set up a passkey"}</h1>
-        <p className="text-muted">Signed in as <strong className="text-foreground">{username}</strong>.
+        <p className="text-muted">Signed in as <strong className="text-foreground">{username}</strong> on <strong>{rpID}</strong>.
           {" "}{ready ? "Confirm your password and passkey to unlock the console for 15 minutes."
             : "Run this command in your trusted project terminal to get a one-time setup code."}</p>
-        {!ready && <code className="block rounded-lg bg-background p-3 break-all">npm run dev:enroll -- {username}</code>}
-        {!registered && ready && <p role="status" className="text-green">Passkey registered. Sign in with it to continue.</p>}
+        {!ready && <code className="block rounded-lg bg-background p-3 break-all">npm run dev:enroll -- {username} {rpID}</code>}
+        {added && ready && <p role="status" className="text-green">Passkey registered. Sign in with it to continue.</p>}
       </div>
       <input type="hidden" autoComplete="username" value={username} />
       <label className="grid gap-2">Account password
@@ -74,6 +77,10 @@ export function VerifyDeveloper({ username, registered }: { username: string; re
       <button disabled={busy} className="flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-primary p-3 font-semibold text-primary-foreground disabled:opacity-60">
         <Fingerprint size={18} />{busy ? "Verifying…" : ready ? "Unlock with passkey" : "Register passkey"}
       </button>
+      {(registered || unscoped || added) && <button type="button" disabled={busy}
+        className="cursor-pointer text-purple" onClick={() => { setError(""); setReady(!ready); }}>
+        {ready ? "Add another passkey" : "Use an existing passkey"}
+      </button>}
       <Link href="/settings" className="flex items-center justify-center gap-2 text-muted"><ArrowLeft size={16} /> Back to settings</Link>
     </form>
   </main>;

@@ -2,9 +2,11 @@ import mongoose, { Schema, model, models } from "mongoose";
 import { userRoles, type UserRole } from "@/types/user";
 import { areas, type Area } from "@/lib/userDirectory";
 
+type Passkey = { id: string; publicKey: string; counter: number };
 interface DevAccess {
-    credential?: { id: string; publicKey: string; counter: number };
-    enrollment?: { hash: string; expiresAt: Date };
+    credential?: Passkey & { rpID?: string };
+    credentials?: (Passkey & { rpID: string })[];
+    enrollment?: { rpID: string; hash: string; expiresAt: Date };
     challenge?: { value: string; binding: string; expiresAt: Date; register: boolean };
     session?: { hash: string; expiresAt: Date };
     attempts?: { count: number; until: Date };
@@ -12,8 +14,9 @@ interface DevAccess {
 }
 
 const devAccessSchema = new Schema<DevAccess>({
-    credential: { id: String, publicKey: String, counter: Number },
-    enrollment: { hash: String, expiresAt: Date },
+    credential: { id: String, publicKey: String, counter: Number, rpID: String },
+    credentials: [{ _id: false, id: String, publicKey: String, counter: Number, rpID: String }],
+    enrollment: { rpID: String, hash: String, expiresAt: Date },
     challenge: { value: String, binding: String, expiresAt: Date, register: Boolean },
     session: { hash: String, expiresAt: Date },
     attempts: { count: Number, until: Date },

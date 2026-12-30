@@ -189,7 +189,7 @@ export async function changeUserRole(grant: Grant, id: string, expected: UserRol
       $set: { role },
       $unset: {
         "devAccess.session": 1, "devAccess.challenge": 1, "devAccess.enrollment": 1, "developer.session": 1,
-        ...((!isDeveloper(role) || !isDeveloper(expected)) && { "devAccess.credential": 1 }),
+        ...((!isDeveloper(role) || !isDeveloper(expected)) && { "devAccess.credential": 1, "devAccess.credentials": 1 }),
       },
     }, { session, runValidators: true });
     if (!changed.matchedCount) throw createAppError("The account changed. Refresh and try again.", 409);

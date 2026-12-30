@@ -43,7 +43,7 @@ export async function beginPasskey(
   { userId, token }: Identity, origin: Origin, password: string, code?: string,
 ) {
   const owner = developerIdentity(userId);
-  const user = await User.findOne(owner).select("username passwordHash devAccess.credential.id").lean();
+  const user = await User.findOne(owner).select("username passwordHash devAccess.credential devAccess.credentials").lean();
   if (!user) throw verificationFailed();
   const now = new Date();
   await reserveAttempt(userId, now);
@@ -52,42 +52,49 @@ export async function beginPasskey(
     throw verificationFailed();
   }
 
-  const id = user.devAccess?.credential?.id;
+  const rpID = origin.expectedRPID;
+  const legacy = user.devAccess?.credential;
+  const keys = (user.devAccess?.credentials ?? []).filter(key => key.rpID === rpID);
+  // Older keys have no RP metadata. Bind them only after a verified assertion.
+  const descriptors = keys.map(({ id }) => ({ id }));
+  if (legacy?.id && (!legacy.rpID || legacy.rpID === rpID)) descriptors.push({ id: legacy.id });
+  const register = code !== undefined;
+  if (!register && !descriptors.length) throw verificationFailed();
   const scope = { rpID: origin.expectedRPID, timeout: challengeMs };
-  const options = id
-    ? await generateAuthenticationOptions({ ...scope, allowCredentials: [{ id }], userVerification: "required" })
+  const options = !register
+    ? await generateAuthenticationOptions({ ...scope, allowCredentials: descriptors, userVerification: "required" })
     : await generateRegistrationOptions({
-        ...scope, rpName: "ChessBuddy Developer Console", userName: user.username,
+        ...scope, excludeCredentials: descriptors, rpName: "ChessBuddy Developer Console", userName: user.username,
         authenticatorSelection: { userVerification: "required", residentKey: "preferred" },
       });
-  const filter = id ? { "devAccess.credential.id": id } : {
-    "devAccess.credential.id": { $exists: false }, "devAccess.enrollment.hash": digest(code ?? ""),
+  const filter = !register ? {} : {
+    "devAccess.enrollment.rpID": rpID, "devAccess.enrollment.hash": digest(code ?? ""),
     "devAccess.enrollment.expiresAt": { $gt: now },
   };
   const result = await User.updateOne({ ...owner, ...filter, passwordHash: user.passwordHash }, {
     $set: { "devAccess.challenge": {
-      binding: digest(token), value: options.challenge, register: !id, expiresAt: new Date(now.getTime() + challengeMs),
+      binding: digest(token + ":" + origin.expectedOrigin), value: options.challenge, register, expiresAt: new Date(now.getTime() + challengeMs),
     } },
-    $push: audit(id ? "challenge-issued" : "registration-started"),
+    $push: audit(!register ? "challenge-issued" : "registration-started"),
   });
   if (!result.matchedCount) {
     await User.updateOne(owner, { $push: audit("setup-denied") });
     throw verificationFailed();
   }
-  return { register: !id, options };
+  return { register, options };
 }
 
 export async function finishPasskey({ userId, token }: Identity, origin: Origin, response: unknown) {
   const owner = developerIdentity(userId);
   // Consume first, even on a failed assertion. Two concurrent submissions cannot both succeed.
   const user = await User.findOneAndUpdate({
-    ...owner, "devAccess.challenge.binding": digest(token), "devAccess.challenge.expiresAt": { $gt: new Date() },
+    ...owner, "devAccess.challenge.binding": digest(token + ":" + origin.expectedOrigin), "devAccess.challenge.expiresAt": { $gt: new Date() },
   }, { $unset: { "devAccess.challenge": 1 } }, { returnDocument: "before" })
-    .select("devAccess.challenge devAccess.credential devAccess.enrollment").lean();
+    .select("devAccess.challenge devAccess.credential devAccess.credentials devAccess.enrollment").lean();
   const challenge = user?.devAccess?.challenge;
   if (!challenge) throw verificationFailed();
   const expected = { ...origin, expectedChallenge: challenge.value, requireUserVerification: true };
-  const credential = user.devAccess?.credential;
+  const rpID = origin.expectedRPID;
   const enrollment = user.devAccess?.enrollment;
   async function denied(): Promise<never> {
     await User.updateOne(owner, { $push: audit("passkey-denied") });
@@ -95,19 +102,22 @@ export async function finishPasskey({ userId, token }: Identity, origin: Origin,
   }
 
   if (challenge.register) {
-    if (credential?.id || !enrollment?.hash) return denied();
+    if (!enrollment?.hash || enrollment.rpID !== rpID) return denied();
     const registration = await verifyRegistrationResponse({
       ...expected, response: response as RegistrationResponseJSON,
     }).catch(denied);
     if (!registration.verified) return denied();
     const { id, publicKey, counter } = registration.registrationInfo.credential;
     const saved = await User.updateOne({
-      ...owner, "devAccess.credential.id": { $exists: false }, "devAccess.enrollment.hash": enrollment.hash,
+      ...owner, "devAccess.credentials.id": { $ne: id }, "devAccess.credential.id": { $ne: id },
+      "devAccess.enrollment.rpID": rpID, "devAccess.enrollment.hash": enrollment.hash,
       "devAccess.enrollment.expiresAt": { $gt: new Date() },
     }, {
-      $set: { "devAccess.credential": { id, publicKey: Buffer.from(publicKey).toString("base64url"), counter } },
       $unset: { "devAccess.enrollment": 1, "devAccess.attempts": 1 },
-      $push: audit("passkey-registered"),
+      $push: {
+        ...audit("passkey-registered"),
+        "devAccess.credentials": { rpID, id, publicKey: Buffer.from(publicKey).toString("base64url"), counter },
+      },
     });
     if (!saved.matchedCount) return denied();
     // Registration is not an assertion. Require proof of possession before issuing a grant.
@@ -115,6 +125,10 @@ export async function finishPasskey({ userId, token }: Identity, origin: Origin,
   }
 
   const assertion = response as AuthenticationResponseJSON;
+  const legacy = user.devAccess?.credential;
+  const key = user.devAccess?.credentials?.find(item => item.rpID === rpID && item.id === assertion?.id);
+  const credential = key ?? legacy;
+  if (!key && legacy?.rpID && legacy.rpID !== rpID) return denied();
   if (!credential?.id || assertion?.id !== credential.id) return denied();
   const result = await verifyAuthenticationResponse({
     ...expected, response: assertion,
@@ -124,10 +138,16 @@ export async function finishPasskey({ userId, token }: Identity, origin: Origin,
   const grant = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + sessionSeconds * 1000);
   const saved = await User.updateOne({
-    ...owner, "devAccess.credential.id": credential.id, "devAccess.credential.counter": credential.counter,
+    ...owner,
+    ...(key ? { "devAccess.credentials": { $elemMatch: { rpID, id: key.id, counter: key.counter } } } : {
+      "devAccess.credential.id": credential.id, "devAccess.credential.counter": credential.counter,
+      "devAccess.credential.rpID": legacy?.rpID ?? { $exists: false },
+    }),
   }, {
     $set: {
-      "devAccess.credential.counter": result.authenticationInfo.newCounter,
+      ...(key ? { "devAccess.credentials.$.counter": result.authenticationInfo.newCounter } : {
+        "devAccess.credential.counter": result.authenticationInfo.newCounter, "devAccess.credential.rpID": rpID,
+      }),
       "devAccess.session": { hash: grantHash(token, grant), expiresAt },
     },
     $unset: { "devAccess.attempts": 1 },

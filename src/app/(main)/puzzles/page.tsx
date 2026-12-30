@@ -44,6 +44,7 @@ import {
 } from "@/backend/lib/puzzles/puzzleHelpers";
 
 import { classifyPuzzleMove } from "@/backend/lib/puzzles/puzzleMoveClassification";
+import { opponentDelay } from "@/lib/tactics";
 
 import type {
   PuzzleData,
@@ -271,7 +272,7 @@ function PuzzlesPageContent() {
         setIsWaitingOpponent(false);
         setStatus("Find the best move.");
         replyTimerRef.current = null;
-      }, 400);
+      }, opponentDelay.opening);
 
       return;
     }
@@ -1073,7 +1074,7 @@ function PuzzlesPageContent() {
           setIsWaitingOpponent(false);
           replyTimerRef.current = null;
         }
-      }, 600);
+      }, opponentDelay.reply);
 
       return true;
     },
@@ -1117,7 +1118,6 @@ function PuzzlesPageContent() {
   const canInteractBoard =
     puzzleOutcome === "playing" &&
     !hasWrongMove &&
-    !isWaitingOpponent &&
     !isPlayingSolution;
 
   const canRetry =
@@ -1366,6 +1366,7 @@ function PuzzlesPageContent() {
                           lastMove={lastMove}
                           hintSquares={hintSquares}
                           boardOrientation={orientation}
+                          allowPremoves
                           isDraggable={canInteractBoard}
                           onPieceDrop={handlePieceDrop}
                           showAccuracy={Boolean(moveAccuracy)}

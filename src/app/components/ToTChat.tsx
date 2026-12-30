@@ -6,7 +6,8 @@ import { heroes } from "../warriors/WarriorArt";
 import { Warrior } from "../warriors/Warriors";
 import { availableBuddy, selectBuddy, useBuddy, useBuddyProgress } from "./useBuddy";
 import { useToTSize } from "./useToTSize";
-import { buddyNames, chatVoice, greetings } from "../buddyChat";
+import { buddyNames, chatVoice, greetings, woodpeckerPraise, type BuddyName } from "../buddyChat";
+import type { BuddyReaction } from "./useToTReaction";
 import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
 import { ChevronLeft, ChevronRight, GripHorizontal, LoaderCircle, MessageCircle, MoveDiagonal2, RotateCcw, Send, X } from "lucide-react";
@@ -54,7 +55,30 @@ export function Buddy({ name, mood }: { name: string; mood: MascotMood }) {
   return hero ? <span className={styles.mascot}><Warrior hero={hero} mood={mood} /></span> : <ToT mood={mood} />;
 }
 
-export default function ToTChat({ mood }: { mood: MascotMood }) {
+function Callout({ name, mood, praise }: BuddyReaction & { name: BuddyName }) {
+  const line = mood === "checkmate" ? "Checkmate!" : praise !== undefined ? woodpeckerPraise[name][praise] : null;
+  return line ? <span key={line} role="status" className={styles.mate}>{line}</span> : null;
+}
+
+// Native modal dialogs make every element outside them inert, even fixed buttons.
+function useActiveDialog(enabled: boolean) {
+  const [modal, setModal] = useState<HTMLDialogElement | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    const sync = () => setModal(Array.from(document.querySelectorAll<HTMLDialogElement>("dialog:modal")).at(-1) ?? null);
+    const observer = new MutationObserver(records => {
+      if (records.some(record => record.type === "attributes" ||
+        [...record.addedNodes, ...record.removedNodes].some(node =>
+          node instanceof Element && (node.matches("dialog") || node.querySelector("dialog"))))) sync();
+    });
+    observer.observe(document.body, { subtree: true, childList: true, attributeFilter: ["open"] });
+    sync();
+    return () => observer.disconnect();
+  }, [enabled]);
+  return enabled ? modal : null;
+}
+
+export default function ToTChat({ mood, praise }: BuddyReaction) {
   const { guest, prompt } = useGuest();
   const saved = useBuddy();
   const size = useToTSize();
@@ -63,13 +87,27 @@ export default function ToTChat({ mood }: { mood: MascotMood }) {
   }, [size]);
   const path = usePathname();
   const [, section, id] = path.split("/");
-  if (!["analysis", "games", "openings", "puzzles", "dashboard", "settings"].includes(section)) return null;
-  if (guest) return <button aria-label="Ask Coach · Log in or sign up" aria-haspopup="dialog"
-    onClick={() => prompt("coach")} className={`${styles.launcher} fixed right-4 bottom-4 z-50 cursor-pointer rounded-full`}>
-    <Buddy name={availableBuddy(saved)} mood={mood} />
-  </button>;
+  const enabled = ["analysis", "games", "openings", "puzzles", "dashboard", "settings", "learn"].includes(section);
+  const modal = useActiveDialog(enabled && (!guest || section === "learn"));
+  if (!enabled) return null;
+  if (guest) {
+    const name = buddyNames.find(b => b === availableBuddy(saved)) ?? "ToT";
+    const reward = modal?.querySelector('[data-tot-reward="woodpecker"]');
+    if (reward) return createPortal(<div className={styles.rewardBuddy}>
+      <Buddy name={name} mood={mood} />
+      <Callout name={name} mood={mood} praise={praise} />
+    </div>, reward);
+    return <>
+      <button aria-label="Ask Coach · Log in or sign up" aria-haspopup="dialog"
+        onClick={() => prompt("coach")} className={`${styles.launcher} fixed right-4 bottom-4 z-50 cursor-pointer rounded-full`}>
+        <Buddy name={name} mood={mood} />
+        <Callout name={name} mood={mood} praise={praise} />
+      </button>
+      {section === "learn" && <AskSelection name={name} onAsk={() => prompt("coach")} />}
+    </>;
+  }
   const gameId = section === "games" && /^[a-f0-9]{24}$/i.test(id) ? id : undefined;
-  return <Conversation mood={mood} gameId={gameId} />;
+  return <Conversation mood={mood} praise={praise} gameId={gameId} modal={modal} />;
 }
 
 function AskSelection({ name, onAsk }: { name: string; onAsk: (text: string) => void }) {
@@ -128,7 +166,7 @@ function AskSelection({ name, onAsk }: { name: string; onAsk: (text: string) => 
   );
 }
 
-function Conversation({ mood, gameId }: { mood: MascotMood; gameId?: string }) {
+function Conversation({ mood, praise, gameId, modal }: BuddyReaction & { gameId?: string; modal: HTMLDialogElement | null }) {
   const saved = useBuddy();
   const [open, setOpen] = useState(false);
   const { completed, preferences } = useBuddyProgress(open || saved === "The Eternal Pawn");
@@ -185,19 +223,6 @@ function Conversation({ mood, gameId }: { mood: MascotMood; gameId?: string }) {
     selectBuddy(choices[(choices.indexOf(name) + direction + choices.length) % choices.length]);
   }
   const input = useRef<HTMLInputElement>(null);
-  const [modal, setModal] = useState<HTMLDialogElement | null>(null);
-  useEffect(() => {
-    // Native modal dialogs make every element outside them inert, even fixed buttons.
-    const sync = () => setModal(Array.from(document.querySelectorAll<HTMLDialogElement>("dialog:modal")).at(-1) ?? null);
-    const observer = new MutationObserver(records => {
-      if (records.some(record => record.type === "attributes" ||
-        [...record.addedNodes, ...record.removedNodes].some(node =>
-          node instanceof Element && (node.matches("dialog") || node.querySelector("dialog"))))) sync();
-    });
-    observer.observe(document.body, { subtree: true, childList: true, attributeFilter: ["open"] });
-    sync();
-    return () => observer.disconnect();
-  }, []);
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
   }, [messages, busy, error]);
@@ -244,9 +269,10 @@ function Conversation({ mood, gameId }: { mood: MascotMood; gameId?: string }) {
     <button type="button" hidden={open} aria-label={`Chat with ${name}, your AI chess coach`} popoverTarget="tot-chat"
       {...(rewardSlot ? {} : launcher)} style={rewardSlot ? undefined : style}
       title={rewardSlot ? `Chat with ${name}` : `Drag or use arrow keys to move ${name}. Press Home to reset.`}
-      className={rewardSlot ? "size-full cursor-pointer rounded-full" : `${styles.launcher} ${style ? styles.placed : ""} fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-2147483647 touch-none cursor-grab select-none rounded-full drop-shadow-[0_4px_6px_rgba(0,0,0,0.4)] active:cursor-grabbing sm:right-6`}>
+      className={rewardSlot ? `${styles.rewardBuddy} cursor-pointer rounded-full` : `${styles.launcher} ${style ? styles.placed : ""} fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-2147483647 touch-none cursor-grab select-none rounded-full drop-shadow-[0_4px_6px_rgba(0,0,0,0.4)] active:cursor-grabbing sm:right-6`}>
       <Buddy name={name} mood={busy ? "thinking" : mood} />
-      {mood === "checkmate" && !rewardSlot && <span role="status" className={styles.mate}>Checkmate!</span>}
+      {(!rewardSlot || rewardSlot.getAttribute("data-tot-reward") === "woodpecker") &&
+        <Callout name={name} mood={mood} praise={praise} />}
     </button>
   );
   const chat = (

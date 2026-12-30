@@ -1,0 +1,49 @@
+.try { display: grid; gap: 20px; }
+.settings, .settings label, .shuffle, .counts, .error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.shuffle button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 14px;
+  color: var(--primary);
+  background: var(--neo-base);
+  box-shadow: var(--neo-small);
+  font-weight: 600;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.shuffle button:hover { color: var(--foreground); }
+.shuffle button:active { box-shadow: var(--neo-inset); }
+.settings select {
+  border: 1px solid var(--border);
+  background: var(--neo-base);
+  color: var(--foreground);
+  border-radius: 10px;
+  padding: 10px;
+  cursor: pointer;
+}
+.counts b { color: var(--foreground); margin-left: 3px; }
+.history {
+  font: 500 13px/1.8 var(--font-geist-mono), monospace;
+  white-space: pre-wrap;
+  margin-top: 12px;
+  box-shadow: var(--neo-inset);
+  padding: 10px 14px;
+  border-radius: 10px;
+}
+.search, .error button { color: var(--primary); font-size: 14px; font-weight: 600; }
+@media (max-width: 640px) {
+  .settings { display: grid; grid-template-columns: 1fr 1fr; }
+  .settings label, .shuffle { display: grid; gap: 5px; min-width: 0; grid-template-columns: 1fr; }
+  .shuffle button { font-size: 12px; padding: 10px 4px; }
+  .settings select { min-width: 0; font-size: 12px; padding: 9px 4px; }
+}

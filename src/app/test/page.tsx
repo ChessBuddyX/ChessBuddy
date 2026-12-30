@@ -9,6 +9,7 @@ import { mobilePalettes, useBoardPreferences } from "../components/chess/BoardSe
 import { useMediaQuery } from "../hooks/useMediaQuery";
 import BoardDemo from "./BoardDemo";
 import Experiments from "./Experiments";
+import LearnHeroes from "./LearnHeroes";
 import s from "./page.module.css";
 
 export default function TestPage() {
@@ -34,6 +35,7 @@ export default function TestPage() {
             {active.light ? <Moon /> : <Sun />}
           </button>
         </header>
+        <LearnHeroes />
         <section aria-labelledby="experiments-title">
           <div className={s.heading}>
             <div>

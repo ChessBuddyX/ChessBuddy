@@ -4,8 +4,7 @@
 import { Suspense, useState, type ReactNode } from "react";
 import { ReviewManagerProvider } from "@/app/providers/ReviewManagerProvider";
 import { ThemeSession } from "./useTheme";
-import { ToTReactionContext } from "./components/useToTReaction";
-import type { MascotMood } from "./components/ToTMascot";
+import { ToTReactionContext, type BuddyReaction } from "./components/useToTReaction";
 import ToTChat from "./components/ToTChat";
 import { useBoardAudio } from "./hooks/chess/useMoveSound";
 import { DeveloperShortcut, SimulationBanner } from "./components/DeveloperEntry";
@@ -18,19 +17,19 @@ export default function Providers({
 }: {
   children: ReactNode;
 }) {
-  const [mood, setMood] = useState<MascotMood>("idle");
+  const [reaction, setReaction] = useState<BuddyReaction>({ mood: "idle" });
   const { guest } = useGuest();
   useBoardAudio();
   return (
     <ReviewManagerProvider>
-      <ToTReactionContext.Provider value={setMood}>
+      <ToTReactionContext.Provider value={setReaction}>
         {children}
       </ToTReactionContext.Provider>
       <Suspense fallback={null}>
         <ThemeSession key={String(guest)} />
         {!guest && <><Presence /><DeveloperShortcut /></>}
         {(!guest || simulationKey) && <SimulationBanner />}
-        <ToTChat mood={mood} />
+        <ToTChat {...reaction} />
       </Suspense>
     </ReviewManagerProvider>
   );

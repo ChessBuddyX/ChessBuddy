@@ -7,7 +7,7 @@ import { Lightbulb, RotateCcw } from "lucide-react";
 import ChessBoard from "@/app/components/chess/ChessBoard";
 import { useGuest } from "@/app/components/guest/GuestProvider";
 import { getPuzzleDateKey } from "@/backend/lib/puzzles/puzzleApi";
-import { playStep, practicePuzzle, type GuestPuzzle } from "./guestPuzzle";
+import { playStep, practicePuzzle, type Tactic as GuestPuzzle } from "@/lib/tactics";
 import pack from "./guestPack.json";
 
 const button = "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border bg-surface px-4 py-2 text-sm font-semibold hover:border-primary disabled:opacity-50";

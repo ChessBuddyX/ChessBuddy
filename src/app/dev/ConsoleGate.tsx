@@ -20,7 +20,7 @@ export async function consoleMetadata(title: string) {
 
 async function DeveloperGate({ users }: { users: boolean }) {
   const status = await developerStatus();
-  if (!status.expiresAt) return <VerifyDeveloper username={status.username} registered={status.registered} />;
+  if (!status.expiresAt) return <VerifyDeveloper username={status.username} registered={status.registered} rpID={status.rpID} unscoped={status.unscoped} />;
   return <ConsoleSession expiresAt={status.expiresAt} users={users} />;
 }
 

@@ -101,7 +101,7 @@ test("export and role changes require an active Admin grant on the write", async
   const [filter, update, options] = write.mock.calls.at(-1).arguments;
   assert.deepEqual(filter, { _id: target, role: "dev" });
   assert.equal(update.$set.role, "member");
-  for (const key of ["devAccess.credential", "devAccess.session", "devAccess.challenge", "developer.session"]) {
+  for (const key of ["devAccess.credential", "devAccess.credentials", "devAccess.session", "devAccess.challenge", "developer.session"]) {
     assert.equal(update.$unset[key], 1);
   }
   assert.equal(options.session, session);

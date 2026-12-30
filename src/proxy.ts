@@ -10,11 +10,11 @@ const AUTH_ROUTES = ["/login", "/signup"];
 // Only offer login for existing protected pages. Unknown paths and restricted
 // console paths must produce the same response for signed-out visitors.
 const loginDestinations = [
-    /^\/(?:analysis|dashboard|puzzles|settings(?:\/appearance)?|testing)?$/,
+    /^\/(?:analysis|dashboard|learn|puzzles|settings(?:\/appearance)?|testing)?$/,
     /^\/games(?:\/[^/]+(?:\/review)?)?$/,
     /^\/openings(?:\/[^/]+)?$/,
     /^\/play(?:\/computer|\/local)?$/,
-    /^\/test(?:\/dev(?:\/users)?|\/reef|\/village)?$/,
+    /^\/test(?:\/dev(?:\/users)?|\/reef|\/village|\/learn)?$/,
 ];
 
 function missingPage(request: NextRequest) {

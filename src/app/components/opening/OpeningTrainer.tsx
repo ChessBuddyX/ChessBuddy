@@ -35,8 +35,8 @@ import ChessBoard, {
 import EvalBar from "@/app/components/Engine/EvalBar";
 import useChessEngine from "@/app/hooks/chess/useChessEngine";
 import {
+  ACCURACY_LABELS,
   useMoveClassification,
-  type Classification,
 } from "@/app/hooks/chess/useMoveClassification";
 import { useOpeningExplorer } from "@/app/hooks/openings/useOpeningExplorer";
 import {
@@ -58,17 +58,6 @@ import OpeningTrapsPanel, { type ActiveTrapItem } from "./OpeningTrapsPanel";
 import OpeningWeaknessesAIPanel from "./OpeningWeaknessesAIPanel";
 
 const INITIAL_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-
-const ACCURACY_LABELS: Record<Classification, MoveAccuracy> = {
-  brilliant: "Brilliant",
-  great: "Great",
-  best: "Best",
-  book: "Book",
-  good: "Good",
-  inaccuracy: "Inaccuracy",
-  mistake: "Mistake",
-  blunder: "Blunder",
-};
 
 type TrainerTab = "lines" | "best-against" | "stats" | "traps" | "ai";
 type TrainerMode = "learn" | "test" | "random-test";
@@ -1408,8 +1397,7 @@ export default function OpeningTrainer({
         lastMove: trapLastMove,
         hintSquares: trapHintSquares,
         boardOrientation: trapOrientation,
-        isDraggable:
-          trapOutcome === "playing" && !trapHasWrong && !trapWaitingOpp,
+        isDraggable: trapOutcome === "playing" && !trapHasWrong,
         onPieceDrop: handleTrapPieceDrop,
         showAccuracy: Boolean(trapAccuracy),
       }
@@ -1451,7 +1439,7 @@ export default function OpeningTrainer({
             lastMove,
             hintSquares: lineHintSquares,
             boardOrientation: userSide,
-            isDraggable: isUserTurn,
+            isDraggable: isUserTurn || isAutoPlaying,
             onPieceDrop: handleLinePieceDrop,
             showAccuracy: Boolean(genuineLineAccuracy),
           };
@@ -1764,6 +1752,7 @@ export default function OpeningTrainer({
                     lastMove={activeBoardProps.lastMove}
                     hintSquares={activeBoardProps.hintSquares}
                     boardOrientation={activeBoardProps.boardOrientation}
+                    allowPremoves
                     isDraggable={activeBoardProps.isDraggable}
                     onPieceDrop={activeBoardProps.onPieceDrop}
                     showAccuracy={activeBoardProps.showAccuracy}
