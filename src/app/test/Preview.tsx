@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Chess, SQUARES, type Square } from "chess.js";
 import { defaultPieces } from "react-chessboard";
+import { useTheme } from "../useTheme";
 import type { BoardDraft } from "../components/chess/analysisPosition";
 import s from "./page.module.css";
 
@@ -21,8 +22,9 @@ export function Board({ draft, selected, onPlace, highlight }: {
   onPlace?: (square: Square) => void;
   highlight?: Square[];
 }) {
+  const { boardState } = useTheme();
   return (
-    <div className={s.board} aria-hidden={!onPlace}>
+    <div className={s.board} data-board-state={boardState} aria-hidden={!onPlace}>
       {SQUARES.map((square, i) => {
         const piece = draft.squares[square];
         const icon = piece && <Piece code={piece} />;
@@ -43,7 +45,7 @@ export function Board({ draft, selected, onPlace, highlight }: {
 }
 
 export function Comparisons({ section, ideas, children, active, select }: {
-  section: 1 | 2;
+  section: 1 | 2 | 4;
   active?: number;
   select?: (index: number) => void;
   ideas: readonly (readonly [string, string])[];
@@ -53,7 +55,7 @@ export function Comparisons({ section, ideas, children, active, select }: {
   const current = active ?? local;
   return (
     <div>
-      <div className={s.switches} role="group" aria-label={section === 1 ? "Experiments" : "Explorer layouts"}>
+      <div className={s.switches} role="group" aria-label={section === 4 ? "Piece finish" : section === 1 ? "Experiments" : "Explorer layouts"}>
         {ideas.map(([name], index) => (
           <button key={name} aria-pressed={current === index} onClick={() => (select ?? setActive)(index)}>
             {name}
@@ -64,7 +66,7 @@ export function Comparisons({ section, ideas, children, active, select }: {
         {ideas.map(([name, detail], index) => (
           <article key={name} aria-label={name} className={s.example} data-active={index === current}>
             <header className={s.caption}>
-              <strong>{section}{"ABC"[index]}</strong>
+              <strong>{section}{String.fromCharCode(65 + index)}</strong>
               <div><h3>{name}</h3><p>{detail}</p></div>
             </header>
             {children(index)}

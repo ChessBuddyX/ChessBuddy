@@ -9,6 +9,8 @@ import type { MascotMood } from "./components/ToTMascot";
 import ToTChat from "./components/ToTChat";
 import { useBoardAudio } from "./hooks/chess/useMoveSound";
 import { DeveloperShortcut, SimulationBanner } from "./components/DeveloperEntry";
+import { useGuest } from "./components/guest/GuestProvider";
+import { simulationKey } from "./playerStorage";
 import Presence from "./components/Presence";
 
 export default function Providers({
@@ -17,6 +19,7 @@ export default function Providers({
   children: ReactNode;
 }) {
   const [mood, setMood] = useState<MascotMood>("idle");
+  const { guest } = useGuest();
   useBoardAudio();
   return (
     <ReviewManagerProvider>
@@ -24,10 +27,9 @@ export default function Providers({
         {children}
       </ToTReactionContext.Provider>
       <Suspense fallback={null}>
-        <ThemeSession />
-        <Presence />
-        <DeveloperShortcut />
-        <SimulationBanner />
+        <ThemeSession key={String(guest)} />
+        {!guest && <><Presence /><DeveloperShortcut /></>}
+        {(!guest || simulationKey) && <SimulationBanner />}
         <ToTChat mood={mood} />
       </Suspense>
     </ReviewManagerProvider>

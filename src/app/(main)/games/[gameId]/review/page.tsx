@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { LoaderCircle } from "lucide-react";
 
-// Adjust this import to the actual location of your component.
+import { GuestGames } from "@/app/components/guest/GuestPages";
 import DetailedGameReport from "@/app/components/review/DetailedGameReport";
 
 interface ReviewPageProps {
@@ -43,12 +43,14 @@ function ReviewPageFallback() {
   );
 }
 
+export const metadata = { title: "Game Review" };
+
 export default function ReviewPage({
   params,
 }: ReviewPageProps) {
   return (
     <Suspense fallback={<ReviewPageFallback />}>
-      <ReviewPageContent params={params} />
+      <GuestGames><ReviewPageContent params={params} /></GuestGames>
     </Suspense>
   );
 }

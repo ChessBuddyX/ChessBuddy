@@ -1,5 +1,6 @@
 import type { PieceRenderObject } from "react-chessboard";
 import { Pencil } from "lucide-react";
+import { useTheme } from "../../useTheme";
 import styles from "./CapturedPieces.module.css";
 
 export const pieceValues = [
@@ -52,6 +53,7 @@ type Props = {
 };
 
 export default function CapturedPieces({ pieces, playerNames, onPlayerNameChange, moves, side, active, estimated }: Props) {
+  const { boardState } = useTheme();
   const color = side === "w" ? "White" : "Black";
   const player = side === "w" ? playerNames?.white : playerNames?.black;
   const trimmed = player?.trim();
@@ -62,7 +64,7 @@ export default function CapturedPieces({ pieces, playerNames, onPlayerNameChange
   const { groups, points } = summarizeCaptures(moves, side);
   const captures = (
     <>
-      <div className={styles.pieces}>
+      <div className={styles.pieces} data-board-state={boardState}>
         {!points && <span>No captures</span>}
         {groups.map(({ type, label, count, value }) => {
           if (!count) return null;
@@ -87,7 +89,7 @@ export default function CapturedPieces({ pieces, playerNames, onPlayerNameChange
     return (
       <section className={styles.tile} aria-label={label} data-player={name} data-active={active}>
         <div className={styles.face}>
-          <span className={styles.king} aria-hidden><King svgStyle={{ width: "74%", height: "74%" }} /></span>
+          <span className={styles.king} data-board-state={boardState} aria-hidden><King svgStyle={{ width: "74%", height: "74%" }} /></span>
           {onPlayerNameChange ? (
             <label className={styles.editName} title={`Edit ${color} name`}>
               {!player && <Pencil size={13} aria-hidden />}

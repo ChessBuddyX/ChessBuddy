@@ -1,10 +1,11 @@
 "use client";
 
-import { playerStorage } from "@/app/playerStorage";
 import AIAvatar from "@/app/components/ai/AIAvatar";
 import ChessBoard from "@/app/components/chess/ChessBoard";
 import { useGameStartSound } from "@/app/hooks/chess/useMoveSound";
 import CoachNotes from "./CoachNotes";
+import { Locked, SampleRows, useGuest } from "../guest/GuestProvider";
+import { downloadPgn } from "./downloadPgn";
 import SaveAnalysis from "./SaveAnalysis";
 import PositionEditor from "./PositionEditor";
 import { palettes } from "../../themes";
@@ -64,7 +65,7 @@ import {
   LoaderCircle,
   X,
 } from "lucide-react";
-import { BoardSettings, defaults, mobileDefaults, mobilePalettes, withAnalysisDefaults } from "./BoardSettings";
+import { BoardSettings, mobilePalettes, useBoardPreferences } from "./BoardSettings";
 import { useSearchParams } from "next/navigation";
 // --------------------------------------------------
 // TYPES
@@ -179,6 +180,8 @@ function SidebarTabButton({
 // ==================================================
 
 export function WorkspaceGame({ game, initialFen, setupMove, orientation }: WorkspaceGameProps) {
+  const { guest, prompt } = useGuest();
+  const [copiedFen, setCopiedFen] = useState("");
   const isAnalysis = !game;
   const title = game?.title ?? "Analysis";
   const [names, setNames] = useState({ white: "", black: "" });
@@ -198,37 +201,7 @@ export function WorkspaceGame({ game, initialFen, setupMove, orientation }: Work
   }
   const [showAnalysis, setShowAnalysis] = useState(isAnalysis);
   const mobile = useMediaQuery("(width < 64rem)");
-  const [savedPrefs, setPrefs] = useState<typeof defaults | null>(null);
-  const prefs = savedPrefs ?? (mobile ? mobileDefaults : defaults);
-  useEffect(() => {
-    try {
-      const raw = playerStorage.getItem("chessbuddy.board.v1");
-      if (!raw) return;
-      const parsed = JSON.parse(raw);
-      if (
-        ["Walnut", "Sage", "Ocean", "Violet"].includes(parsed.palette) &&
-        Number.isFinite(parsed.width) &&
-        parsed.width >= 360 &&
-        parsed.width <= 520 &&
-        ["symbols", "coordinates", "motion", "dock", "left"].every(
-          (key) => typeof parsed[key] === "boolean",
-        )
-      ) {
-        const frame = requestAnimationFrame(() => setPrefs(withAnalysisDefaults(parsed)));
-        return () => cancelAnimationFrame(frame);
-      }
-    } catch {
-      /* Storage may be disabled. Keep the defaults. */
-    }
-  }, []);
-  const changePrefs = (value: typeof defaults) => {
-    setPrefs(value);
-    try {
-      playerStorage.setItem("chessbuddy.board.v1", JSON.stringify(value));
-    } catch {
-      /* The workspace still supports in-memory changes. */
-    }
-  };
+  const [prefs, changePrefs] = useBoardPreferences(mobile);
   const [focus, setFocus] = useState(false);
   useEffect(() => {
     if (!focus) return;
@@ -835,6 +808,14 @@ export function WorkspaceGame({ game, initialFen, setupMove, orientation }: Work
             </div>
           </div>
 
+          {isAnalysis && <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-2 text-xs font-semibold text-primary">
+            <button onClick={() => downloadPgn(chess.pgn)}>Download PGN</button>
+            <button onClick={async () => {
+              try { await navigator.clipboard.writeText(fen); setCopiedFen(fen); }
+              catch { window.prompt("Copy the position (FEN)", fen); }
+            }}>{copiedFen === fen ? "FEN copied" : "Copy FEN"}</button>
+            {guest && <button onClick={() => prompt("review")}>Unlock review</button>}
+          </div>}
           {showAnalysis && (!isAnalysis || prefs.engineLines) && (
             <EngineLines
               onPlayLine={isAnalysis ? chess.playLine : undefined}
@@ -846,8 +827,13 @@ export function WorkspaceGame({ game, initialFen, setupMove, orientation }: Work
         </div>
       )}
 
+      {guest && (activeTab === "coach" || activeTab === "explore") && <div className="p-3">
+        <Locked feature={activeTab === "coach" ? "coach" : "explorer"}>
+          <SampleRows rows={activeTab === "coach" ? ["Move explanation", "What to watch for", "Another candidate"] : ["1. e4 · 45%", "1. d4 · 36%", "1. Nf3 · 12%"]}/>
+        </Locked>
+      </div>}
       {/* AI COACH TAB */}
-      {activeTab === "coach" && (
+      {!guest && activeTab === "coach" && (
         <CoachNotes
           move={lastMove}
           opening={opening?.name}
@@ -866,7 +852,7 @@ export function WorkspaceGame({ game, initialFen, setupMove, orientation }: Work
       )}
 
       {/* EXPLORE TAB */}
-      {activeTab === "explore" && (
+      {!guest && activeTab === "explore" && (
         <div className="min-h-full min-w-0">
           <OpeningExplorer
             moveList={isAnalysis}

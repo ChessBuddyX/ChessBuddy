@@ -2,7 +2,7 @@ import { useId, type CSSProperties } from "react";
 import type { PieceRenderObject } from "react-chessboard";
 import { chapterThemes, type ChapterTheme } from "@/app/themes";
 import type { PieceTheme } from "@/app/useTheme";
-import { Piece, sets } from "./PieceArt";
+import { Piece, sets, woodblockSet } from "./PieceArt";
 
 const kinds = ["P", "N", "B", "R", "Q", "K"] as const;
 type Kind = (typeof kinds)[number];
@@ -201,14 +201,14 @@ export function ChapterPiece({ theme, white, kind, style }: {
   );
 }
 
-function createArmy(theme: PieceTheme): PieceRenderObject {
+function createArmy(theme: PieceTheme, flipped = false): PieceRenderObject {
   const pieces: PieceRenderObject = {};
   for (const side of ["w", "b"]) {
     for (const kind of kinds) {
       const code = side === "w" ? kind : kind.toLowerCase();
       pieces[side + kind] = props => "chapter" in theme
         ? <ChapterPiece theme={theme} white={side === "w"} kind={kind} style={props?.svgStyle} />
-        : <Piece set={theme} code={code} style={props?.svgStyle} />;
+        : <Piece flipped={flipped} set={theme} code={code} style={props?.svgStyle} />;
     }
   }
   return pieces;
@@ -220,6 +220,9 @@ export const chapterPieces = Object.fromEntries(
 
 const standardPieces = Object.fromEntries(sets.map(set => [set.name, createArmy(set)]));
 
-export function piecesFor(theme: PieceTheme) {
+const flippedWoodblock = createArmy(woodblockSet, true);
+
+export function piecesFor(theme: PieceTheme, orientation: "white" | "black" = "white") {
+  if (orientation === "black" && theme.name === woodblockSet.name) return flippedWoodblock;
   return "chapter" in theme ? chapterPieces[theme.chapter] : standardPieces[theme.name];
 }

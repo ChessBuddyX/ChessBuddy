@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { heroes } from "../test/WarriorArt";
-import { Warrior } from "../test/Warriors";
+import { useGuest } from "./guest/GuestProvider";
+import { heroes } from "../warriors/WarriorArt";
+import { Warrior } from "../warriors/Warriors";
 import { availableBuddy, selectBuddy, useBuddy, useBuddyProgress } from "./useBuddy";
 import { useToTSize } from "./useToTSize";
 import { buddyNames, chatVoice, greetings } from "../buddyChat";
@@ -54,6 +55,8 @@ export function Buddy({ name, mood }: { name: string; mood: MascotMood }) {
 }
 
 export default function ToTChat({ mood }: { mood: MascotMood }) {
+  const { guest, prompt } = useGuest();
+  const saved = useBuddy();
   const size = useToTSize();
   useLayoutEffect(() => {
     document.documentElement.style.setProperty("--tot-scale", String(size / 100));
@@ -61,6 +64,10 @@ export default function ToTChat({ mood }: { mood: MascotMood }) {
   const path = usePathname();
   const [, section, id] = path.split("/");
   if (!["analysis", "games", "openings", "puzzles", "dashboard", "settings"].includes(section)) return null;
+  if (guest) return <button aria-label="Ask Coach · Log in or sign up" aria-haspopup="dialog"
+    onClick={() => prompt("coach")} className={`${styles.launcher} fixed right-4 bottom-4 z-50 cursor-pointer rounded-full`}>
+    <Buddy name={availableBuddy(saved)} mood={mood} />
+  </button>;
   const gameId = section === "games" && /^[a-f0-9]{24}$/i.test(id) ? id : undefined;
   return <Conversation mood={mood} gameId={gameId} />;
 }

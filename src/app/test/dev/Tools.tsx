@@ -96,12 +96,13 @@ function Buddies() {
 }
 
 function Sandbox() {
-  const { boardPalette } = useTheme();
+  const { boardPalette, boardColors, boardState } = useTheme();
   const boards = [...themes, ...chapterThemes];
   const armies = [...sets, ...chapterThemes];
   const [boardName, chooseBoard] = useState("");
   const [armyName, chooseArmy] = useState(sets[0].name);
   const theme = boards.find(t => t.name === boardName) ?? boardPalette;
+  const colors = boardName ? theme.board : boardColors;
   const army = armies.find(t => t.name === armyName) ?? sets[0];
   const [board, setBoard] = useState(() => new Chess());
   const [fen, setFen] = useState(board.fen());
@@ -136,7 +137,8 @@ function Sandbox() {
       </select>
     </div>
     <div data-custom={!!boardName} role="img" aria-label={"Board position " + board.fen()} className={s.board}
-      style={{ "--square-light": theme.board[0], "--square-dark": theme.board[1] } as CSSProperties}>
+      data-board-state={boardName ? undefined : boardState}
+      style={{ "--square-light": colors[0], "--square-dark": colors[1] } as CSSProperties}>
       {(flipped ? squares.reverse() : squares).map((piece, i) => <span key={i} style={{ backgroundImage: "texture" in theme ? theme.texture : undefined }}>
         {piece && ("chapter" in army ? <ChapterPiece theme={army} white={piece.color === "w"}
           kind={piece.type.toUpperCase() as Uppercase<typeof piece.type>} />

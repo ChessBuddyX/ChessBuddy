@@ -70,7 +70,7 @@ export function SimulationBanner() {
   }, []);
   if (!role) return null;
   return <aside role="status" className="fixed inset-x-0 bottom-0 z-[9999] flex flex-wrap items-center justify-center gap-3 bg-primary p-2 text-xs font-semibold text-primary-foreground">
-    Simulation · {role}{role === "Guest" && " (read only)"}
+    Simulation · {role}{role === "Guest" && " (local play)"}
     {path !== "/dev" && <a href="/dev" className="underline">Simulation tools</a>}
     <button className="cursor-pointer rounded border px-3 py-1" onClick={async () => {
       try {

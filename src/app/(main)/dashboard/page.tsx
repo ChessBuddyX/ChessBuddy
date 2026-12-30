@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { GuestDashboard } from "@/app/components/guest/GuestPages";
+import { useGuest } from "@/app/components/guest/GuestProvider";
 import ReportToolbar from "./ReportToolbar";
 import s from "./Profile.module.css";
 import Profile from "./Profile";
@@ -25,6 +27,11 @@ const tabs = ["Profile", "Performance", "Weaknesses", "Training", "Achievements"
 const split = "grid items-start gap-5 sm:gap-6 lg:grid-cols-[minmax(0,1.55fr)_minmax(300px,1fr)]";
 
 export default function Dashboard() {
+  const { guest } = useGuest();
+  return guest ? <GuestDashboard /> : <PlayerDashboard />;
+}
+
+function PlayerDashboard() {
   const [snapshot, setData] = useState<DashboardData>();
   // A dashboard request that started before a solve can finish after it.
   const [confirmed, setConfirmed] = useState<Record<number, string>>({});

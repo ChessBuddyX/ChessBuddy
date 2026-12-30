@@ -10,7 +10,7 @@ import { availableBuddy, selectBuddy, useBuddy } from "@/app/components/useBuddy
 import { setToTSize, useToTSize } from "@/app/components/useToTSize";
 import { Piece, sets } from "@/app/components/chess/PieceArt";
 import { levels } from "@/app/components/puzzles/village";
-import { heroes } from "@/app/test/WarriorArt";
+import { heroes } from "@/app/warriors/WarriorArt";
 import { ChessProfiles, type Site } from "./ChessProfiles";
 import s from "./ProfileFlip.module.css";
 

@@ -1,6 +1,8 @@
-import ConsoleGate from "./ConsoleGate";
+import ConsoleGate, { consoleMetadata } from "./ConsoleGate";
 
-export const metadata = { title: "Developer Console", robots: { index: false, follow: false } };
+export function generateMetadata() {
+  return consoleMetadata("Developer Console");
+}
 
 export default function DeveloperPage() {
   return <ConsoleGate />;

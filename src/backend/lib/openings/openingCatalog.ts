@@ -21,6 +21,7 @@ export interface OpeningSummary {
 }
 
 export interface OpeningLineSummary {
+  locked?: boolean;
   id: string;
   eco: string;
   name: string;

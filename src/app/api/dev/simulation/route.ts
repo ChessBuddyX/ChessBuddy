@@ -4,6 +4,7 @@ import { audit, devFilter } from "@/backend/lib/auth/devAccess";
 import { verifyOrigin } from "@/backend/lib/auth/devPasskey";
 import { activeRole } from "@/backend/lib/developer/scope";
 import User from "@/backend/models/User";
+import { guestCookie } from "@/lib/guest";
 import { simulationCookie } from "@/lib/developer";
 
 export const GET = withAuth(async (request, { userId }) => {
@@ -23,6 +24,7 @@ export const POST = withAuth(async (request, { userId }) => {
     });
   }
   const response = NextResponse.json({ ok: true });
+  response.cookies.delete(guestCookie);
   response.cookies.delete(simulationCookie);
   return response;
 }, "owner");

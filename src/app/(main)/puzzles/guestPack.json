@@ -1,0 +1,18 @@
+[
+  {"id":"1aq1P","initialFen":"6k1/1b3ppp/1p2p3/p7/6P1/2rp1N2/1r2BK1P/3R4 b - - 1 41","moves":"d3e2 d1d8","theme":"mateIn1"},
+  {"id":"0ui16","initialFen":"8/1b1r1p1k/5n1p/p5p1/2q5/P3B1P1/1P2PP1P/2RN2K1 w - - 0 25","moves":"c1c4 d7d1","theme":"mateIn1"},
+  {"id":"0vTXD","initialFen":"6k1/1p3pp1/1q4b1/p3r1N1/6Q1/P2p3P/1P6/2n4K b - - 1 29","moves":"b6b2 g4c8 e5e8 c8e8","theme":"mateIn2"},
+  {"id":"16dip","initialFen":"7k/6pp/8/R7/5p2/5P1P/5KP1/4r3 b - - 2 40","moves":"e1c1 a5a8 c1c8 a8c8","theme":"mateIn2"},
+  {"id":"049Js","initialFen":"1r5k/5pb1/nrbRp1pp/1Np1P3/p1P1NB1P/P7/1P3PP1/2K1R3 w - - 6 29","moves":"e1d1 c6e4 d6b6 b8b6","theme":"hangingPiece"},
+  {"id":"0HdXY","initialFen":"8/1p3rp1/p1p2k2/3pR1p1/3P1rP1/1P1R1PKP/1P6/8 b - - 6 37","moves":"f4d4 e5f5 f6g6 d3d4","theme":"hangingPiece"},
+  {"id":"0Y6E1","initialFen":"5rk1/6pp/8/P2R4/2n4P/2N5/6K1/8 w - - 3 44","moves":"a5a6 c4e3 g2g3 e3d5","theme":"fork"},
+  {"id":"0XxuO","initialFen":"2r4k/6pp/pp6/4N3/4P3/1P5P/P4PP1/2q2QK1 b - - 0 35","moves":"c1g5 e5f7 h8g8 f7g5","theme":"fork"},
+  {"id":"0IDcd","initialFen":"4r1k1/ppp2pp1/1r1n2np/8/3N3R/P1PQP3/1B1RKPP1/8 w - - 18 25","moves":"h4h1 g6f4 e2e1 f4d3 d2d3 b6b2","theme":"pin"},
+  {"id":"0BTSu","initialFen":"rn2kb1r/1b3ppp/p1p1pn2/qp2N3/3P4/1P2PN2/PB3PPP/R2QKB1R w KQkq - 4 10","moves":"d1d2 f8b4 a2a3 b4d2","theme":"pin"},
+  {"id":"0BtUA","initialFen":"8/5k2/2R3p1/4PpKp/7P/5rP1/8/8 w - - 0 54","moves":"c6g6 f3g3 g5f4 g3g6","theme":"skewer"},
+  {"id":"0oyVp","initialFen":"2k5/1pp2p2/p5p1/8/P2N3p/2B5/3P3r/R3K3 w - - 0 28","moves":"a1c1 h2h1 e1f2 h1c1","theme":"skewer"},
+  {"id":"14Nem","initialFen":"8/3b1p1p/3k2p1/1P1p1pP1/B2P3P/2pP4/4KP2/8 b - - 1 37","moves":"d6c7 b5b6 c7b6 a4d7","theme":"discoveredAttack"},
+  {"id":"0pc2w","initialFen":"r3r3/pp4pp/3p4/5k2/8/2P5/PP1PnPPP/R1B1R2K w - - 2 20","moves":"d2d4 e2g3 h2g3 e8e1","theme":"discoveredAttack"},
+  {"id":"0QByk","initialFen":"8/1p3Qpk/p6p/5P2/1Kp3qP/8/PPP5/8 w - - 0 32","moves":"f7g6 g4g6 f5g6 h7g6","theme":"endgame"},
+  {"id":"0ym99","initialFen":"2n5/8/8/1PK3k1/8/8/8/8 b - - 0 61","moves":"c8a7 b5b6 a7c8 b6b7","theme":"endgame"}
+]

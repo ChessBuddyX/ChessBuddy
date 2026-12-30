@@ -1,0 +1,15 @@
+Lichess 2D chess pieces
+Unmodified SVG source files, supplied without warranty.
+https://github.com/lichess-org/lila/tree/afb84c4aa5a4133f671e19d6849b166e9284bd32/public/piece
+https://github.com/lichess-org/lila/blob/afb84c4aa5a4133f671e19d6849b166e9284bd32/COPYING.md
+
+fantasy, spatial, celtic - Copyright (c) Maurizio Monge - MIT.txt
+chessnut - Copyright 2015 Alexis Luengas - Apache License 2.0 (Apache.txt)
+rhosgfx - RhosGFX - CC0 1.0 (CC0.txt)
+cburnett - Colin M.L. Burnett - GPL version 2 or later (GPL-2.0.txt)
+merida - Armando Hernandez Marroquin - GPL version 2 or later (GPL-2.0.txt)
+pirouetti - pirouetti - AGPL version 3 or later (AGPL-3.0.txt)
+
+The license files are in this directory. The SVGs are their own source.
+Local source paths follow the pattern /images/board-demo/lichess/{set}/{code}.svg
+Use the lowercase set names above and a code from wK wQ wR wB wN wP bK bQ bR bB bN bP.
