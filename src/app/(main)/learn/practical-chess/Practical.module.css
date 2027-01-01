@@ -1,0 +1,106 @@
+.challenge, .panel h2, .panel a, .panel fieldset, .choices button, .clock, .line, .arrows {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.challenge {
+  margin-top: 16px;
+  padding: 14px 18px;
+  font-size: 14px;
+  border-radius: 14px;
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 7%, var(--neo-base));
+}
+.challenge span { color: var(--muted); }
+.challenge svg:last-child, .panel small { margin-left: auto; }
+.challenge:hover { box-shadow: var(--neo-inset); }
+.counter, .clock { font-size: 14px; color: var(--primary); font-variant-numeric: tabular-nums; }
+.counter { white-space: nowrap; }
+.clock { font-weight: 650; }
+.clock[data-low=true] { color: var(--red, #ef5555); }
+.clock progress {
+  flex: 1;
+  width: 0;
+  height: 7px;
+  border: none;
+  border-radius: 5px;
+  background: var(--border);
+  color: inherit;
+  overflow: hidden;
+}
+.clock progress::-webkit-progress-bar { background: var(--border); }
+.clock progress::-webkit-progress-value { background: currentColor; }
+.clock progress::-moz-progress-bar { background: currentColor; }
+.feedback h2 { clear: right; }
+.panel {
+  margin: auto;
+  width: min(100%, 560px);
+  padding: clamp(18px, 3vw, 34px);
+  background: var(--neo-base);
+  border-radius: 22px;
+  box-shadow: var(--neo-raised);
+}
+.panel p { color: var(--muted); margin-top: 12px; font-size: 15px; line-height: 1.55; }
+.panel fieldset { margin-block: 18px; flex-wrap: wrap; font-size: 14px; }
+.panel legend { float: left; font-weight: 600; }
+.panel h2 svg, .panel a:hover { color: var(--primary); }
+.panel svg { flex-shrink: 0; }
+.panel ul { margin-top: 12px; font-size: 14px; }
+.panel a { padding: 9px 0; border-bottom: 1px solid var(--border); }
+.panel small { color: var(--muted); white-space: nowrap; }
+.panel [data-result=best] svg { color: var(--green); }
+.panel [data-result=other] svg { color: var(--red, #ef5555); }
+.panel [data-result=timeout] svg { color: var(--primary); }
+.choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin: 20px 0 10px;
+}
+.choices button {
+  background: var(--neo-base);
+  border-radius: 14px;
+  padding: 15px;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  box-shadow: var(--neo-small);
+}
+.choices button:hover, .choices button[aria-pressed=true], .line button:hover,
+.arrows button:enabled:hover { color: var(--primary); }
+.choices button[aria-pressed=true], .choices button:active { box-shadow: var(--neo-inset); }
+.choices strong { font-size: 19px; }
+.choices small, .review small { color: var(--muted); font-size: 12px; }
+.review .choices button { padding: 10px 14px; font-size: 14px; }
+.review .choices strong { font-size: 16px; }
+.line, .arrows { flex-wrap: wrap; margin-top: 14px; gap: 6px; }
+.line button, .arrows button {
+  padding: 8px 10px;
+  border-radius: 9px;
+  font-weight: 600;
+  background: color-mix(in srgb, var(--foreground) 6%, transparent);
+  font-size: 14px;
+}
+.line [aria-pressed=true] { color: var(--primary); background: color-mix(in srgb, var(--primary) 15%, transparent); }
+.arrows { justify-content: center; gap: 14px; }
+.arrows button:disabled { opacity: .4; }
+@container lesson-guide (width < 400px) {
+  .choices { gap: 10px; margin-top: 12px; }
+  .choices button, .review .choices button { padding: 10px; gap: 5px; justify-content: center; }
+  .choices strong { font-size: 16px; }
+  .line { gap: 5px; margin-top: 10px; }
+  .line button { padding: 7px 8px; font-size: 13px; }
+  .review { display: flex; flex-direction: column; }
+  .review .choices { margin-block: 10px 0; }
+  .review > small { order: 1; text-align: center; margin-top: 8px; }
+  .arrows { margin-top: 8px; }
+}
+@media (max-width: 540px) {
+  .challenge { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 10px; padding: 10px 14px; }
+  .challenge svg { grid-row: 1 / 3; }
+  .challenge span { grid-column: 2; grid-row: 2; font-size: 12px; }
+  .challenge svg:last-child { grid-column: 3; }
+  .panel ul, .panel p { font-size: 13px; }
+  .panel a { gap: 6px; }
+  .panel fieldset { margin-block: 12px; gap: 6px; }
+  .panel h2 { font-size: 21px; }
+}

@@ -2,7 +2,7 @@
 export const guestCookie = "cb-guest";
 
 export function guestDestination(path: string) {
-  return /^\/(?:dashboard|games(?:\/[^/]+(?:\/review)?)?|analysis|learn|puzzles|settings(?:\/appearance)?|openings(?:\/[^/]+)?|play(?:\/computer|\/local)?)?$/.test(path);
+  return /^\/(?:dashboard|games(?:\/[^/]+(?:\/review)?)?|analysis|learn(?:\/named-checkmates)?|puzzles|settings(?:\/appearance)?|openings(?:\/[^/]+)?|play(?:\/computer|\/local)?)?$/.test(path);
 }
 
 export function authDestination(value: string | null) {

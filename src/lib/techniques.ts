@@ -1,11 +1,12 @@
-import { Chess } from "chess.js";
+import { Chess, type Move } from "chess.js";
+import { endgameStudies, type EndgameTrack, type endgameLevels } from "./endgames";
 import { checkmatePositions } from "./checkmatePositions";
-import type { Lesson } from "./learn";
+import { endgamePractice, type EndgamePool } from "./endgamePositions";
+import type { Exercise, Lesson } from "./learn";
 
 export type TechniqueGroup = "checkmates" | "endgames";
-export type Setup = "lesson" | "challenge" | number;
 type TechniqueBase = Lesson & {
-  level: "Basic" | "Intermediate" | "Advanced";
+  level: typeof endgameLevels[number];
   plan: string;
   mistake: string;
   fen: string;
@@ -13,12 +14,12 @@ type TechniqueBase = Lesson & {
 
 export type Technique = TechniqueBase & (
   | { group: "checkmates"; goal: "Mate"; positions: readonly string[] }
-  | { group: "endgames"; goal: "Win" | "Draw"; challenge: string }
+  | ({ group: "endgames"; track: EndgameTrack; goal: "Win" | "Draw" } & EndgamePool)
 );
 
 type Guide = Omit<TechniqueBase, "exercises"> & (
   | { goal: "Mate"; id: keyof typeof checkmatePositions }
-  | { goal: "Win" | "Draw" }
+  | { goal: "Win" | "Draw"; track?: EndgameTrack }
 ) & {
   line: string;
   notes: [prompt: string, hint: string, explanation: string][];
@@ -26,30 +27,49 @@ type Guide = Omit<TechniqueBase, "exercises"> & (
 
 // Alternate learner moves and illustrative replies. Derive every diagram from
 // the same line so the board, reply notation and progress IDs stay in sync.
-function technique({ line, notes, ...input }: Guide): Technique {
+function technique({ line, notes, ...input }: Guide, opening?: Move): Technique {
   const game = new Chess(input.fen);
   const moves = line.split(" ");
-  let previous: Technique["exercises"][number]["lastMove"];
+  let previous = opening;
   const exercises = notes.map(([prompt, hint, explanation], index) => {
     const fen = game.fen();
-    const lastMove = previous;
+    const initialFen = previous?.before;
+    const lastMove = previous && { from: previous.from, to: previous.to };
     const move = game.move(moves[2 * index]);
     const response = moves[2 * index + 1];
     const reply = response ? game.move(response) : undefined;
-    previous = reply && { from: reply.from, to: reply.to };
+    previous = reply;
     return {
       id: input.id + "-" + (index + 1), fen, move: move.lan,
-      prompt, hint, explanation, lastMove, reply: reply?.san,
+      prompt, hint, explanation, initialFen, lastMove, reply: reply?.san,
       finalReply: reply && game.isGameOver() ? { from: reply.from, to: reply.to, after: reply.after } : undefined,
     };
   });
   if (input.goal === "Mate") {
     return { ...input, group: "checkmates", positions: checkmatePositions[input.id], exercises };
   }
-  // Pawn studies have no castling or en passant rights.
-  const challenge = input.fen.replace(/^[^ ]+/, board =>
+  return { ...input, ...endgamePractice[input.id], group: "endgames", track: input.track ?? "pawns", exercises };
+}
+
+// Endgame studies have no castling or en passant rights.
+export function mirrorEndgame(fen: string) {
+  return fen.replace(/^[^ ]+/, board =>
     board.split("/").map(rank => [...rank].reverse().join("")).join("/"));
-  return { ...input, challenge, group: "endgames", exercises };
+}
+
+// Apply the same file reflection to SAN, coordinates, UCI and references
+// such as "g-pawn". The rank and the player's colour stay unchanged.
+export function mirrorFiles(text: string) {
+  return text.replace(/[a-h](?=[1-8]|-file|-pawn|x[a-h][1-8])/g, file => "hgfedcba"["abcdefgh".indexOf(file)]);
+}
+
+// Personal Training can still review a reflected guided exercise independently of Try.
+export function mirroredPosition({ fen, initialFen, lastMove }: Exercise) {
+  return {
+    fen: mirrorEndgame(fen),
+    initialFen: initialFen && mirrorEndgame(initialFen),
+    lastMove: lastMove && { from: mirrorFiles(lastMove.from), to: mirrorFiles(lastMove.to) },
+  };
 }
 
 export const techniques: Technique[] = [
@@ -222,5 +242,16 @@ export const techniques: Technique[] = [
       ["Stay next to the pawn as it advances.", "Move diagonally toward g3.", "Your king reaches h2 in time."],
       ["Capture the pawn to secure the draw.", "Take on h2.", "The threat on the queenside won enough time to eliminate the last pawn."],
     ],
+  }),
+  ...endgameStudies.map(({ start, opening, steps, ...study }) => {
+    const setup = new Chess(start).move(opening);
+    return technique({
+      ...study, fen: setup.after, concept: study.plan,
+      line: steps.flatMap(([move, reply]) => reply ? [move, reply] : [move]).join(" "),
+      notes: steps.map(([move, , prompt, explanation]) => {
+        const promote = move[4] === "r" ? " and choose a rook" : move[4] === "q" ? " and choose a queen" : "";
+        return [prompt, "Move from " + move.slice(0, 2) + " to " + move.slice(2, 4) + promote + ".", explanation];
+      }),
+    }, setup);
   }),
 ];

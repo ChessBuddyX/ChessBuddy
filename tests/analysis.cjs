@@ -8,10 +8,37 @@ const Game = require("../src/backend/models/Game.ts").default;
 require("../src/backend/lib/mongodb.ts").connectDB = async () => {};
 const { createGame } = require("../src/backend/lib/games/createGame.ts");
 const { getThreatPosition } = require("../src/app/hooks/chess/useThreatMove.ts");
-const { readDraft, draftFen, validatePosition } = require("../src/app/components/chess/analysisPosition.ts");
+const { analysisQuery, readDraft, draftFen, validatePosition } = require("../src/app/components/chess/analysisPosition.ts");
 const { appendLine, createInitialState, removeBranch } = require("../src/app/hooks/chess/useChessGame.ts");
 const { buildVariationTreeFromPgn } = require("../src/backend/lib/games/pgn/buildVariationTreeFromPgn.ts");
 const { validateVariationTree } = require("../src/backend/lib/validations/game-validation.ts");
+
+test("puzzle analysis keeps the pre-move board and the learner’s perspective, including underpromotion", () => {
+  const initialFen = "7k/P7/8/8/8/8/2p5/4K3 w - - 0 1";
+  const promotion = new Chess(initialFen).move("a7a8n");
+  const start = { initialFen, fen: promotion.after, lastMove: { from: "a7", to: "a8" } };
+  const query = analysisQuery(start, "black");
+  assert.deepEqual(query, { fen: initialFen, side: "black", move: "a7a8n" });
+  const { nodes } = appendLine(createInitialState(validatePosition(query.fen)), [query.move], 1).state;
+  assert.equal(nodes.root.fen, initialFen);
+  assert.equal(nodes[nodes.root.mainChildId].fen, promotion.after);
+  assert.deepEqual(analysisQuery({ ...start, initialFen: null }, "black"), { fen: promotion.after, side: "black" });
+  assert.deepEqual(analysisQuery({ ...start, initialFen: start.fen }, "black"), { fen: start.fen, side: "black" });
+  assert.deepEqual(analysisQuery({ fen: initialFen }, "white"), { fen: initialFen, side: "white" });
+});
+
+test("guided lesson analysis replays only the opponent reply for the current step or branch", () => {
+  const { strategyCourses } = require("../src/lib/strategy.ts");
+  const steps = strategyCourses["attacking-chess"].lessons[0].exercises;
+  const [study, first, second] = steps;
+  const alternative = steps.find(step => step.strategy.stage === "Adapt");
+  assert.deepEqual(analysisQuery(study, "white"), { fen: study.fen, side: "white" });
+  for (const [previous, current] of [[study, first], [first, second], [study, alternative]]) {
+    const query = analysisQuery(current, "white");
+    assert.equal(query.fen, new Chess(previous.fen).move(previous.move).after);
+    assert.equal(new Chess(query.fen).move(query.move).after, current.fen);
+  }
+});
 
 test("editing preserves FEN fields until placement or turn changes", () => {
   for (const fen of [

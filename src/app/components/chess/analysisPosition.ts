@@ -1,5 +1,23 @@
 import { Chess, SQUARES, type Square } from "chess.js";
 
+export type AnalysisStart = {
+  fen: string;
+  initialFen?: string | null;
+  lastMove?: { from: string; to: string } | null;
+};
+
+// Keep the learner's perspective even when the opponent moves first.
+export function analysisQuery(position: AnalysisStart, side: "white" | "black") {
+  const fen = position.initialFen || position.fen;
+  if (fen === position.fen || !position.lastMove) return { fen, side };
+
+  const { from, to } = position.lastMove;
+  // Puzzle records keep only the two squares, so recover any promotion from the resulting board.
+  const promotion = /[18]$/.test(to) && new Chess(fen).get(from as Square)?.type === "p"
+    ? new Chess(position.fen).get(to as Square)?.type ?? "q" : "";
+  return { fen, side, move: from + to + promotion };
+}
+
 export type BoardDraft = {
   squares: Partial<Record<Square, string>>;
   turn: "w" | "b";

@@ -1189,6 +1189,7 @@ gameReviewSchema.index({
   updatedAt: -1,
 });
 gameReviewSchema.index({ userId: 1, reviewedAt: -1 });
+gameReviewSchema.index({ userId: 1, status: 1, analysisVersion: 1, reviewedAt: -1, _id: -1 });
 
 // --------------------------------------------------
 // MODEL

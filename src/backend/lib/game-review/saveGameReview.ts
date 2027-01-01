@@ -9,6 +9,7 @@ import { connectDB } from "@/backend/lib/mongodb";
 import { REVIEW_DEPTHS } from "./config";
 import { identifyOpening } from "@/backend/lib/openings/identifyOpening";
 import { syncPersonalPuzzles } from "@/backend/lib/training/syncPersonalPuzzles";
+import { changeReview } from "@/backend/lib/training/skillProfile";
 import { puzzleChecksSchema } from "@/backend/lib/training/checkSchema";
 
 import Game from "@/backend/models/Game";
@@ -767,7 +768,7 @@ export async function saveGameReview(
 
     // Depth belongs to the result, never the lookup. Replace both players
     // and their coaching together only after the new analysis is complete.
-    const review = await GameReview.findOneAndUpdate(
+    const review = await changeReview(user.userId, gameId, async () => GameReview.findOneAndUpdate(
       {
         gameId: game._id,
         userId: user.userId,
@@ -779,7 +780,7 @@ export async function saveGameReview(
         runValidators: true,
         setDefaultsOnInsert: true,
       },
-    );
+    ));
 
     if (!review || review.playerColor !== data.playerColor || !review.reviewedAt) {
       throw new Error("The review did not persist its training fields.");

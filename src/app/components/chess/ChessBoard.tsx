@@ -634,6 +634,7 @@ export default function ChessBoard({
   const board = (
     <div
       data-playable={isDraggable}
+      data-buddy-fen={position}
       data-board-state={boardState}
       className={`neo-board relative @container mx-auto aspect-square w-full max-w-160 rounded-lg ${className}`}
     >

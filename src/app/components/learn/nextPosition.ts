@@ -1,12 +1,9 @@
 import { playerStorage } from "@/app/playerStorage";
-import type { Technique } from "@/lib/techniques";
-
-type Checkmate = Extract<Technique, { group: "checkmates" }>;
 
 // Keep the shuffle playable if this browser blocks storage or runs out of space.
 const temporary = new Map<string, string>();
 
-export function nextPosition(drill: Checkmate, storage = playerStorage) {
+export function nextPosition(drill: { id: string; positions: readonly unknown[] }, storage = playerStorage) {
   const key = "learn.shuffle." + drill.id;
   const indexes = drill.positions.map((_, i) => i);
   let history = temporary.get(key);

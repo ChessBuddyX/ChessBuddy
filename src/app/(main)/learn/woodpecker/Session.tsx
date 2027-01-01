@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, CheckCircle2, CircleX, Lightbulb, Pause, Play, RotateCcw, Sparkles, Trophy } from "lucide-react";
 import ChessBoard from "@/app/components/chess/ChessBoard";
+import PuzzleAnalysisLink from "@/app/components/chess/PuzzleAnalysisLink";
 import { CardDialog } from "@/app/components/puzzles/VillageCard";
 import { useToTReaction } from "@/app/components/useToTReaction";
 import { playerStorage } from "@/app/playerStorage";
@@ -211,6 +212,7 @@ export default function Session({ set, offset, analysis, saving, failed, submit,
       <div className={board.guide}>
         <progress max={size} value={index + Number(solved)} aria-label="Cycle progress"/>
         <section aria-live="polite" className={board.status}>
+          {(solved || (wrong && !paused)) && <PuzzleAnalysisLink position={puzzle} className={board.analysis} newTab/>}
           {solved ? <>
             <span className={board.correct}><CheckCircle2 size={17}/>{position.hinted ? "Solved with help" : position.mistakes ? "Solved after retry" : "First try"}</span>
             <h2>{last ? cycle === cycles ? "Set complete" : "Cycle " + cycle + " complete" : "Puzzle solved"}</h2>

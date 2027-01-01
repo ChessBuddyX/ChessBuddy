@@ -45,7 +45,7 @@ export function useProgress(guest: boolean) {
         const response = await fetch(endpoint, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify("moves" in step ? step : { id: step.id, move: step.move }),
+          body: JSON.stringify("move" in step ? { id: step.id, move: step.move, plan: step.plan } : step),
           keepalive: true,
         });
         if (!response.ok) throw new Error("Unable to save progress");

@@ -1,19 +1,40 @@
 "use client";
 
 import { playerStorage } from "@/app/playerStorage";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useState, useSyncExternalStore, type RefObject } from "react";
+import { useGuest } from "./guest/GuestProvider";
 import { levels } from "./puzzles/village";
 import { buddyNames } from "../buddyChat";
 import { allowed, type Overlay } from "@/lib/developer";
 import { useTheme, loadRewardProgress } from "../useTheme";
+import type { Focus } from "@/lib/learnTraining";
 
 const key = "chessbuddy.buddy";
 let temporary: string | undefined;
+
+export type LessonComparison = { exerciseId: string; played: string };
+export type LearnQuestion = LessonComparison | { trainingFocus: Focus };
+export type AskLearnQuestion = (question: string, context: LearnQuestion) => void;
+export const BuddyQuestionContext = createContext<RefObject<AskLearnQuestion | null> | null>(null);
+
+export function useAskLearnQuestion(): AskLearnQuestion {
+  const chat = useContext(BuddyQuestionContext);
+  const { guest, prompt } = useGuest();
+  return (question, context) => {
+    if (guest) prompt("coach");
+    else chat?.current?.(question, context);
+  };
+}
 
 export function availableBuddy(name: string, completed = 0, settings?: Overlay) {
   const available = (buddy: string) => allowed(settings, "buddy-" + buddyNames.findIndex(b => b === buddy),
     buddy !== "The Eternal Pawn" || completed >= levels.length);
   return available(name) ? name : buddyNames.find(available) ?? "";
+}
+
+export function chatBuddyName(saved: string, completed?: number, preferences?: Overlay) {
+  const active = availableBuddy(saved, completed, preferences);
+  return buddyNames.find(name => name === active) ?? "ToT";
 }
 
 function read() {

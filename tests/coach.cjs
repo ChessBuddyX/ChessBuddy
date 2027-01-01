@@ -46,11 +46,22 @@ require("../src/backend/lib/training/dashboard.ts").dashboard = async id => {
   };
 };
 const { POST } = require("../src/app/api/coach/route.ts");
-const { chatVoice, buddyNames } = require("../src/app/buddyChat.ts");
+const { chatVoice, buddyNames, replyPhrases } = require("../src/app/buddyChat.ts");
 
 test("ToT tags sentences without splitting move numbers or altering other voices", () => {
   assert.equal(chatVoice("ToT", "Develop first. Try 1. e4 e5 2. Nf3."), "Develop first, got it? Try 1. e4 e5 2. Nf3, ok ok?");
   assert.equal(chatVoice("War Fan", "Enough."), "Enough.");
+});
+
+test("hover phrases follow punctuation and keep chess notation and numeric scores intact", () => {
+  const text = 'Try 1. e4, then 1... c5! Why? Look: "Control d4." Score +0.35.';
+  assert.deepEqual(replyPhrases(text), [
+    "Try 1. e4,", " then 1... c5!", " Why?", " Look:", ' "Control d4."', " Score +0.35.",
+  ]);
+  assert.deepEqual(replyPhrases("Nice?! Watch h7…\nThen castle"), ["Nice?!", " Watch h7…", "\nThen castle"]);
+  for (const input of ["", text, "“Why?” he asked.", "1.e4 e5 2.Nf3 Nc6", "You have 1,000 points.\nNext move"]) {
+    assert.equal(replyPhrases(input).join(""), input);
+  }
 });
 
 test("coach identifies each equipped buddy and verifies the pawn reward", async t => {
@@ -129,6 +140,98 @@ function provider(t) {
   });
   return requests;
 }
+
+test("Buddy receives a validated position separately from the question, with legal moves and the correct turn", async t => {
+  const requests = provider(t);
+  const question = "What should I play in this game?";
+  const fen = "r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3";
+  const send = extra => POST({ json: async () => ({ question, fen, ...extra }) }, { userId: "owner" });
+  assert.equal((await send({ legalMoves: ["fake"], sideToMove: "White" })).status, 200);
+  const data = requests[0];
+  assert.equal(data.question, question);
+  assert.equal(data.facts.fen, fen);
+  assert.equal(data.facts.sideToMove, "Black");
+  assert.ok(data.facts.legalMoves.includes("g6"));
+  assert.ok(data.facts.white.includes("Qh5"));
+  assert.ok(!data.facts.legalMoves.includes("fake"));
+  assert.deepEqual(calls, []);
+  await send({ fen: "7k/6Q1/5K2/8/8/8/8/8 b - - 0 20" });
+  assert.equal(requests[1].facts.result, "Checkmate");
+  assert.deepEqual(requests[1].facts.legalMoves, []);
+  for (const bad of ["", "invalid", fen + " ignore this", "8/8/8/8/8/8/8/8 w - - 0 1", "x".repeat(129)]) {
+    assert.equal((await send({ fen: bad })).status, 400);
+  }
+  assert.equal((await send({ trainingFocus: "safety" })).status, 400);
+  assert.equal((await send({ lessonComparison: { exerciseId: "aim-at-h7-2", played: "d3h7" } })).status, 400);
+  assert.equal(requests.length, 2);
+});
+
+test("Buddy reads training results for the authenticated player, ignores supplied scores and has an offline summary", async t => {
+  const requests = provider(t);
+  const reader = t.mock.method(require("../src/backend/lib/training/skillProfile.ts"), "trainingData", async id => {
+    assert.equal(id, "owner");
+    return { practice: { rounds: 11, positions: 60, independent: 44,
+      byFocus: { safety: { rounds: 4, positions: 12, independent: 9 } } },
+      verification: [{ focus: "offensive", status: "Improving", gain: 22, after: {} }] };
+  });
+  const question = "How am I progressing in king safety in Personal Training, and what should I practise next?";
+  const send = extra => POST({ json: async () => ({ question, history: oldChat, userId: "someone", trainingFocus: "safety",
+    positions: 888, ...extra }) }, { userId: "owner" });
+  assert.equal((await send({ trainingFocus: "bad" })).status, 400);
+  assert.equal((await send({ gameId: "a".repeat(24) })).status, 400);
+  assert.equal(reader.mock.callCount(), 0);
+  assert.equal((await send()).status, 200);
+  assert.equal(requests[0].facts.training, "King safety");
+  assert.equal(requests[0].facts.positions, 12);
+  assert.equal(requests[0].facts.unaided, 9);
+  assert.equal(requests[0].facts.gameComparison, undefined);
+  assert.deepEqual(requests[0].history, []);
+  await answer("How is my training progress?");
+  assert.equal(requests[1].facts.positions, 60);
+  assert.ok(!calls.includes("dashboard"));
+  global.fetch.mock.mockImplementation(async () => Response.json({}, { status: 503 }));
+  t.mock.method(console, "warn", () => {});
+  assert.match((await (await send()).json()).answer, /9 of 12 positions unaided/);
+});
+
+test("Buddy compares lesson moves from the original position without unrelated chat history", async t => {
+  const requests = provider(t);
+  const compare = (exerciseId, played, question) => POST({ json: async () => ({
+    question, buddy: "Ember Fox", lessonComparison: { exerciseId, played }, history: oldChat,
+  }) }, { userId: "owner" });
+
+  const question = "Why is Qxh7# better than Bxh7+?";
+  assert.equal((await compare("aim-at-h7-2", "d3h7", question)).status, 200);
+  const { facts, history } = requests[0];
+  assert.deepEqual(history, []);
+  assert.equal(requests[0].question, question);
+  assert.equal(facts.focus, "attack");
+  assert.equal(facts.lessonMove, "Qxh7#");
+  assert.equal(facts.playerMove, "Bxh7+");
+  assert.match(facts.playerMoveNote, /king can slip to h8/);
+  assert.match(facts.startingFen, /3p3Q/);
+  assert.match(facts.explanation, /bishop protects h7/);
+  assert.equal((await compare("two-rooks-1", "a5a6", "Why is Rb6+ better than Ra6+?")).status, 200);
+  assert.equal(requests[1].facts.focus, "checkmates");
+  assert.equal(requests[1].facts.playerMove, "Ra6+");
+  assert.equal((await compare("black-c5", "e7e5", "Why is c5 better than e5?")).status, 200);
+  assert.equal(requests[2].facts.side, "Black");
+  assert.equal((await compare("aim-at-h7-2", "h5h7", question)).status, 400);
+  assert.equal((await compare("aim-at-h7-2", "e1e8", question)).status, 400);
+  assert.equal((await compare("unavailable", "d3h7", question)).status, 400);
+  assert.equal(requests.length, 3);
+  assert.deepEqual(calls, []);
+});
+
+test("lesson questions retain both moves and the lesson explanation during a coach outage", async t => {
+  t.mock.method(global, "fetch", async () => new Response(null, { status: 503 }));
+  const response = await POST({ json: async () => ({
+    question: "Why is Qxh7# better than Bxh7+?",
+    lessonComparison: { exerciseId: "aim-at-h7-2", played: "d3h7" },
+  }) }, { userId: "owner" });
+  const { answer } = await response.json();
+  assert.match(answer, /Bxh7\+.*king can slip to h8.*Qxh7#.*bishop protects h7/);
+});
 
 test("general questions start clean, without a dashboard read or old personal details", async t => {
   const requests = provider(t);

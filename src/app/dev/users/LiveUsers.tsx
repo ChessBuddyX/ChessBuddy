@@ -74,7 +74,7 @@ export default function LiveUsers() {
           setResult(undefined);
           setError(reason.message);
         }
-        if (reason.status === 409) refresh();
+        if (reason.status === 409 || reason.status === 503) refresh();
       }
       throw reason;
     }

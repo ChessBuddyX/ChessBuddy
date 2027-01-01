@@ -1,13 +1,18 @@
 "use client";
 
 import { Chess, type Move } from "chess.js";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import { Lightbulb, RotateCcw, Shuffle, Undo2 } from "lucide-react";
-import type { Setup, Technique } from "@/lib/techniques";
-import { replay, resultFor, startingFen, tryId, type Attempt } from "@/lib/techniqueGame";
+import type { Technique } from "@/lib/techniques";
+import { practicePosition, replay, resultFor, tryId, type Attempt } from "@/lib/techniqueGame";
+import { preservingMove, type Outcome } from "@/lib/endgameTablebase";
+import { explainEndgameMove } from "@/lib/endgameFeedback";
 import ChessBoard, { type PromotionPiece } from "../chess/ChessBoard";
+import PuzzleAnalysisLink from "../chess/PuzzleAnalysisLink";
 import TechniqueNotes from "./TechniqueNotes";
 import { nextPosition } from "./nextPosition";
+import { useEndgameCoach } from "./useEndgameCoach";
+import { usePlayback } from "./usePlayback";
 import board from "./LessonBoard.module.css";
 import s from "./TryBoard.module.css";
 
@@ -20,11 +25,10 @@ interface Props {
 
 export default function TryBoard(props: Props) {
   const { drill } = props;
-  const [setup, setSetup] = useState<Setup | null>(drill.group === "checkmates" ? null : "lesson");
+  const [setup, setSetup] = useState<number | null>(null);
   const [depth, setDepth] = useState(20);
 
   useEffect(() => {
-    if (drill.group !== "checkmates") return;
     // Only consume a position once the board is mounted, including in Strict Mode.
     const frame = requestAnimationFrame(() => setSetup(nextPosition(drill)));
     return () => cancelAnimationFrame(frame);
@@ -34,19 +38,10 @@ export default function TryBoard(props: Props) {
   return (
     <div className={s.try}>
       <div className={s.settings}>
-        {drill.group === "checkmates" ? (
-          <div className={s.shuffle}>
-            <span aria-live="polite">Position {Number(setup) + 1} of {drill.positions.length}</span>
-            <button onClick={() => setSetup(nextPosition(drill))}><Shuffle size={16}/>New position</button>
-          </div>
-        ) : (
-          <label>Starting position
-            <select value={setup} onChange={event => setSetup(event.target.value as Setup)}>
-              <option value="lesson">Lesson position</option>
-              <option value="challenge">Mirrored position</option>
-            </select>
-          </label>
-        )}
+        <div className={s.shuffle}>
+          <span aria-live="polite">Position {setup + 1} of {drill.positions.length}</span>
+          <button onClick={() => setSetup(nextPosition(drill))}><Shuffle size={16}/>New position</button>
+        </div>
         <label>Stockfish 19 · Depth
           <select value={depth} onChange={event => setDepth(Number(event.target.value))}>
             <option value="20">20 · Basic</option>
@@ -62,21 +57,32 @@ export default function TryBoard(props: Props) {
   );
 }
 
-function Game({ drill, save, saving, failed, depth, setup }: Props & { depth: number; setup: Setup }) {
-  const fen = startingFen(drill, setup);
+function Game({ drill, save, saving, failed, depth, setup }: Props & { depth: number; setup: number }) {
+  const [position] = useState(() => practicePosition(drill, setup));
+  const { fen } = position;
+  const { playback } = usePlayback(!!position.initialFen);
+  const waiting = playback !== "ready";
   const [game, setGame] = useState(() => new Chess(fen));
   const [hint, setHint] = useState<Move | "searching" | null>(null);
   const [reset, setReset] = useState(0);
   const [message, setMessage] = useState("");
   const white = fen.split(" ")[1] === "w";
   const playerTurn = game.turn() === (white ? "w" : "b");
-  const history = game.history({ verbose: true });
+  const history = useMemo(() => game.history({ verbose: true }), [game]);
   const moves = history.map(move => move.lan);
   const result = resultFor(game, drill);
   const defending = drill.goal === "Draw";
+  const endgame = drill.group === "endgames";
+  const coach = useEndgameCoach(game, history, endgame && !waiting);
+
+  function toggleHint() {
+    if (hint) return setHint(null);
+    const move = coach.table && preservingMove(game.fen(), coach.table);
+    setHint(move ?? "searching");
+  }
 
   function play(move: string | { from: string; to: string; promotion?: PromotionPiece }) {
-    if (result) return false;
+    if (result || waiting) return false;
     const next = replay(fen, moves);
     let played: Move;
     try {
@@ -102,40 +108,45 @@ function Game({ drill, save, saving, failed, depth, setup }: Props & { depth: nu
   }
 
   const searching = !result && (!playerTurn || hint === "searching");
-  const status = result ? (result.passed ? "Goal reached" : "Goal missed")
+  const status = waiting ? "Opponent is playing…" : result ? (result.passed ? "Goal reached" : "Goal missed")
     : playerTurn ? "Your move" : "Stockfish to move";
   return (
-    <div className={board.workspace}>
+    <div className={board.workspace} data-strategy="true">
       <div className={board.board}>
         <ChessBoard
           key={reset}
-          position={game.fen()}
-          lastMove={history.at(-1)}
+          position={playback === "opening" ? position.initialFen! : game.fen()}
+          lastMove={playback === "opening" ? null : history.at(-1) ?? position.lastMove}
           captureHistory={false}
           enableToT solved={result?.passed}
           boardOrientation={white ? "white" : "black"}
-          allowPremoves isDraggable={!result}
+          allowPremoves isDraggable={!result && !waiting}
           onPieceDrop={(from, to, promotion) => playerTurn && play({ from, to, promotion })}
           bestMove={hint && hint !== "searching" ? hint.lan : undefined}
         />
       </div>
-      <section className={board.guide} aria-label="Practice game">
+      <section className={board.guide + " " + s.practiceGuide} aria-label="Practice game">
         <div className={board.status} aria-live="polite">
+          {(result || coach.review?.mistake) && <PuzzleAnalysisLink position={position} className={board.analysis} newTab/>}
           <span className={board.turn}><i data-white={white}/>{white ? "White" : "Black"} · {status}</span>
           <h2>{result ? result.reason : defending ? "Hold the draw" : "Deliver checkmate"}</h2>
           {result ? (
-            <p>{result.passed
+            <p className={coach.review?.mistake && !result.passed ? s.mistakeAdvice : undefined}>{result.passed
               ? saving ? "Saving result…" : failed ? "Retry saving to keep this result." : "Practice complete. You can retry or review the guided line."
               : game.isStalemate() ? "The king isn’t in check and the opponent has no legal move. Undo and leave an escape square until you can give mate."
               : defending ? "The opponent won. Undo a turn or try the defense again." : "You needed a win. Undo a turn or restart the position."}</p>
-          ) : (
-            <p>{defending ? "Draw or win against Stockfish. Watch the pawn race and the king’s route."
-              : drill.group === "endgames" ? "Promote safely, then play on until mate. A draw does not count as a win."
+          ) : (!endgame || !moves.length) && (
+            <p>{defending ? "Draw or win against Stockfish. Try a repetition, stalemate or trade down to insufficient material."
+              : drill.group === "endgames" ? "Play the position out to checkmate. A promotion alone doesn’t complete Try."
               : "Play against Stockfish. Watch for stalemate before you take away the last escape square."}</p>
           )}
           {message && <p>{message}</p>}
-          {hint && hint !== "searching" && <p className={board.hint}>Suggested move · {hint.san} ({hint.from} → {hint.to})</p>}
+          {hint && hint !== "searching" && <p className={board.hint}>
+            Suggested move · {hint.san} ({hint.from} → {hint.to})
+            {endgame && <> · {explainEndgameMove(hint)}</>}
+          </p>}
         </div>
+        {endgame && !waiting && <EndgameFeedback coach={coach}/>}
         {searching && (
           <Search
             key={depth + ":" + reset + ":" + moves.length}
@@ -148,7 +159,7 @@ function Game({ drill, save, saving, failed, depth, setup }: Props & { depth: nu
             }}
           />
         )}
-        <div>
+        <div className={s.stats}>
           <div className={s.counts}>
             <span>Your moves <b>{Math.ceil(moves.length / 2)}</b></span>
             <span title="Resets after a capture or pawn move">50-move rule <b>{Number(game.fen().split(" ")[4]) / 2}/50</b></span>
@@ -159,7 +170,7 @@ function Game({ drill, save, saving, failed, depth, setup }: Props & { depth: nu
           </p>}
         </div>
         <div className={board.controls}>
-          {!result && <button disabled={!playerTurn} onClick={() => setHint(hint ? null : "searching")}>
+          {!result && <button disabled={!playerTurn || waiting} onClick={toggleHint}>
             <Lightbulb size={16}/>{hint === "searching" ? "Cancel hint" : hint ? "Hide hint" : "Hint"}
           </button>}
           <button disabled={!moves.length} onClick={() => rewind(moves.length - (playerTurn ? 2 : 1))}>
@@ -167,9 +178,34 @@ function Game({ drill, save, saving, failed, depth, setup }: Props & { depth: nu
           </button>
           <button onClick={() => rewind(0)}><RotateCcw size={16}/>Restart</button>
         </div>
-        <TechniqueNotes drill={drill}/>
+        <TechniqueNotes drill={drill} practice/>
       </section>
     </div>
+  );
+}
+
+const outlook = { win: "Winning", draw: "Drawn", loss: "Losing" };
+const labels: Record<Outcome, string> = { win: "Win", draw: "Draw", loss: "Loss" };
+
+function EndgameFeedback({ coach }: { coach: ReturnType<typeof useEndgameCoach> }) {
+  const { outcome, final, review, unavailable, retry } = coach;
+  return (
+    <section className={s.feedback} aria-label="Endgame feedback" aria-live="polite">
+      <div className={s.outcome}>
+        <span title="From your side with best play">{final ? "Game result" : "Tablebase · Your side"}</span>
+        <strong data-outcome={outcome}>
+          {outcome ? (final ? labels : outlook)[outcome] : unavailable ? "Unavailable" : "Checking…"}
+        </strong>
+      </div>
+      {review && <>
+        <div className={s.verdict} data-mistake={review.mistake}>
+          <strong>{review.san} · {review.title}</strong>
+          {review.mistake && <span>{labels[review.before]} → {labels[review.after]}</span>}
+        </div>
+        <p>{review.explanation}</p>
+      </>}
+      {unavailable && <p>Tablebase feedback is incomplete. <button onClick={retry}>Retry lookup</button></p>}
+    </section>
   );
 }
 

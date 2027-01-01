@@ -45,8 +45,8 @@ function Presence({ account }: { account: Account }) {
   return <span className={s.presence} data-online={online(account)}>{account.area}</span>;
 }
 
-function Profile({ account, now, admin, owner, close, save, busy, error }: {
-  owner: string; busy: boolean; error: string;
+function Profile({ account, now, admin, owner, close, save, busy, pending, error }: {
+  owner: string; busy: boolean; pending?: boolean; error: string;
   account: Account; now: number; admin: boolean; close: () => void; save: (role: UserRole) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -84,7 +84,9 @@ function Profile({ account, now, admin, owner, close, save, busy, error }: {
             {userRoles.map(key => <option value={key} key={key}>{labels[key]}</option>)}
           </select>
         </label>
-        <button className={c.primary} disabled={busy || role === account.role}>{busy ? "Saving…" : "Change role"}</button>
+        <button className={c.primary} disabled={busy || pending || role === account.role}>
+          {busy ? "Saving…" : pending ? "Refreshing…" : "Change role"}
+        </button>
       </form> : <p>{admin ? "You can’t change your own role." : "Read-only profile"}</p>}
       {error && <p role="alert" className={s.error}>{error}</p>}
     </div>
@@ -154,7 +156,7 @@ export default function DirectoryView({ data, filters, setFilters, preview, refr
   }
 
   async function change(account: Account, role: UserRole) {
-    if (!admin || busy || owner === account.id) return;
+    if (!admin || busy || pending || owner === account.id) return;
     if (!preview) {
       const effect = isDeveloper(account.role)
         ? "This ends their developer session and any simulation." +
@@ -266,6 +268,6 @@ export default function DirectoryView({ data, filters, setFilters, preview, refr
       </footer>
     </section>
     {current && <Profile key={current.id + current.role} account={current} admin={admin} now={now} owner={owner}
-      busy={busy} error={error} save={role => change(current, role)} close={() => { setSelected(""); setError(""); }} />}
+      busy={busy} pending={pending} error={error} save={role => change(current, role)} close={() => { setSelected(""); setError(""); }} />}
   </>;
 }

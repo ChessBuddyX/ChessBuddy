@@ -1,4 +1,4 @@
-.try { display: grid; gap: 20px; }
+.try { display: flex; flex: 1; flex-direction: column; gap: 14px; min-height: 0; }
 .settings, .settings label, .shuffle, .counts, .error {
   display: flex;
   align-items: center;
@@ -32,6 +32,34 @@
   cursor: pointer;
 }
 .counts b { color: var(--foreground); margin-left: 3px; }
+.feedback {
+  padding: 12px 14px;
+  border-radius: 14px;
+  box-shadow: var(--neo-inset);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.outcome, .verdict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  column-gap: 10px;
+}
+.outcome span, .verdict span, .feedback p { color: var(--muted); }
+.outcome span, .verdict span { font-size: 13px; }
+.outcome strong[data-outcome="win"] { color: var(--green); }
+.outcome strong[data-outcome="draw"] { color: var(--primary); }
+.outcome strong[data-outcome="loss"], .verdict[data-mistake=true] strong { color: var(--red, #ef5555); }
+.verdict { margin-top: 8px; }
+.feedback p { margin-top: 4px; }
+.feedback button { font-weight: 600; color: var(--primary); cursor: pointer; }
+.feedback button:hover { text-decoration: underline; }
+.try .practiceGuide:has(.feedback) { gap: clamp(10px, 2cqh, 16px); }
+@media (max-height: 810px), (max-width: 820px) {
+  .feedback { padding: 9px 11px; font-size: 13px; }
+  .verdict { margin-top: 4px; }
+}
 .history {
   font: 500 13px/1.8 var(--font-geist-mono), monospace;
   white-space: pre-wrap;
@@ -41,6 +69,26 @@
   border-radius: 10px;
 }
 .search, .error button { color: var(--primary); font-size: 14px; font-weight: 600; }
+.try .practiceGuide { overflow-y: auto; scrollbar-width: thin; }
+.try .practiceGuide > div:first-child { flex: none; overflow: visible; }
+.try .practiceGuide details { flex: none; }
+@container lesson-guide (width < 400px) {
+  .history { padding: 4px 8px; margin-top: 6px; font-size: 12px; line-height: 1.4; }
+  .counts { font-size: 12px; }
+  .practiceGuide button svg { display: none; }
+}
+@media (max-width: 539px), (max-width: 719px) and (orientation: portrait), (max-width: 820px) and (max-aspect-ratio: 4/5) {
+  .try { gap: 9px; }
+  .try .practiceGuide { gap: 8px; padding: 12px; }
+  .try .practiceGuide h2 { margin-top: 5px; font-size: 17px; }
+  .try .practiceGuide p { margin-top: 5px; font-size: 13px; }
+  .try .practiceGuide button { padding: 8px 10px; min-height: 36px; }
+  .try .practiceGuide:has(.feedback) { gap: 8px; }
+  .practiceGuide:has(.feedback) .stats { order: 1; }
+  .practiceGuide:has(.feedback) details { order: 2; }
+  .practiceGuide .mistakeAdvice { display: none; }
+  .feedback { line-height: 1.35; }
+}
 @media (max-width: 640px) {
   .settings { display: grid; grid-template-columns: 1fr 1fr; }
   .settings label, .shuffle { display: grid; gap: 5px; min-width: 0; grid-template-columns: 1fr; }

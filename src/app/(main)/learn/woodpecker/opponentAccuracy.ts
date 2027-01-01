@@ -2,15 +2,12 @@ import { Chess, type Square } from "chess.js";
 import { useEffect, useState } from "react";
 import type { MoveAccuracy } from "@/app/components/chess/ChessBoard";
 import Engine from "@/app/stockfish/engine";
-import { analyzePosition } from "@/backend/lib/game-review/engine/engineHelpers";
+import { analyzePlayedMove } from "@/app/components/learn/analyzePlayedMove";
 import type { initialPosition } from "@/lib/woodpecker";
 
 type Position = ReturnType<typeof initialPosition>;
 
-// Use the first depth at which Analysis publishes a grade. One worker handles
-// both sides of the move, and repeated cycles reuse the completed grades.
-const depth = 10;
-
+// One worker handles both sides of the move, and repeated cycles reuse the completed grades.
 export function createOpponentAnalysis() {
   let engine: Engine | undefined;
   const grades = new Map<string, MoveAccuracy>();
@@ -28,25 +25,10 @@ export function createOpponentAnalysis() {
         .find(candidate => candidate.to === move.to && candidate.after === fen);
       if (!played) return;
 
-      const worker = engine ??= new Engine();
-      const [root, { classifyMove, ACCURACY_LABELS }] = await Promise.all([
-        analyzePosition(worker, before, depth, 5),
-        import("@/app/hooks/chess/useMoveClassification"),
-      ]);
-      signal.throwIfAborted();
-      const reply = await analyzePosition(worker, after, depth, 1);
-      signal.throwIfAborted();
-      const grade = classifyMove({
-        fen: before, playedMove: played.lan, color: played.color,
-        moves: root.candidates, scorePerspective: "mover",
-        beforeEvaluation: root.best.score, beforeMate: root.best.mate,
-        // Stockfish now evaluates from the solver's side.
-        afterEvaluation: -reply.best.score, afterMate: reply.best.mate === null ? null : -reply.best.mate,
-      });
+      const { grade } = await analyzePlayedMove(engine ??= new Engine(), played, signal);
       if (!grade) return;
-      const label = ACCURACY_LABELS[grade];
-      grades.set(key, label);
-      return label;
+      grades.set(key, grade);
+      return grade;
     },
     stop() { engine?.stop(); },
     close() { engine?.terminate(); engine = undefined; },

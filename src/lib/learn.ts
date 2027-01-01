@@ -5,9 +5,19 @@ export interface Exercise {
   prompt: string;
   hint: string;
   explanation: string;
+  initialFen?: string | null;
   lastMove?: { from: string; to: string };
   reply?: string;
   finalReply?: { from: string; to: string; after: string };
+  comparison?: { replyNote: string; alternative: string; alternativeNote: string };
+  mistake?: { move: string; feedback: string };
+  strategy?: {
+    tier: number;
+    stage: "Study" | "Continue" | "Adapt" | "Test" | "Find the Plan";
+    context: string;
+    candidates?: string[];
+  };
+  assessment?: { choices: [string, string][]; correct: number };
 }
 
 export interface Lesson {

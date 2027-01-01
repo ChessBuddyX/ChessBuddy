@@ -4,29 +4,62 @@ import { withAuth } from "@/backend/lib/auth/withAuth";
 import { connectDB } from "@/backend/lib/mongodb";
 import LearnProgress from "@/backend/models/LearnProgress";
 import { exercises } from "@/lib/learn";
+import { strategyCourses } from "@/lib/strategy";
 import { techniques } from "@/lib/techniques";
+import { namedAnswer } from "@/lib/namedMates";
 import { passedAttempt, tryId } from "@/lib/techniqueGame";
+import { passedCalculation } from "@/lib/calculation";
+import { passedVisualization } from "@/lib/visualization";
+import { practicalDrills } from "@/lib/practical";
 
 const headers = { "Cache-Control": "private, no-store" };
 const move = z.string().regex(/^[a-h][1-8][a-h][1-8][qrbn]?$/);
 const answer = z.union([
-  z.strictObject({ id: z.string().max(64), move }),
+  z.strictObject({
+    id: z.string().max(64).startsWith("vis-"),
+    answers: z.array(z.string().regex(/^(?:[wb][KQRBNP][a-h][1-8]|[a-h][1-8](?:[a-h][1-8][qrbn]?)?)$/)).min(1).max(16),
+  }),
   z.strictObject({
     id: z.string().max(64),
-    setup: z.union([z.int().nonnegative(), z.enum(["lesson", "challenge"])]),
+    candidates: z.array(z.strictObject({ move, reply: move })).min(2).max(3),
+    line: z.array(move).min(3).max(9),
+  }),
+  z.strictObject({ id: z.string().max(64), move, plan: z.int().min(0).max(2).optional() }),
+  z.strictObject({
+    id: z.string().max(64),
+    setup: z.int().nonnegative(),
     moves: z.array(move).min(1).max(400),
   }),
 ]);
 
+// Foundations is sequential. Each technique and strategy lesson stands alone.
+const lines = [exercises, ...techniques.map(drill => drill.exercises)];
+const studies = Object.values(strategyCourses).flatMap(course => course.lessons);
+const assessments = Object.values(strategyCourses).flatMap(course => course.tiers);
+
 function prerequisites(input: z.infer<typeof answer>) {
+  if ("answers" in input) return passedVisualization(input) ? [] : null;
+  if ("candidates" in input) return passedCalculation(input) ? [] : null;
   if ("moves" in input) {
     const drill = techniques.find(item => tryId(item) === input.id);
     return drill && passedAttempt(drill, input) ? [] : null;
   }
-  // Foundations is sequential. Each technique has its own independent line.
-  const line = techniques.find(item => item.exercises.some(step => step.id === input.id))?.exercises ?? exercises;
-  const index = line.findIndex(step => step.id === input.id && step.move === input.move);
-  return index < 0 ? null : line.slice(0, index).map(step => step.id);
+  if (input.plan !== undefined) {
+    const tier = assessments.find(item => item.assessment.id === input.id);
+    const step = tier?.assessment.exercises[0];
+    return tier && step?.move === input.move && step.assessment?.correct === input.plan
+      ? tier.prerequisites : null;
+  }
+  // An existing strategy lesson also uses the practical- prefix.
+  if (input.id.startsWith("named-")) return namedAnswer(input.id)?.move === input.move ? [] : null;
+  const decision = practicalDrills.find(item => item.id === input.id);
+  if (decision) return decision.best.line.split(" ")[0] === input.move ? [] : null;
+  const study = studies.find(item => item.ids.includes(input.id));
+  for (const line of study ? [study.exercises] : lines) {
+    const index = line.findIndex(step => step.id === input.id && step.move === input.move);
+    if (index >= 0) return line.slice(0, index).map(step => step.id);
+  }
+  return null;
 }
 
 export const GET = withAuth(async (_, player) => {

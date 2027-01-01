@@ -1,21 +1,25 @@
 import { Chess } from "chess.js";
-import type { Setup, Technique } from "./techniques";
+import type { CalculationAnswer } from "./calculation";
+import type { VisionAnswer } from "./visualization";
+import type { Technique } from "./techniques";
 
-export type Attempt = { id: string; setup: Setup; moves: string[] };
-export type LearnAnswer = { id: string; move: string } | Attempt;
-
-export function startingFen(drill: Technique, setup: Setup) {
-  if (drill.group === "checkmates") {
-    if (typeof setup === "number" && drill.positions[setup]) return drill.positions[setup];
-  } else {
-    if (setup === "lesson") return drill.fen;
-    if (setup === "challenge") return drill.challenge;
-  }
-  throw new Error("Unknown practice position");
-}
+export type Attempt = { id: string; setup: number; moves: string[] };
+export type LearnAnswer = { id: string; move: string; plan?: number } | Attempt | CalculationAnswer | VisionAnswer;
 
 export function tryId(drill: Technique) {
   return drill.id + "-try";
+}
+
+// Only resolve the selected board. The opening belongs to playback and Analysis,
+// so the saved game and its repetition history start with the player's turn.
+export function practicePosition(drill: Technique, setup: number) {
+  if (!Number.isInteger(setup) || setup < 0 || setup >= drill.positions.length) {
+    throw new Error("Unknown practice position");
+  }
+  if (drill.group === "checkmates") return { fen: drill.positions[setup] };
+  const [initialFen, opening] = drill.positions[setup];
+  const { from, to, after } = new Chess(initialFen).move(opening);
+  return { fen: after, initialFen, lastMove: { from, to } };
 }
 
 export function resultFor(game: Chess, drill: Technique) {
@@ -40,7 +44,7 @@ export function replay(fen: string, moves: readonly string[]) {
 
 export function passedAttempt(drill: Technique, attempt: Attempt) {
   try {
-    const game = replay(startingFen(drill, attempt.setup), attempt.moves);
+    const game = replay(practicePosition(drill, attempt.setup).fen, attempt.moves);
     return attempt.id === tryId(drill) && resultFor(game, drill)?.passed === true;
   } catch {
     return false;

@@ -6,6 +6,7 @@ import Game from "@/backend/models/Game";
 import GameReview from "@/backend/models/GameReview";
 import Puzzle from "@/backend/models/Puzzle";
 import { getMainline } from "./getMainline";
+import { changeReview } from "../training/skillProfile";
 import { connectDB } from "@/backend/lib/mongodb";
 
 import {
@@ -151,7 +152,8 @@ export async function updateGame(
     // Editing a side variation or the title leaves the training history intact.
     if (changed) {
         await Promise.all([
-            GameReview.updateOne({ gameId, userId: user.userId }, { $set: { status: "pending" } }),
+            changeReview(user.userId, gameId, () =>
+                GameReview.updateOne({ gameId, userId: user.userId }, { $set: { status: "pending" } }).exec()),
             Puzzle.updateMany({ source: "mistake", sourceGameId: gameId, userId: user.userId },
                 { $set: { isActive: false } }),
         ]);

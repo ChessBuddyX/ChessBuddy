@@ -6,6 +6,7 @@ import { connectDB } from "@/backend/lib/mongodb";
 import Game from "@/backend/models/Game";
 import GameReview from "@/backend/models/GameReview";
 import Puzzle from "@/backend/models/Puzzle";
+import { changeReview } from "../training/skillProfile";
 
 type AuthUser = {
     userId: string;
@@ -35,10 +36,10 @@ export async function deleteGame(
         );
     }
 
-    const deletedGame = await Game.findOneAndDelete({
+    const deletedGame = await changeReview(user.userId, gameId, () => Game.findOneAndDelete({
         _id: gameId,
         userId: user.userId,
-    });
+    }).exec());
 
     if (!deletedGame) {
         return NextResponse.json(

@@ -5,7 +5,6 @@ import ChessBoard from "@/app/components/chess/ChessBoard";
 import { useGameStartSound } from "@/app/hooks/chess/useMoveSound";
 import CoachNotes from "./CoachNotes";
 import { Locked, SampleRows, useGuest } from "../guest/GuestProvider";
-import { downloadPgn } from "./downloadPgn";
 import SaveAnalysis from "./SaveAnalysis";
 import PositionEditor from "./PositionEditor";
 import { palettes } from "../../themes";
@@ -160,7 +159,7 @@ function SidebarTabButton({
 
 export function WorkspaceGame({ game, initialFen, setupMove, orientation }: WorkspaceGameProps) {
   const { guest, prompt } = useGuest();
-  const [copiedFen, setCopiedFen] = useState("");
+  const [copiedText, setCopiedText] = useState<string | null>(null);
   const isAnalysis = !game;
   const title = game?.title ?? "Analysis";
   const [names, setNames] = useState({ white: "", black: "" });
@@ -747,6 +746,17 @@ export function WorkspaceGame({ game, initialFen, setupMove, orientation }: Work
     />
   );
 
+  async function copyNotation(format: "PGN" | "FEN") {
+    const text = format === "PGN" ? chess.pgn : fen;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedText(text);
+    } catch {
+      setCopiedText(null);
+      window.prompt(format === "PGN" ? "Copy the game (PGN)" : "Copy the position (FEN)", text);
+    }
+  }
+
   const panel = (
     <>
       {/* ANALYSIS TAB */}
@@ -788,11 +798,12 @@ export function WorkspaceGame({ game, initialFen, setupMove, orientation }: Work
           </div>
 
           {isAnalysis && <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-2 text-xs font-semibold text-primary">
-            <button onClick={() => downloadPgn(chess.pgn)}>Download PGN</button>
-            <button onClick={async () => {
-              try { await navigator.clipboard.writeText(fen); setCopiedFen(fen); }
-              catch { window.prompt("Copy the position (FEN)", fen); }
-            }}>{copiedFen === fen ? "FEN copied" : "Copy FEN"}</button>
+            <button type="button" onClick={() => copyNotation("PGN")}>
+              {copiedText === chess.pgn ? "PGN copied" : "Copy PGN"}
+            </button>
+            <button type="button" onClick={() => copyNotation("FEN")}>
+              {copiedText === fen ? "FEN copied" : "Copy FEN"}
+            </button>
             {guest && <button onClick={() => prompt("review")}>Unlock review</button>}
           </div>}
           {showAnalysis && (!isAnalysis || prefs.engineLines) && (

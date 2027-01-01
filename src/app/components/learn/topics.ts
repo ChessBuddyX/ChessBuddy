@@ -1,11 +1,22 @@
 import {
-  BookOpen, ChessKnight, ChessPawn, Crown, History, Lightbulb, Repeat2,
+  BookOpen, ChessKnight, ChessPawn, Crown, Eye, History, Lightbulb, Repeat2,
   ScanEye, Shield, Swords, Target,
 } from "lucide-react";
 
-const analysis = { href: "/analysis", action: "Open analysis board" };
-const practice = { href: "/puzzles?tab=practice", action: "Practice puzzles" };
-const play = { href: "/play/computer", action: "Play a bot" };
+export const strategyTopics = [
+  {
+    tab: "attacking-chess", label: "Attacking Chess", short: "Attack", icon: Swords, category: "Strategy",
+    goal: "Choose a target, prepare an attack and punish a missed threat.",
+  },
+  {
+    tab: "defensive-chess", label: "Defensive Chess", short: "Defence", icon: Shield, category: "Strategy",
+    goal: "Spot threats, protect your king and find active replies.",
+  },
+  {
+    tab: "positional-chess", label: "Positional Chess", short: "Position", icon: ChessKnight, category: "Strategy",
+    goal: "Control weak squares, improve your pieces and challenge pawn chains.",
+  },
+] as const;
 
 // Topic links offer existing practice tools while dedicated courses are built.
 export const topics = [
@@ -14,33 +25,21 @@ export const topics = [
     goal: "Six mating techniques · Learn & Try",
   },
   {
-    tab: "endgames", label: "Pawn endgames", icon: ChessPawn, category: "Technique",
-    goal: "Three wins and three draws · Learn & Try",
+    tab: "endgames", label: "Endgames", icon: ChessPawn, category: "Technique",
+    goal: "Win or hold a draw with pawns, knights, bishops, rooks, queens and mixed pieces.",
   },
   {
     tab: "position-coach", label: "Position Coach", icon: Lightbulb, category: "Strategy",
-    goal: "Find a plan in an unfamiliar position.",
-    activity: "Open a position from your last game. Find your least active piece and name one square where it could do more.", ...analysis,
+    goal: "Import a FEN or PGN, spot threats and build a plan.",
   },
-  {
-    tab: "attacking-chess", label: "Attacking Chess", icon: Swords, category: "Strategy",
-    goal: "Choose a target and bring in attackers.",
-    activity: "Pick a target in a puzzle. Count its attackers and defenders, then look for a way to draw a defender away.", ...practice,
-  },
-  {
-    tab: "defensive-chess", label: "Defensive Chess", icon: Shield, category: "Strategy",
-    goal: "Spot threats before they become urgent.",
-    activity: "Play a slow game. After every reply, ask what your opponent would play if they had another turn.", ...play,
-  },
-  {
-    tab: "positional-chess", label: "Positional Chess", icon: ChessKnight, category: "Strategy",
-    goal: "Improve a piece or occupy a weak square.",
-    activity: "Choose a quiet position and find a square that enemy pawns cannot attack. Trace a route for a knight to get there.", ...analysis,
-  },
+  ...strategyTopics,
   {
     tab: "calculation", label: "Calculation", icon: ScanEye, category: "Strategy",
-    goal: "Compare moves and anticipate replies.",
-    activity: "Before moving a piece, choose two candidate moves. Calculate the opponent’s best reply to each.", ...practice,
+    goal: "Predict replies, play forcing lines and compare variations.",
+  },
+  {
+    tab: "visualization", label: "Visualization", icon: Eye, category: "Training",
+    goal: "Recall positions, track hidden moves and find blindfold mates.",
   },
   {
     tab: "woodpecker", label: "Woodpecker", icon: Repeat2, category: "Training",
@@ -54,12 +53,10 @@ export const topics = [
   },
   {
     tab: "practical-chess", label: "Practical Chess", icon: Target, category: "Strategy",
-    goal: "Make decisions under time pressure.",
-    activity: "Play a game and pause before each exchange. Which of the two pieces does more for its side?", ...play,
+    goal: "Weigh trades, avoid blunders and practise decisions against the clock.",
   },
   {
     tab: "personal-training", label: "Personal Training", icon: History, category: "Training",
-    goal: "Turn past mistakes into practice.",
-    activity: "Replay a position where you went wrong. Identify the first warning sign and try a different move.", ...analysis,
+    goal: "Replay missed chances and train the skills your games highlight.",
   },
 ];

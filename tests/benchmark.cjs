@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 // Node adapter for the bundled single-thread Stockfish Web Worker.
 require("./load.cjs");
+require.extensions[".css"] = () => {};
 const { spawn } = require("node:child_process");
 const { createInterface } = require("node:readline");
 const { Chess } = require("chess.js");
@@ -107,6 +108,9 @@ async function integration() {
   const { saveGameReview } = require("../src/backend/lib/game-review/saveGameReview.ts");
   const Game = require("../src/backend/models/Game.ts").default;
   const GameReview = require("../src/backend/models/GameReview.ts").default;
+  const Profile = require("../src/backend/models/UserSkillProfile.ts").default;
+  Profile.collection.findOneAndUpdate = async () => null;
+  Profile.collection.updateOne = async () => ({ matchedCount: 0 });
   const Puzzle = require("../src/backend/models/Puzzle.ts").default;
   Puzzle.updateMany = async () => {};
   require("../src/backend/lib/mongodb.ts").connectDB = async () => {};

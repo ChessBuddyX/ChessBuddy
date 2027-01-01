@@ -1,4 +1,4 @@
-import type { PipelineStage } from "mongoose";
+import { Error as MongooseError, mongo, type ClientSession, type PipelineStage } from "mongoose";
 import { z } from "zod";
 import User from "@/backend/models/User";
 import Game from "@/backend/models/Game";
@@ -174,11 +174,23 @@ export async function exportUsers(grant: Grant, input: Filters) {
   });
 }
 
+function hasTransactionLabel(error: unknown) {
+  return error instanceof mongo.MongoError && (error.hasErrorLabel("UnknownTransactionCommitResult") ||
+    error.hasErrorLabel("TransientTransactionError"));
+}
+
+export function isDirectoryUnavailable(error: unknown): error is Error {
+  return error instanceof mongo.MongoNetworkError || error instanceof mongo.MongoServerSelectionError ||
+    error instanceof MongooseError.MongooseServerSelectionError || hasTransactionLabel(error);
+}
+
 export async function changeUserRole(grant: Grant, id: string, expected: UserRole, role: UserRole) {
   if (id === grant._id.toLowerCase() || expected === role) throw createAppError("Invalid role change.", 400);
   // Writing both documents in one transaction also serializes concurrent attempts
   // by two admins to demote each other. A stale role or grant aborts the audit too.
-  await User.db.transaction(async session => {
+  let readyToCommit = false;
+  const write = async (session: ClientSession) => {
+    readyToCommit = false;
     const authorized = await User.updateOne(current(grant, "admin"), {
       $push: audit("Change role · " + id + " · " + expected + " → " + role),
     }, { session });
@@ -193,5 +205,15 @@ export async function changeUserRole(grant: Grant, id: string, expected: UserRol
       },
     }, { session, runValidators: true });
     if (!changed.matchedCount) throw createAppError("The account changed. Refresh and try again.", 409);
-  });
+    readyToCommit = true;
+  };
+
+  // The driver retries labelled transaction errors. A dropped connection can
+  // also surface without a label. Never replay a possibly committed change.
+  try {
+    await User.db.transaction(write);
+  } catch (error) {
+    if (readyToCommit || !(error instanceof mongo.MongoNetworkError) || hasTransactionLabel(error)) throw error;
+    await User.db.transaction(write);
+  }
 }

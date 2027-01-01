@@ -10,7 +10,7 @@ const AUTH_ROUTES = ["/login", "/signup"];
 // Only offer login for existing protected pages. Unknown paths and restricted
 // console paths must produce the same response for signed-out visitors.
 const loginDestinations = [
-    /^\/(?:analysis|dashboard|learn|puzzles|settings(?:\/appearance)?|testing)?$/,
+    /^\/(?:analysis|dashboard|learn(?:\/named-checkmates)?|puzzles|settings(?:\/appearance)?|testing)?$/,
     /^\/games(?:\/[^/]+(?:\/review)?)?$/,
     /^\/openings(?:\/[^/]+)?$/,
     /^\/play(?:\/computer|\/local)?$/,

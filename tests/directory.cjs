@@ -2,6 +2,7 @@
 require("./load.cjs");
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { mongo } = require("mongoose");
 const { NextRequest } = require("next/server");
 const User = require("../src/backend/models/User.ts").default;
 const { devCookie, grantHash } = require("../src/backend/lib/auth/devAccess.ts");
@@ -106,6 +107,72 @@ test("export and role changes require an active Admin grant on the write", async
   }
   assert.equal(options.session, session);
   assert.equal(write.mock.calls.at(-2).arguments[2].session, session);
+});
+
+test("a connection reset before commit retries both writes with a fresh Admin check", async t => {
+  setup(t);
+  const transaction = t.mock.method(User.db, "transaction", async handler => handler({}));
+  const write = t.mock.method(User, "updateOne", async () => ({ matchedCount: 1 }));
+  write.mock.mockImplementationOnce(async () => { throw new mongo.MongoNetworkError("read ECONNRESET"); }, 1);
+  const response = await post({ ...change, expected: "user" });
+  assert.equal(response.status, 204);
+  assert.equal(transaction.mock.callCount(), 2);
+  const [firstAdmin, firstTarget, admin, account] = write.mock.calls.map(call => call.arguments);
+  assert.equal(admin[0]._id, owner);
+  assert.equal(admin[0].role, "admin");
+  assert.equal(admin[0]["devAccess.session.hash"], grantHash("login", "grant"));
+  assert.deepEqual(account[0], { _id: target, role: { $in: ["user", null] } });
+  assert.equal(account[1].$set.role, "member");
+  assert.equal(firstAdmin[2].session, firstTarget[2].session);
+  assert.equal(admin[2].session, account[2].session);
+  assert.notEqual(firstAdmin[2].session, admin[2].session);
+});
+
+test("a lost commit response never replays the role change", async t => {
+  setup(t);
+  const transaction = t.mock.method(User.db, "transaction", async handler => {
+    await handler({});
+    throw new mongo.MongoNetworkError("read ECONNRESET");
+  });
+  t.mock.method(User, "updateOne", async () => ({ matchedCount: 1 }));
+  const response = await post(change);
+  assert.equal(response.status, 503);
+  assert.match((await response.json()).message, /check the current role/i);
+  assert.equal(transaction.mock.callCount(), 1);
+});
+
+test("a revoked grant stops the retry before the target write", async t => {
+  setup(t);
+  t.mock.method(User.db, "transaction", async handler => handler({}));
+  const write = t.mock.method(User, "updateOne", async () => ({ matchedCount: 0 }));
+  write.mock.mockImplementationOnce(async () => { throw new mongo.MongoNetworkError("read ECONNRESET"); });
+  assert.equal((await post(change)).status, 403);
+  assert.deepEqual(write.mock.calls.map(call => call.arguments[0]._id), [owner, owner]);
+});
+
+test("persistent connection failures stop after one retry and keep database details private", async t => {
+  setup(t);
+  const transaction = t.mock.method(User.db, "transaction", async () => {
+    throw new mongo.MongoNetworkError("read ECONNRESET");
+  });
+  const response = await post(change);
+  assert.equal(transaction.mock.callCount(), 2);
+  assert.equal(response.status, 503);
+  assert.doesNotMatch(await response.text(), /Mongo|ECONNRESET/);
+});
+
+test("the directory leaves labelled transaction retries to the driver", async t => {
+  setup(t);
+  const transaction = t.mock.method(User.db, "transaction", async () => {});
+  for (const label of ["UnknownTransactionCommitResult", "TransientTransactionError"]) {
+    transaction.mock.mockImplementationOnce(async () => {
+      const error = new mongo.MongoNetworkError("read ECONNRESET");
+      error.addErrorLabel(label);
+      throw error;
+    });
+    assert.equal((await post(change)).status, 503);
+  }
+  assert.equal(transaction.mock.callCount(), 2);
 });
 
 test("CSV protects spreadsheet cells and handles accounts without presence", () => {
