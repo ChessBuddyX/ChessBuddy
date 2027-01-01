@@ -1,10 +1,12 @@
 import { Chess } from "chess.js";
 import { z } from "zod";
 import { bots, minutes, outcome } from "@/lib/bots";
+import { botId, type CustomBot } from "@/lib/customBots";
 import type { ChessGame, VariationTree } from "@/types/chess/game";
 
 const record = z.object({
   id: z.string().uuid(),
+  customId: botId.optional(),
   side: z.enum(["white", "black"]),
   bot: z.number().int().min(0).max(bots.length - 1),
   format: z.enum(["rapid", "blitz", "bullet", "untimed"]),
@@ -16,11 +18,12 @@ const record = z.object({
 });
 
 // Build the same timeline as an imported game without trusting client FENs or results.
-export function botGame(input: unknown): ChessGame | null {
+export function botGame(input: unknown, custom?: CustomBot): ChessGame | null {
   const parsed = record.safeParse(input);
   if (!parsed.success) return null;
   const { id, bot, side, format, moves, ending } = parsed.data;
-  const opponent = bots[bot];
+  if (parsed.data.customId !== custom?.id) return null;
+  const opponent = custom ?? bots[bot];
   if (format === "untimed" && ending === "timeout") return null;
   const seconds = format === "untimed" ? 0 : minutes[format] * 60;
   const remaining = { w: seconds * 1000, b: seconds * 1000 };
@@ -58,6 +61,6 @@ export function botGame(input: unknown): ChessGame | null {
     source: "bot", externalGameId: id, playerColor: side, playedAt: new Date(),
     timeClass: format, timeControl: seconds ? String(seconds) : "-", nodes, currentNodeId: "root",
     forwardNodeIds: [], schemaVersion: 1,
-    metadata: { white, black, result, ...(seconds ? { clocks } : {}), event: "Play Computer", termination: reason },
+    metadata: { white, black, result, ...(seconds ? { clocks } : {}), event: custom ? "Custom Bot" : "Play Computer", termination: reason },
   };
 }

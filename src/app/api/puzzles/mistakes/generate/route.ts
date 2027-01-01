@@ -1,3 +1,4 @@
+import { recordActivity, reviewDay } from "@/backend/lib/access";
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -58,6 +59,8 @@ export const POST = withAuth(async (request, user) => {
     throw new Error("Unable to persist the player side");
   }
   if (!review.playerColor) return NextResponse.json({ message: "Choose your side first." }, { status: 400 });
+  const day = reviewDay(review);
+  if (day) await recordActivity(user.userId, day);
   const summary = await syncPersonalPuzzles(review, mainline, game.metadata);
   return NextResponse.json({ success: true, summary });
 });

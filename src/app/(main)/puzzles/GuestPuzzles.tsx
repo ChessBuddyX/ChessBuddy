@@ -1,32 +1,29 @@
 "use client";
 
+import { apiFetch } from "@/app/clientRequests";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { Lightbulb, RotateCcw } from "lucide-react";
 import ChessBoard from "@/app/components/chess/ChessBoard";
 import { useGuest } from "@/app/components/guest/GuestProvider";
 import { getPuzzleDateKey } from "@/backend/lib/puzzles/puzzleApi";
 import { playStep, practicePuzzle, type Tactic as GuestPuzzle } from "@/lib/tactics";
+import { PuzzleHandoff } from "./PuzzleHandoff";
 import pack from "./guestPack.json";
 
 const button = "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border bg-surface px-4 py-2 text-sm font-semibold hover:border-primary disabled:opacity-50";
 const primary = button + " bg-primary! text-primary-foreground";
 const themes: Record<string,string> = { mateIn1: "Mate in one", mateIn2: "Mate in two", hangingPiece: "Hanging piece", discoveredAttack: "Discovered attack" };
 
-export default function GuestPuzzles() {
-  const practice = useSearchParams().get("tab") === "practice";
+export default function GuestPuzzles({ practice }: { practice: boolean }) {
   const [index, choose] = useState(0);
-  return <div className="mx-auto max-w-5xl space-y-5 px-4 py-6 sm:p-8">
-    <header className="flex flex-wrap items-center justify-between gap-4">
-      <h1 className="text-2xl font-bold">{practice ? "Guest Puzzle Pack" : "Daily puzzle"}</h1>
-      <div className="flex gap-2">
-        <Link className={!practice ? primary : button} href="/puzzles?tab=daily">Daily</Link>
-        <Link className={practice ? primary : button} href="/puzzles?tab=practice">Practice</Link>
-      </div>
-    </header>
-    {practice ? <PuzzleBoard key={index} puzzle={practicePuzzle(pack[index])} index={index} choose={choose}/> : <Daily />}
-  </div>;
+  if (!practice) return <Daily />;
+  return <PuzzleHandoff key={index} view="guest">
+    <div className="mx-auto max-w-5xl space-y-5 px-4 py-6 sm:p-8">
+      <h1 className="text-2xl font-bold">Guest Puzzle Pack</h1>
+      <PuzzleBoard puzzle={practicePuzzle(pack[index])} index={index} choose={choose}/>
+    </div>
+  </PuzzleHandoff>;
 }
 
 function Daily() {
@@ -35,21 +32,24 @@ function Daily() {
     const controller = new AbortController();
     const { signal } = controller;
     const date = getPuzzleDateKey();
-    fetch("/api/public/daily/" + date, { credentials: "omit", signal })
+    apiFetch("/api/public/daily/" + date, { credentials: "omit", signal })
       .then(res => res.ok ? res.json() : null)
       .then(data => { if (!signal.aborted) show(data); })
       .catch(() => { if (!signal.aborted) show(null); });
     return () => controller.abort();
   }, []);
-  if (daily === undefined) return <p role="status">Loading today’s puzzle…</p>;
-  if (!daily) return <div className="space-y-4 rounded-2xl border border-border bg-surface p-6">
-    <p>Today’s puzzle is unavailable. You can still solve the {pack.length} practice puzzles.</p>
-    <Link className={primary} href="/puzzles?tab=practice">Open Guest Puzzle Pack</Link>
-  </div>;
-  return <PuzzleBoard puzzle={daily}/>;
+  return <PuzzleHandoff view="guest" pending={daily === undefined}>
+    <div className="mx-auto max-w-5xl space-y-5 px-4 py-6 sm:p-8">
+      <h1 className="text-2xl font-bold">Daily puzzle</h1>
+      {daily ? <PuzzleBoard puzzle={daily}/> : <div className="space-y-4 rounded-2xl border border-border bg-surface p-6">
+        <p>Today’s puzzle is unavailable. You can still solve the {pack.length} practice puzzles.</p>
+        <Link className={primary} href="/puzzles?tab=practice">Open Guest Puzzle Pack</Link>
+      </div>}
+    </div>
+  </PuzzleHandoff>;
 }
 
-function PuzzleBoard({ puzzle, index, choose }: { puzzle: GuestPuzzle; index?: number; choose?: (n: number) => void }) {
+const PuzzleBoard = memo(function PuzzleBoard({ puzzle, index, choose }: { puzzle: GuestPuzzle; index?: number; choose?: (n: number) => void }) {
   const { prompt } = useGuest();
   const initial = { fen: puzzle.fen, lastMove: puzzle.lastMove, step: 0 };
   const [position, update] = useState(initial);
@@ -91,8 +91,8 @@ function PuzzleBoard({ puzzle, index, choose }: { puzzle: GuestPuzzle; index?: n
         <button className={button} onClick={() => choose((index + 1) % pack.length)}>{last ? "Replay pack" : "Next puzzle"}</button>
       </>}
       <Link className="text-sm text-primary" href={{pathname:"/analysis", query:{fen:position.fen,side:white?"white":"black"}}}>Analyze position →</Link>
-      <p className="border-t border-border pt-4 text-xs text-muted">Puzzle from Lichess · Guest results aren’t saved.</p>
+      <p className="border-t border-border pt-4 text-xs text-muted">Guest results aren’t saved.</p>
       <button className={primary} onClick={() => prompt("progress")}>{entry ? "Unlock personalized practice" : "Log in to track progress"}</button>
     </aside>
   </div>;
-}
+});

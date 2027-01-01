@@ -101,6 +101,7 @@
   .house:is(:hover, :focus-visible):enabled .art { transform: translateY(-5px) scale(1.06); }
 }
 @media (width < 48rem) {
+  .storyClip { display: grid; flex: none; }
   .story { padding: .65rem .85rem; }
   .story p { font-size: .9rem; line-height: 1.35; text-wrap: pretty; }
   .story small { letter-spacing: .08em; font-size: .625rem; }

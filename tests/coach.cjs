@@ -16,7 +16,7 @@ const query = value => ({ select: field => {
 } });
 require("../src/backend/models/User.ts").default.findById = id => {
   assert.equal(id, "owner");
-  return query({ username: "rook" });
+  return query({ username: "rook", role: "user", trialDays: [] });
 };
 require("../src/backend/models/UserPuzzleProgress.ts").default.findOne = filter => {
   assert.deepEqual(filter, { userId: "owner" });
@@ -42,7 +42,7 @@ require("../src/backend/lib/training/dashboard.ts").dashboard = async id => {
   return {
     windows, username: "rook", rating: 815,
     training: [{ name: "Find a fork", reason: "Missed forks" }], activity: [],
-    recent: [{ id: "latest", accuracy: 82 }, { id: "older", accuracy: 70 }],
+    recent: [{ id: "0123456789abcdef01234567", side: "study", accuracy: 99 }, { id: "latest", accuracy: 82 }, { id: "older", accuracy: 70 }],
   };
 };
 const { POST } = require("../src/app/api/coach/route.ts");
@@ -66,6 +66,12 @@ test("hover phrases follow punctuation and keep chess notation and numeric score
 
 test("coach identifies each equipped buddy and verifies the pawn reward", async t => {
   const identify = buddy => POST({ json: async () => ({ buddy, question: "Who are you?" }) }, { userId: "owner" });
+  assert.equal((await identify("The Eternal Pawn")).status, 200);
+  const User = require("../src/backend/models/User.ts").default;
+  let role = "member";
+  t.mock.method(User, "findById", () => query({ username: "rook", role, trialDays: [] }));
+  assert.equal((await identify("The Eternal Pawn")).status, 200);
+  role = "dev";
   assert.equal((await identify("The Eternal Pawn")).status, 403);
   assert.equal((await identify("unknown")).status, 400);
   const progress = require("../src/backend/models/UserPuzzleProgress.ts").default;
@@ -87,6 +93,13 @@ test("coach identifies each equipped buddy and verifies the pawn reward", async 
 const ask = (question, history = []) => POST({ json: async () => ({ question, history, userId: "ignored" }) }, { userId: "owner" });
 const answer = async (question, history) => (await (await ask(question, history)).json()).answer;
 const oldChat = [{ role: "user", content: "What is my rating?" }, { role: "assistant", content: "Your puzzle rating is 815." }];
+
+test("the coach explains that both player roles have no trial expiry", async () => {
+  const trial = await answer("When does my free trial end?");
+  assert.match(trial, /User and Member/);
+  assert.match(trial, /no trial expiry or daily limits/);
+  assert.deepEqual(calls, []);
+});
 
 test("greetings and fragments never fetch account data or contact Groq, even after a stats question", async t => {
   const fetch = t.mock.method(global, "fetch");
@@ -220,7 +233,8 @@ test("Buddy compares lesson moves from the original position without unrelated c
   assert.equal((await compare("aim-at-h7-2", "e1e8", question)).status, 400);
   assert.equal((await compare("unavailable", "d3h7", question)).status, 400);
   assert.equal(requests.length, 3);
-  assert.deepEqual(calls, []);
+  // Each Ember Fox request verifies access without fetching unrelated player data.
+  assert.deepEqual(calls, Array(6).fill(["connect", "username role trialDays trialHistoryLimit timeZone usage"]).flat());
 });
 
 test("lesson questions retain both moves and the lesson explanation during a coach outage", async t => {
@@ -280,6 +294,11 @@ test("a new subject gets only the requested skill even after a tactics question"
   });
   await answer("What was my accuracy in my last game?");
   assert.deepEqual(requests[1].facts, { recentReviews: [{ accuracy: 82 }] });
+  const study = await POST({ json: async () => ({
+    question: "What was my accuracy in this game?", gameId: "0123456789abcdef01234567",
+  }) }, { userId: "owner" });
+  assert.match((await study.json()).answer, /Study only/i);
+  assert.equal(requests.length, 2);
 });
 
 test("short replies drop unsolicited extras while explicit lists and explanations survive", async t => {

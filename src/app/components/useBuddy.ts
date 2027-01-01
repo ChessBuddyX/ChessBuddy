@@ -1,15 +1,16 @@
 "use client";
 
-import { playerStorage } from "@/app/playerStorage";
+import { guestSession, playerStorage } from "@/app/playerStorage";
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type RefObject } from "react";
 import { useGuest } from "./guest/GuestProvider";
+import { useAccess } from "../AccessSession";
 import { levels } from "./puzzles/village";
 import { buddyNames } from "../buddyChat";
 import { allowed, type Overlay } from "@/lib/developer";
 import { useTheme, loadRewardProgress } from "../useTheme";
 import type { Focus } from "@/lib/learnTraining";
 
-const key = "chessbuddy.buddy";
+import { buddyKey as key } from "../freePreferences";
 let temporary: string | undefined;
 
 export type LessonComparison = { exerciseId: string; played: string };
@@ -26,14 +27,14 @@ export function useAskLearnQuestion(): AskLearnQuestion {
   };
 }
 
-export function availableBuddy(name: string, completed = 0, settings?: Overlay) {
+export function availableBuddy(name: string, completed = 0, hasFullAccess = false, settings?: Overlay) {
   const available = (buddy: string) => allowed(settings, "buddy-" + buddyNames.findIndex(b => b === buddy),
-    buddy !== "The Eternal Pawn" || completed >= levels.length);
+    buddy !== "The Eternal Pawn" || hasFullAccess || completed >= levels.length);
   return available(name) ? name : buddyNames.find(available) ?? "";
 }
 
 export function chatBuddyName(saved: string, completed?: number, preferences?: Overlay) {
-  const active = availableBuddy(saved, completed, preferences);
+  const active = availableBuddy(saved, completed, false, preferences);
   return buddyNames.find(name => name === active) ?? "ToT";
 }
 
@@ -53,7 +54,12 @@ function subscribe(update: () => void) {
 }
 
 export function useBuddy() {
-  return useSyncExternalStore(subscribe, read, () => "ToT");
+  const saved = useSyncExternalStore(subscribe, read, () => "ToT");
+  const limited = useAccess()?.limited;
+  useEffect(() => {
+    if (limited && saved !== "ToT") selectBuddy("ToT");
+  }, [limited, saved]);
+  return guestSession || limited === false ? saved : "ToT";
 }
 
 export function selectBuddy(name: string) {
@@ -65,15 +71,16 @@ export function selectBuddy(name: string) {
 }
 
 export function useBuddyProgress(enabled: boolean) {
+  const hasFullAccess = useAccess()?.hasFullAccess ?? false;
   const theme = useTheme();
   const [completed, setCompleted] = useState<number>();
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || hasFullAccess) return;
     let active = true;
-    loadRewardProgress()
+    loadRewardProgress("reuse")
       .then(levels => {
         if (!active) return;
         setCompleted(levels);
@@ -85,7 +92,7 @@ export function useBuddyProgress(enabled: boolean) {
         setFailed(true);
       });
     return () => { active = false; };
-  }, [enabled, retry]);
+  }, [enabled, hasFullAccess, retry]);
 
-  return { completed: theme.completed ?? completed, preferences: theme.preferences, failed, retry: () => { setFailed(false); setRetry(value => value + 1); } };
+  return { hasFullAccess, completed: theme.completed ?? completed, preferences: theme.preferences, failed: !hasFullAccess && failed, retry: () => { setFailed(false); setRetry(value => value + 1); } };
 }

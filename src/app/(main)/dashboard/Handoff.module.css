@@ -1,0 +1,42 @@
+.player {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+}
+
+.lines > div, .player > div {
+  background: color-mix(in srgb, var(--foreground) 10%, transparent);
+}
+
+.leaving {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: clip;
+  animation: dissolve 380ms ease-in-out both;
+}
+
+.entering {
+  animation: dissolve 380ms ease-in-out reverse both;
+}
+
+@keyframes dissolve {
+  to { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .lines > div, .player > div {
+    animation: breathe 1.6s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes breathe {
+  from { opacity: .48; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .leaving, .entering { animation-duration: 1ms; }
+}

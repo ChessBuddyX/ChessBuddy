@@ -1,9 +1,13 @@
 "use client";
 
+import { Allowance, refreshAccess, refreshActivity, useAccess } from "@/app/AccessSession";
 import { useGuest } from "@/app/components/guest/GuestProvider";
 import GuestPuzzles from "./GuestPuzzles";
+import { PuzzleModes, type PuzzleTab } from "@/app/components/puzzles/PuzzleModes";
+import { PuzzleHandoff, PuzzleSkeleton } from "./PuzzleHandoff";
+import Loading from "./loading";
 import styles from "./Puzzles.module.css";
-import axios from "axios";
+import { api } from "@/app/apiClient";
 import Link from "next/link";
 import { Chess } from "chess.js";
 import PuzzleAnalysisLink from "@/app/components/chess/PuzzleAnalysisLink";
@@ -11,19 +15,18 @@ import {
   ArrowRight,
   ChevronDown,
   House,
-  CalendarDays,
   MapPinned,
   Check,
   Eye,
   Lightbulb,
-  LoaderCircle,
   Play,
   RotateCcw,
 } from "lucide-react";
 
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useOptimistic, useRef, useState } from "react";
 
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
+import { useAppRouter } from "@/app/useAppRouter";
 
 import ChessBoard, {
   type MoveAccuracy,
@@ -67,9 +70,15 @@ type LevelCelebration = {
   hints?: number;
 };
 
-function PuzzlesPageContent() {
+const PuzzleRush = lazy(() => import("./rush/PuzzleRush"));
+
+const PuzzlesPageContent = memo(function PuzzlesPageContent() {
   const searchParams = useSearchParams();
-  const router = useRouter();
+  const router = useAppRouter();
+  const access = useAccess();
+  const practiceLeft = access?.remaining?.practice;
+  const windowKey = access && (access.limited ? access.period : "unlimited");
+  const previousWindow = useRef(windowKey);
 
   const requestedTab: MainTab =
     searchParams.get("tab") === "practice" ? "practice" : "daily";
@@ -92,7 +101,7 @@ function PuzzlesPageContent() {
   const [loadingNext, setLoadingNext] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [practicePuzzles, setPracticePuzzles] = useState<PracticeBatchPuzzle[]>(
+  const [practicePuzzles, setPracticePuzzles] = useState<PracticeBatchResponse["puzzles"]>(
     [],
   );
 
@@ -113,7 +122,8 @@ function PuzzlesPageContent() {
     activePuzzleKind === "practice" && !!puzzle && (!!puzzle.reviewDay || practicePuzzles.some(
       (entry) => entry.databaseId === puzzle._id,
     ));
-  const [villageLoading, setVillageLoading] = useState(false);
+  const [loadedLevel, setLoadedLevel] = useState<string | null>();
+  const villageLoading = loadedLevel !== requestedLevel;
   const [villageError, setVillageError] = useState<string | null>(null);
 
   const [attempts, setAttempts] = useState(0);
@@ -290,7 +300,7 @@ function PuzzlesPageContent() {
       setLoading(true);
       setError(null);
 
-      const { data } = await axios.get<PuzzleData>("/api/puzzles/daily");
+      const { data } = await api.get<PuzzleData>("/api/puzzles/daily");
 
       if (requestVersion !== puzzleLoadVersionRef.current) {
         return;
@@ -327,11 +337,11 @@ function PuzzlesPageContent() {
   const fetchPracticeVillage = useCallback(async () => {
     const requestVersion = ++puzzleLoadVersionRef.current;
     clearTimers();
-    setVillageLoading(true);
+    setLoadedLevel(undefined);
     setVillageError(null);
 
     try {
-      const { data } = await axios.get<PracticeBatchResponse>("/api/puzzles/next", {
+      const { data } = await api.get<PracticeBatchResponse>("/api/puzzles/next", {
         params: { level: requestedLevel },
       });
       if (requestVersion !== puzzleLoadVersionRef.current) return;
@@ -362,7 +372,7 @@ function PuzzlesPageContent() {
       setVillageError("Couldn't load this level. Please try again.");
     } finally {
       if (requestVersion === puzzleLoadVersionRef.current) {
-        setVillageLoading(false);
+        setLoadedLevel(requestedLevel);
       }
     }
   }, [clearTimers, requestedLevel]);
@@ -390,7 +400,7 @@ function PuzzlesPageContent() {
 
       if (entry.completed) {
         houseStatus = "completed";
-      } else if (index === firstUncompletedIndex) {
+      } else if (!entry.locked && practiceLeft !== 0 && index === firstUncompletedIndex) {
         houseStatus = "unlocked";
       } else {
         houseStatus = "locked";
@@ -400,6 +410,7 @@ function PuzzlesPageContent() {
         puzzleId: entry.databaseId,
         position: houseOffset + index,
         status: houseStatus,
+        replayLocked: entry.completed && entry.locked,
         personal: Boolean(entry.personal),
         rating: entry.rating,
         themes: entry.themes,
@@ -421,7 +432,7 @@ function PuzzlesPageContent() {
       : null;
 
   const canGoToNextPuzzle =
-    nextPracticeEntry !== null && nextPracticeEntry.status !== "locked";
+    nextPracticeEntry !== null && !nextPracticeEntry.replayLocked && nextPracticeEntry.status !== "locked";
 
   // --------------------------------------------------
   // SELECT PRACTICE HOUSE
@@ -429,13 +440,13 @@ function PuzzlesPageContent() {
 
   const handlePracticePuzzle = useCallback(
     (entry: VillagePuzzle | PracticeBatchPuzzle) => {
-      if ("status" in entry && entry.status === "locked") return;
+      if ("status" in entry && (entry.status === "locked" || entry.replayLocked)) return;
 
       const selected = "reviewDay" in entry && entry.reviewDay ? entry : practicePuzzles.find(
         (item) => "puzzleId" in entry && item.databaseId === entry.puzzleId,
       );
 
-      if (!selected) return;
+      if (!selected || selected.locked) return;
 
       puzzleLoadVersionRef.current += 1;
 
@@ -486,7 +497,7 @@ function PuzzlesPageContent() {
     try {
       const moves = chessRef.current?.history({ verbose: true }).map((m) => m.lan);
       await scheduledRef.current;
-      const { data } = await axios.post<DailyCompleteResponse>(
+      const { data } = await api.post<DailyCompleteResponse>(
         "/api/puzzles/daily/complete",
         {
           puzzleId: completedPuzzleId,
@@ -502,6 +513,7 @@ function PuzzlesPageContent() {
         throw new Error(data.message || "Daily completion was not confirmed.");
       }
 
+      if (!data.alreadyCompleted) void refreshActivity();
       setPuzzleCompleted(true);
 
       setPuzzle((currentPuzzle) => {
@@ -529,7 +541,12 @@ function PuzzlesPageContent() {
 
       console.error("Unable to save daily puzzle completion:", saveError);
 
-      setStatus("Puzzle solved, but saving failed. Please try again.");
+      if (api.isAxiosError(saveError) && saveError.response?.status === 429) {
+        void refreshAccess();
+        setStatus(saveError.response.data.message);
+      } else {
+        setStatus("Puzzle solved, but saving failed. Please try again.");
+      }
     }
   }, [puzzle, puzzleCompleted]);
 
@@ -563,13 +580,14 @@ function PuzzlesPageContent() {
       if (puzzle.reviewDay) {
         if (scheduled === false) throw new Error("Review scheduling failed");
         if (!scheduled) {
-          await axios.post("/api/puzzles/repetition", { puzzleId: completedPuzzleId, mode: "recall", moves });
+          await api.post("/api/puzzles/repetition", { puzzleId: completedPuzzleId, mode: "recall", moves });
+          void refreshActivity();
         }
         setPuzzleCompleted(true);
         setStatus(scheduled ? "Practice again tomorrow." : "Review complete. Your schedule is updated.");
         return;
       }
-      const { data } = await axios.post<PuzzleCompleteResponse>(
+      const { data } = await api.post<PuzzleCompleteResponse>(
         `/api/puzzles/${completedPuzzleId}/complete`,
         { moves, attempts, hints },
       );
@@ -581,6 +599,7 @@ function PuzzlesPageContent() {
       const completedAt =
         data.progress?.completedAt ?? new Date().toISOString();
 
+      if (!data.alreadyCompleted) void refreshActivity();
       setPuzzleCompleted(true);
 
       if (data.milestone && !data.alreadyCompleted) {
@@ -588,13 +607,13 @@ function PuzzlesPageContent() {
         void loadRewardProgress().catch(() => {});
         if (requestVersion === puzzleLoadVersionRef.current) {
           pendingCompletion.current = { completed: level, finalPosition, attempts, hints };
-          setVillageLoading(true);
+          setLoadedLevel(undefined);
           router.replace("/puzzles?tab=practice");
         }
       }
       setPracticePuzzles((current) =>
         current.map((entry) =>
-          entry.databaseId === completedPuzzleId
+          !entry.locked && entry.databaseId === completedPuzzleId
             ? {
                 ...entry,
                 completed: true,
@@ -645,7 +664,10 @@ function PuzzlesPageContent() {
 
       if (requestedTab === "daily") {
         void fetchDailyPuzzle();
-      } else if (!isPracticeBoard) {
+      } else if (isPracticeBoard) {
+        // Returning to the map needs a fresh batch, including browser Back.
+        setLoadedLevel(undefined);
+      } else {
         void fetchPracticeVillage();
       }
     });
@@ -655,27 +677,32 @@ function PuzzlesPageContent() {
     };
   }, [requestedTab, isPracticeBoard, fetchDailyPuzzle, fetchPracticeVillage]);
 
-  useEffect(() => clearTimers, [clearTimers]);
+  useEffect(() => () => {
+    puzzleLoadVersionRef.current++;
+    clearTimers();
+  }, [clearTimers]);
 
   // A review can finish while a player is already solving this level.
   // Refresh future houses without resetting the board, timers or attempts.
   useEffect(() => {
     const changed = previousReviews.current !== finishedReviews;
     previousReviews.current = finishedReviews;
-    if (requestedTab !== "practice" || !finishedReviews || !changed) return;
+    const reset = previousWindow.current && previousWindow.current !== windowKey;
+    previousWindow.current = windowKey;
+    if (requestedTab !== "practice" || !(reset || (finishedReviews && changed))) return;
     const controller = new AbortController();
-    axios.get<PracticeBatchResponse>("/api/puzzles/next", {
+    api.get<PracticeBatchResponse>("/api/puzzles/next", {
       params: { level: requestedLevel }, signal: controller.signal,
     }).then(({ data }) => {
       setPracticePuzzles((current) => {
         if (!current.length || current[0].databaseId !== data.puzzles[0]?.databaseId) return current;
-        return data.puzzles.map((item, i) => current[i]?.completed ? current[i] : item);
+        return data.puzzles.map((item, i) => !reset && current[i]?.completed ? current[i] : item);
       });
     }).catch((error) => {
       if (!controller.signal.aborted) console.error("Unable to refresh personal puzzles", error);
     });
     return () => controller.abort();
-  }, [finishedReviews, requestedLevel, requestedTab]);
+  }, [finishedReviews, requestedLevel, requestedTab, windowKey]);
   // --------------------------------------------------
   // RETRY
   // --------------------------------------------------
@@ -947,8 +974,11 @@ function PuzzlesPageContent() {
           if (!scheduledRef.current && !puzzle._id.startsWith("preview-")) {
             const moves = [...chess.history({ verbose: true }).map((m) => m.lan), playedUci];
             const body = { puzzleId: puzzle._id, moves, mode: puzzle.reviewDay ? "recall" : activePuzzleKindRef.current };
-            scheduledRef.current = axios.post("/api/puzzles/repetition", body, { fetchOptions: { keepalive: true } })
-              .then(() => true).catch(() => {
+            scheduledRef.current = api.post("/api/puzzles/repetition", body, { fetchOptions: { keepalive: true } })
+              .then(() => {
+                if (body.mode === "recall") void refreshActivity();
+                return true;
+              }).catch(() => {
                 if (chessRef.current === chess) {
                   setStatus("Incorrect move. Could not schedule a review. Check your connection and retry.");
                   scheduledRef.current = null;
@@ -1140,6 +1170,8 @@ function PuzzlesPageContent() {
   // --------------------------------------------------
 
   return (
+    <PuzzleHandoff key={village ? "village" : puzzle?._id} view={village ? "village" : "board"}
+      pending={village ? villageLoading : loading || loadingNext}>
     <div className={styles.page} data-village={village}>
       <div className="mx-auto flex h-full w-full max-w-7xl flex-col gap-3">
         {village && !villageLoading && !villageError && celebration !== null && (
@@ -1159,41 +1191,13 @@ function PuzzlesPageContent() {
                   : "Practice puzzle"
                 : "Daily puzzle"}
           </h1>
-          <nav
-            className="flex rounded-xl border border-border bg-surface p-1"
-            aria-label="Puzzle modes"
-            data-mode={activeTab}
-          >
-            {(
-              [
-                { id: "daily", label: "Daily", Icon: CalendarDays },
-                { id: "practice", label: "Practice", Icon: MapPinned },
-              ] as const
-            ).map(({ id, label, Icon }) => (
-              <button
-                key={id}
-                type="button"
-                aria-current={
-                  activeTab === id ? "page" : undefined
-                }
-                onClick={() => {
-                  if (activeTab === id && !isPracticeBoard) return;
-                  clearTimers();
-                  setError(null);
-                  router.push(id === "practice" ? villageHref : "/puzzles?tab=daily");
-                }}
-              >
-                <Icon aria-hidden size={16} />
-                {label}
-              </button>
-            ))}
-          </nav>
         </header>
 
         {/* PRACTICE VILLAGE */}
 
         {activeTab === "practice" && !isPracticeBoard && (
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+            <Allowance feature="practice" />
             {!!levelInfo.due?.length && !villageLoading && !villageError && (
               <div className="mb-2 flex shrink-0 items-center justify-between gap-2 rounded-xl border border-gold/30 bg-gold/5 px-4 py-2">
                 <div className="text-xs">
@@ -1217,9 +1221,8 @@ function PuzzlesPageContent() {
               currentLevel={currentLevel}
               levelCount={levelCount}
               puzzleRating={puzzleRating}
-              onLevelChange={(next) => router.push(
+              onLevelChange={(next) => window.history.pushState(null, "",
                 next === currentLevel ? "/puzzles?tab=practice" : `/puzzles?tab=practice&level=${next}`,
-                { scroll: false },
               )}
               loading={villageLoading}
               error={villageError}
@@ -1233,17 +1236,6 @@ function PuzzlesPageContent() {
 
         {(activeTab === "daily" || isPracticeBoard) && (
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-            {(loading || loadingNext) && (
-              <div className="flex min-h-80 flex-1 items-center justify-center rounded-2xl border border-border bg-surface">
-                <div className={styles.loading} role="status">
-                  <span className="mx-auto block aspect-square w-full rounded-xl" />
-                  <p className="mt-4 text-center text-sm text-muted">
-                    Preparing the position…
-                  </p>
-                </div>
-              </div>
-            )}
-
             {!loading && !loadingNext && error && (
               <div className="flex min-h-80 flex-1 items-center justify-center rounded-2xl border border-border bg-surface p-6">
                 <div className="w-full max-w-md text-center">
@@ -1375,6 +1367,7 @@ function PuzzlesPageContent() {
                         <PuzzleAnalysisLink position={puzzle} side={orientation} />
                       </div>
                       {puzzle.reviewDay && <p className="mb-2 text-xs font-semibold text-gold">Spaced review · Day {puzzle.reviewDay}</p>}
+                      {isPracticeBoard && currentPracticeIndex >= 0 && <Allowance feature="practice" />}
                       {isPracticeBoard && currentPracticeIndex >= 0 && (
                         <p className={styles.location}>
                           <House size={16} /> Level {level} · {levels[level - 1].name} <span>/</span> House {houseOffset + currentPracticeIndex + 1}
@@ -1591,8 +1584,8 @@ function PuzzlesPageContent() {
 
                           {!puzzle.reviewDay && !canGoToNextPuzzle && nextPracticeEntry && (
                             <p className="text-center text-xs text-muted">
-                              Complete the current journey puzzle to unlock the
-                              next house.
+                              {practiceLeft === 0 ? "Your next puzzle unlocks at 8 PM." :
+                                "Complete the current puzzle to unlock the next house."}
                             </p>
                           )}
                           <button type="button" onClick={() => {
@@ -1613,24 +1606,37 @@ function PuzzlesPageContent() {
         )}
       </div>
     </div>
+    </PuzzleHandoff>
   );
-}
+});
 
 // --------------------------------------------------
 // PAGE SUSPENSE BOUNDARY
 // --------------------------------------------------
 
-export default function PuzzlesPage() {
+function PuzzleMode() {
   const { guest } = useGuest();
+  const params = useSearchParams();
+  const tab = params.get("tab");
+  const active: PuzzleTab = tab === "rush" || tab === "practice" ? tab : "daily";
+  const [selected, select] = useOptimistic(active);
+  const skeleton = <PuzzleSkeleton view={selected === "rush" ? "rush" : guest ? "guest" :
+    selected === "practice" ? "village" : "board"} />;
+  return <>
+    <div className={styles.mobileModes}>
+      <PuzzleModes active={selected} level={params.get("level")} onSelect={select} />
+    </div>
+    <Suspense key={guest && selected !== "rush" ? "guest" : selected} fallback={skeleton}>
+      {guest && selected !== "rush" ? <GuestPuzzles practice={selected === "practice"} />
+        : selected !== active ? skeleton : selected === "rush" ? <PuzzleRush /> : <PuzzlesPageContent />}
+    </Suspense>
+  </>;
+}
+
+export default function PuzzlesPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="flex min-h-dvh items-center justify-center">
-          <LoaderCircle className="animate-spin text-gold" size={32} />
-        </div>
-      }
-    >
-      {guest ? <GuestPuzzles /> : <PuzzlesPageContent />}
+    <Suspense fallback={<Loading />}>
+      <PuzzleMode />
     </Suspense>
   );
 }

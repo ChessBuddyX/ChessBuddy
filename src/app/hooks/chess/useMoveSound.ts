@@ -3,10 +3,10 @@
 import { Chess } from "chess.js";
 import { useEffect, useRef } from "react";
 
-const clips = ["move-self", "capture", "notify"] as const;
-type Clip = typeof clips[number];
+const moveClips = ["move-self", "capture", "castle", "move-check", "promote"] as const;
+type MoveClip = typeof moveClips[number];
+type Clip = MoveClip | "illegal" | "notify" | "game-end" | "tenseconds";
 let audio: AudioContext | undefined;
-let pendingStart: ((ctx: AudioContext) => void) | undefined;
 const buffers = new Map<Clip, Promise<AudioBuffer>>();
 
 function load(ctx: AudioContext, clip: Clip) {
@@ -32,10 +32,10 @@ export function useBoardAudio() {
         if (!audio || audio.state === "closed") {
           const ctx = audio = new AudioContext({ latencyHint: "interactive" });
           buffers.clear();
-          clips.forEach(clip => load(ctx, clip));
+          moveClips.forEach(clip => load(ctx, clip));
+          load(ctx, "illegal");
         }
         if (audio.state !== "running") void audio.resume().catch(() => {});
-        pendingStart?.(audio);
       } catch {
         // Restricted browsers can still play chess without audio.
       }
@@ -46,39 +46,58 @@ export function useBoardAudio() {
   }, []);
 }
 
-// Direct links may need to wait for the first browser gesture.
-export function useGameStartSound(gameId: string | undefined) {
+function playClip(clip: Clip, delaySeconds = 0) {
+  const ctx = audio;
+  if (!ctx || document.hidden) return;
+  let stale = false;
+  load(ctx, clip).then(buffer => {
+    if (stale || document.hidden || ctx.state !== "running") return;
+    const source = ctx.createBufferSource();
+    source.buffer = buffer;
+    source.connect(ctx.destination);
+    source.start(ctx.currentTime + delaySeconds);
+  }).catch(() => {});
+  return () => { stale = true; };
+}
+
+export function playIllegalMoveSound() {
+  playClip("illegal");
+}
+
+export function useGameStartSound(id?: string) {
   useEffect(() => {
-    if (!gameId) return;
-    let stale = false;
-    function play(ctx: AudioContext) {
-      if (pendingStart === play) pendingStart = undefined;
-      load(ctx, "notify").then(buffer => {
-        if (stale || document.hidden) return;
-        const source = ctx.createBufferSource();
-        source.buffer = buffer;
-        source.connect(ctx.destination);
-        source.start();
-      }).catch(() => {});
-    }
-    if (audio && audio.state !== "closed") play(audio);
-    else pendingStart = play;
-    return () => {
-      stale = true;
-      if (pendingStart === play) pendingStart = undefined;
-    };
-  }, [gameId]);
+    if (id) return playClip("notify");
+  }, [id]);
+}
+
+export function playBotStartSound() {
+  playClip("notify");
+  if (audio) {
+    load(audio, "game-end");
+    load(audio, "tenseconds");
+  }
+}
+
+export function playBotEndSound(afterMove: boolean) {
+  // Leave room for the final move sound before the result.
+  playClip("game-end", afterMove ? 0.35 : 0);
+}
+
+export function playBotTimeWarning() {
+  playClip("tenseconds");
 }
 
 // Accept only a single legal move, so loading, flipping or jumping stays quiet.
-export function moveSound(before: string, after: string): Clip | undefined {
+export function moveSound(before: string, after: string): MoveClip | undefined {
   const [placement, turn] = after.split(" ");
   if (before.split(" ")[1] === turn) return;
   try {
     const move = new Chess(before).moves({ verbose: true })
       .find(candidate => candidate.after.startsWith(placement + " " + turn + " "));
     if (!move) return;
-    if (move.promotion || /[+#]$/.test(move.san)) return "notify";
+    if (move.promotion) return "promote";
+    if (/[+#]$/.test(move.san)) return "move-check";
+    if (move.isKingsideCastle() || move.isQueensideCastle()) return "castle";
     return move.captured ? "capture" : "move-self";
   } catch {
     return;
@@ -90,18 +109,8 @@ export function useMoveSound(position: string, enabled = true) {
   useEffect(() => {
     const before = previous.current;
     previous.current = position;
-    const ctx = audio;
-    if (!enabled || before === position || document.hidden || !ctx) return;
+    if (!enabled || before === position || document.hidden || !audio) return;
     const clip = moveSound(before, position);
-    if (!clip) return;
-    let stale = false;
-    load(ctx, clip).then(buffer => {
-      if (stale || document.hidden || ctx.state !== "running") return;
-      const source = ctx.createBufferSource();
-      source.buffer = buffer;
-      source.connect(ctx.destination);
-      source.start();
-    }).catch(() => {});
-    return () => { stale = true; };
+    if (clip) return playClip(clip);
   }, [position, enabled]);
 }

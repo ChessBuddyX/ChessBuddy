@@ -85,6 +85,10 @@ test("chapter choices wait for access, survive refresh, and disappear on revocat
   assert.equal(useTheme().boardState, "pending");
   assert.equal(useTheme().pieceTheme, undefined);
   await loadRewardProgress();
+  window.dispatchEvent(new Event("focus"));
+  window.dispatchEvent(new Event("focus"));
+  await loadRewardProgress("reuse");
+  assert.equal(fetch.mock.callCount(), 1, "focus and the buddy picker reuse the initial theme verification");
   assert.equal(root.theme, "Hearthwood");
   assert.equal(useTheme().boardState, undefined);
   assert.equal(useTheme().pieceTheme.chapter, "I");

@@ -1,7 +1,7 @@
 
 "use client";
 
-import axios from "axios";
+import { api } from "@/app/apiClient";
 
 import {
     useCallback,
@@ -21,7 +21,7 @@ import type {
     GameReviewStatus,
     MoveClassification,
     PawnStructureSnapshot,
-    PlayerReview,
+    ReportPlayer,
     ReviewSide,
     SaveGameReviewInput,
 } from "@/types/game-review";
@@ -75,8 +75,9 @@ export interface GameReviewDetails {
     analyzedPositions: number;
     totalPositions: number;
 
-    white: PlayerReview;
-    black: PlayerReview;
+    breakdownLocked?: boolean;
+    white: ReportPlayer;
+    black: ReportPlayer;
 
     moves: GameReviewMove[];
 
@@ -339,7 +340,7 @@ export function useGameReview({
 
             setMainlineSignature(signature);
 
-            const response = await axios.get<
+            const response = await api.get<
                 ReviewApiResponse<GameReviewSummary>
             >(`/api/games/${gameId}/review`);
 
@@ -372,7 +373,7 @@ export function useGameReview({
             setReview(null);
 
             setError(
-                axios.isAxiosError(err)
+                api.isAxiosError(err)
                     ? err.response?.data?.error ??
                     "Failed to load game review."
                     : "Failed to load game review."
@@ -412,7 +413,7 @@ export function useGameReview({
 
         const promise = (async () => {
             try {
-                const response = await axios.get<
+                const response = await api.get<
                     ReviewApiResponse<GameReviewDetails>
                 >(`/api/games/${gameId}/review?view=details`);
 
@@ -453,7 +454,7 @@ export function useGameReview({
                 setDetailsStatus("error");
 
                 setDetailsError(
-                    axios.isAxiosError(err)
+                    api.isAxiosError(err)
                         ? err.response?.data?.error ??
                         "Failed to load detailed report."
                         : "Failed to load detailed report."
@@ -527,7 +528,7 @@ export function useGameReview({
                     throw new Error("Review save was cancelled.");
                 }
 
-                const response = await axios.post(
+                const response = await api.post(
                     `/api/games/${gameId}/review`,
                     {
                         ...data,
@@ -562,7 +563,7 @@ export function useGameReview({
 
                 console.error("SAVE GAME REVIEW ERROR:", err);
 
-                const message = axios.isAxiosError(err)
+                const message = api.isAxiosError(err)
                     ? err.response?.data?.error ??
                     "Failed to save game review."
                     : err instanceof Error
@@ -572,7 +573,7 @@ export function useGameReview({
                 setError(message);
 
                 if (
-                    axios.isAxiosError(err) &&
+                    api.isAxiosError(err) &&
                     err.response?.status === 409
                 ) {
                     setReview(null);

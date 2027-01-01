@@ -1,5 +1,7 @@
 "use client";
 
+import { apiFetch } from "@/app/clientRequests";
+import { useAccess } from "../AccessSession";
 import { memo, useContext, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useGuest } from "./guest/GuestProvider";
 import { heroes } from "../warriors/WarriorArt";
@@ -11,7 +13,7 @@ import HoverPhrases from "./HoverPhrases";
 import ChatPosition, { positionLabel } from "./ChatPosition";
 import type { BuddyReaction } from "./useToTReaction";
 import { createPortal } from "react-dom";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { ChevronLeft, ChevronRight, LoaderCircle, Maximize2, MessageCircle, Minimize2, MoveDiagonal2, RotateCcw, Send, X } from "lucide-react";
 import { ToTMascot, type DgtPalette, type MascotMood } from "./ToTMascot";
 import { useToTPlacement } from "./useToTPlacement";
@@ -52,10 +54,10 @@ export function ToT({ mood }: { mood: MascotMood }) {
   );
 }
 
-export function Buddy({ name, mood }: { name: string; mood: MascotMood }) {
+export const Buddy = memo(function Buddy({ name, mood }: { name: string; mood: MascotMood }) {
   const hero = heroes.find(item => item.name === name);
   return hero ? <span className={styles.mascot}><Warrior hero={hero} mood={mood} /></span> : <ToT mood={mood} />;
-}
+});
 
 function Callout({ name, mood, praise }: BuddyReaction & { name: BuddyName }) {
   const line = mood === "checkmate" ? "Checkmate!" : praise !== undefined ? woodpeckerPraise[name][praise] : null;
@@ -88,10 +90,11 @@ export default function ToTChat({ mood, praise }: BuddyReaction) {
     document.documentElement.style.setProperty("--tot-scale", String(size / 100));
   }, [size]);
   const path = usePathname();
+  const tab = useSearchParams().get("tab");
   const [, section, id] = path.split("/");
   const enabled = ["analysis", "games", "openings", "puzzles", "dashboard", "settings", "learn"].includes(section);
   const modal = useActiveDialog(enabled && (!guest || section === "learn"));
-  if (!enabled) return null;
+  if (!enabled || (section === "puzzles" && tab === "rush")) return null;
   if (guest) {
     const name = chatBuddyName(saved);
     const reward = modal?.querySelector('[data-tot-reward="woodpecker"]');
@@ -179,9 +182,10 @@ const Reply = memo(function Reply({ name, text }: { name: BuddyName; text: strin
 
 function Conversation({ mood, praise, gameId, modal }: BuddyReaction & { gameId?: string; modal: HTMLDialogElement | null }) {
   const saved = useBuddy();
+  const limited = useAccess()?.limited !== false;
   const [open, setOpen] = useState(false);
-  const { completed, preferences } = useBuddyProgress(open || saved === "The Eternal Pawn");
-  const name = chatBuddyName(saved, completed, preferences);
+  const { completed, hasFullAccess, preferences } = useBuddyProgress(open || saved === "The Eternal Pawn");
+  const name = buddyNames.find(b => b === availableBuddy(saved, completed, hasFullAccess, preferences)) ?? "ToT";
   const { launcher, style } = useToTPlacement();
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
@@ -241,7 +245,7 @@ function Conversation({ mood, praise, gameId, modal }: BuddyReaction & { gameId?
   }
 
   function cycle(direction: number) {
-    const choices = buddyNames.filter(buddy => availableBuddy(buddy, completed, preferences) === buddy);
+    const choices = buddyNames.filter(buddy => availableBuddy(buddy, completed, hasFullAccess, preferences) === buddy);
     selectBuddy(choices[(choices.indexOf(name) + direction + choices.length) % choices.length]);
   }
   const input = useRef<HTMLTextAreaElement>(null);
@@ -265,7 +269,7 @@ function Conversation({ mood, praise, gameId, modal }: BuddyReaction & { gameId?
     if (fen) setAttached(undefined);
     setMessages([...messages, { role: "user", content: question, fen }]);
     try {
-      const response = await fetch("/api/coach", {
+      const response = await apiFetch("/api/coach", {
         signal: controller.signal,
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -350,9 +354,9 @@ function Conversation({ mood, praise, gameId, modal }: BuddyReaction & { gameId?
           </div>
         </header>
         <div className={styles.person}>
-          <button disabled={busy} aria-label="Previous buddy" onClick={() => cycle(-1)}><ChevronLeft size={17} /></button>
+          <button disabled={limited || busy} aria-label="Previous buddy" onClick={() => cycle(-1)}><ChevronLeft size={17} /></button>
           <h2>{name}</h2>
-          <button disabled={busy} aria-label="Next buddy" onClick={() => cycle(1)}><ChevronRight size={17} /></button>
+          <button disabled={limited || busy} aria-label="Next buddy" onClick={() => cycle(1)}><ChevronRight size={17} /></button>
         </div>
         <div role="log" ref={log} className={styles.log} style={{ fontSize: textSize + "%" }}>
           {!messages.length && <>
@@ -387,6 +391,6 @@ function Conversation({ mood, praise, gameId, modal }: BuddyReaction & { gameId?
       </section>
     </>
   );
-  if (!availableBuddy(name, completed, preferences)) return null;
+  if (!availableBuddy(name, completed, hasFullAccess, preferences)) return null;
   return modal ? createPortal(chat, modal) : chat;
 }

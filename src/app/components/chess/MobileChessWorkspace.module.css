@@ -1,37 +1,46 @@
 /* The class lives on html only while this mobile workspace is mounted. */
 @media (width < 64rem) {
   .mobileGame {
-    --game-top: max(0px, env(safe-area-inset-top));
+    --game-top: env(safe-area-inset-top);
     --game-bottom: env(safe-area-inset-bottom);
-    --buddy-size: calc(44px * var(--tot-scale, 1));
-    --tools-height: max(56px, var(--buddy-size) + 4px);
+    --nav-height: 4rem;
+    --toolbar-height: 68px;
+    --controls-height: 64px;
+    --tools-height: 56px;
+    --buddy-size: clamp(36px, 44px * var(--tot-scale, 1), 48px);
+    --nav-start: max(1rem, env(safe-area-inset-left));
+    --nav-end: max(1rem, env(safe-area-inset-right));
   }
-  .mobileGame main:has(.viewport) { padding-top: 0; }
+  /* Use the same fixed brand and menu as My Games. Only focus mode hides it. */
+  .mobileGame main:has(.viewport) { padding-top: var(--nav-height); }
+  .mobileGame:has(.viewport[data-focus=true]) { --nav-height: 0px; }
   .mobileGame header:global(.cb-nav) {
-    inset: var(--game-top) auto auto env(safe-area-inset-left);
-    width: 48px;
-    height: 52px;
-    padding: 0;
-    justify-content: center;
-    background: transparent;
-    backdrop-filter: none;
-    border: none;
-    box-shadow: none;
+    top: var(--game-top);
+    height: var(--nav-height);
+    padding-inline: var(--nav-start) var(--nav-end);
   }
-  .mobileGame header:global(.cb-nav) > a { display: none; }
-  .mobileGame header:global(.cb-nav) > button { box-shadow: none; }
-  /* Keep a manually dragged launcher at the user's chosen position. */
-  .mobileGame button[popovertarget="tot-chat"]:not([style*="--tot-x"]) {
-    right: calc(2px + env(safe-area-inset-right));
-    bottom: calc(var(--game-bottom) + (var(--tools-height) - var(--buddy-size)) / 2);
+  /* Dock beside the menu and keep even a dragged buddy clear of the tabs. */
+  .mobileGame button:global(.fixed)[popovertarget="tot-chat"] {
     width: var(--buddy-size);
     height: var(--buddy-size);
-    z-index: 50;
+    z-index: 62;
+  }
+  .mobileGame button[popovertarget="tot-chat"]:not([style*="--tot-x"]) {
+    inset: calc(var(--game-top) + (var(--nav-height) - var(--buddy-size)) / 2)
+      calc(var(--nav-end) + 50px) auto auto;
+  }
+  .mobileGame:has(.viewport[data-focus=true]) button[popovertarget="tot-chat"]:not([style*="--tot-x"]) {
+    inset: calc(var(--game-top) + (var(--toolbar-height) - var(--buddy-size)) / 2) auto auto
+      calc(env(safe-area-inset-left) + 4px);
+  }
+  .mobileGame button[popovertarget="tot-chat"][style*="--tot-y"] {
+    top: min(var(--edge-y) + (100% - 2 * var(--edge-y)) * var(--tot-y),
+      100% - var(--tools-height) - var(--game-bottom) - var(--buddy-size) * (1 - var(--tot-y)));
   }
 }
 .viewport {
   width: 100%;
-  height: 100dvh;
+  height: calc(100dvh - var(--nav-height));
   padding: var(--game-top) env(safe-area-inset-right) var(--game-bottom) env(safe-area-inset-left);
   display: flex;
   flex-direction: column;
@@ -44,19 +53,33 @@
 .viewport :is(button,[role=slider]):focus-visible { outline: 2px solid var(--purple); outline-offset: -3px; }
 .viewport > .header {
   flex: none;
-  height: 52px;
+  height: var(--toolbar-height);
   display: flex;
   align-items: center;
-  padding: 0 6px 0 48px;
+  padding: 6px 10px 2px 14px;
   border-bottom: 1px solid var(--border);
 }
-.viewport[data-focus=true] > .header { padding-left: 12px; }
+.viewport[data-focus=true] > .header { padding-left: calc(var(--buddy-size) + 10px); }
 .header > button {
   flex: none;
   min-width: 42px;
   height: 44px;
   display: grid;
   place-items: center;
+}
+.header > button[aria-label="Save to My Games"] {
+  position: relative;
+  height: 38px;
+  padding: 4px 6px;
+  font-size: 11px;
+  line-height: 14px;
+  border-radius: 10px;
+}
+/* Keep the full 44px tap target around the smaller button. */
+.header > button[aria-label="Save to My Games"]::after {
+  content: "";
+  position: absolute;
+  inset: -3px 0;
 }
 .header > button:global(.cb-tool) { background: transparent; border: none; box-shadow: none; }
 .header > button[aria-pressed=true] { color: var(--primary); }
@@ -79,15 +102,17 @@
 .space {
   flex: 1;
   min-height: 0;
+  min-width: 0;
   display: grid;
   grid-template-columns: minmax(0,1fr) auto;
-  grid-template-rows: clamp(min(208px, 50%), var(--split,55%), 100% - 154px) 40px minmax(0,1fr);
+  grid-template-rows: clamp(min(208px, 50%), var(--split,72%), 100% - 154px) 40px minmax(0,1fr);
   grid-template-areas: "play play" "handle bar" "panel panel";
 }
 .play {
   grid-area: play;
   display: grid;
-  grid-template-rows: minmax(0,1fr) 48px;
+  grid-template-columns: minmax(0,1fr);
+  grid-template-rows: minmax(0,1fr) var(--controls-height);
   background: var(--background);
 }
 .stage {
@@ -126,9 +151,9 @@
   display: grid;
   align-items: center;
   justify-content: center;
-  grid-template-columns: minmax(42px,62px) minmax(44px,62px) minmax(82px,120px) minmax(44px,62px) minmax(42px,62px);
+  grid-template-columns: repeat(2,minmax(0,62px)) minmax(72px,120px) repeat(2,minmax(0,62px));
   gap: 3px;
-  padding: 0 5px;
+  padding: 0 5px 6px;
 }
 .controls button {
   display: grid;
@@ -185,44 +210,35 @@
 
 .tools {
   flex: none;
+  width: 100%;
   height: var(--tools-height);
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0,1fr);
-  padding-right: calc(var(--buddy-size) + 4px);
   border-top: 1px solid var(--border);
+  background: var(--surface);
 }
 .tools button {
   display: flex;
+  min-width: 0;
+  padding: 0;
   flex-direction: column;
   justify-content: center;
   align-items: center;
   gap: 3px;
   color: var(--muted);
-  font-size: clamp(11px,3.1vw,13px);
+  font-size: clamp(10px,3.1vw,13px);
   font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
 }
 .tools button[aria-expanded=true] {
   color: var(--primary);
   box-shadow: inset 0 2px var(--primary);
   background: color-mix(in srgb,var(--primary) 6%,transparent);
 }
-/* When no save action is pending, focus mode moves its exit into the tab bar. */
-.viewport[data-focus=true]:has(.header > button:last-child:disabled):not(:has(.error)) {
-  .header {
-    position: fixed;
-    left: env(safe-area-inset-left);
-    bottom: var(--game-bottom);
-    height: var(--tools-height);
-    padding: 0;
-    border: 0;
-  }
-  .header > :not(button[aria-pressed]) { display: none; }
-  .tools { padding-left: 42px; }
-  .tools button { font-size: clamp(10px,3vw,13px); }
-}
-
 @media (width < 360px) {
+  .viewport > .header { padding-inline: 8px; }
   .header:has([aria-label="Edit board"]) > button:not([aria-label="Save to My Games"]) {
     min-width: 35px;
     width: 35px;
@@ -232,6 +248,10 @@
   .title p { font-size: 11px; }
   .header > button:last-child { padding-inline: 5px; }
   .header > button { min-width: 40px; }
+}
+@media (height < 700px) {
+  .mobileGame { --nav-height: 52px; --toolbar-height: 60px; --controls-height: 58px; --tools-height: 48px; }
+  .space { grid-template-rows: clamp(min(208px,50%),var(--split,72%),100% - 128px) 36px minmax(0,1fr); }
 }
 @media (orientation: landscape) {
   .space {
@@ -244,10 +264,23 @@
   .bar b { display: block; }
   .viewport[data-open=false] .frame { --capture-height: 26px; }
 }
+/* Share one row on short, wide screens, between the brand and menu. */
+@media (orientation: landscape) and (width >= 640px) and (height <= 500px) {
+  .viewport[data-focus=false] > .header {
+    position: fixed;
+    z-index: 61;
+    top: var(--game-top);
+    left: calc(var(--nav-start) + 9rem);
+    right: calc(var(--nav-end) + 50px + var(--buddy-size));
+    height: var(--nav-height);
+    padding-block: 0;
+    border: none;
+  }
+}
 /* A vertical move pad frees the full height for the board on wide phones. */
-@media (orientation: landscape) and (width >= 700px) and (height <= 488px) {
-  .play { grid-template-columns: minmax(0,1fr) 72px; grid-template-rows: minmax(0,1fr); }
-  .controls { grid-template-columns: 1fr; grid-template-rows: repeat(5,minmax(0,1fr)); padding: 4px; }
+@media (orientation: landscape) and (width >= 540px) and (height <= 500px) {
+  .play { grid-template-columns: minmax(0,1fr) clamp(56px, 9vw, 72px); grid-template-rows: minmax(0,1fr); }
+  .controls { grid-template-columns: minmax(0,1fr); grid-template-rows: repeat(5,minmax(0,1fr)); padding: 4px 4px 10px; }
   .controls button { height: 100%; }
   .controls .current { font-size: 12px; white-space: normal; }
 }

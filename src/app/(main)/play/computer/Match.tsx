@@ -5,14 +5,16 @@ import { useGuest } from "@/app/components/guest/GuestProvider";
 import { useBoardPreferences } from "@/app/components/chess/BoardSettings";
 import useChessEngine from "@/app/hooks/chess/useChessEngine";
 import GameResult from "./GameResult";
-import { useGameStartSound } from "@/app/hooks/chess/useMoveSound";
 import { DEFAULT_POSITION } from "chess.js";
 import { ChevronLeft, ChevronRight, ChevronsRight } from "lucide-react";
 import ChessBoard from "@/app/components/chess/ChessBoard";
+import { playBotEndSound, playBotTimeWarning } from "@/app/hooks/chess/useMoveSound";
 import { bots, minutes } from "@/lib/bots";
 import { LiveGame, type MatchSetup } from "./liveGame";
 import LeaveGuard from "./LeaveGuard";
 import { opponent } from "./opponent";
+import ForestPortrait from "../custom/ForestPortrait";
+import { expressionFor } from "./reactions";
 import Portrait from "./Portrait";
 import BotReaction from "./BotReaction";
 
@@ -39,11 +41,10 @@ function Clock({ ms, deadline }: { ms: number; deadline?: number }) {
 }
 
 export default function Match({ setup, source, leave, rematch }: {
-  source: string;
+  source?: string;
   setup: MatchSetup & { started: number }; leave: () => void; rematch: () => void;
 }) {
   const [prefs] = useBoardPreferences(false);
-  useGameStartSound(prefs.sound ? setup.id : undefined);
   const [game] = useState(() => new LiveGame(setup, setup.started));
   useLayoutEffect(() => {
     // Next.js preserves hidden routes. Keep replay available only for this visit.
@@ -61,19 +62,10 @@ export default function Match({ setup, source, leave, rematch }: {
   }, [game, leave]);
   const [view, update] = useState(() => game.snapshot());
   const [cursor, seek] = useState<number | null>(null);
-  const destination = useRef<(() => void) | undefined>(undefined);
-  const onSaved = useCallback(() => {
-    const proceed = destination.current;
-    destination.current = undefined;
-    if (proceed) {
-      // Clear the match before Next restores this page from its navigation cache.
-      leave();
-      proceed();
-    }
-  }, [leave]);
   const engine = useRef<ReturnType<typeof opponent> | null>(null);
+  const warned = useRef(false);
   const list = useRef<HTMLDivElement>(null);
-  const bot = bots[setup.bot];
+  const bot = setup.custom ?? bots[setup.bot];
   const human = setup.side === "white" ? "w" : "b";
   const { moves, turn, result, record, deadline, paused } = view;
   const ply = cursor ?? moves.length;
@@ -88,10 +80,11 @@ export default function Match({ setup, source, leave, rematch }: {
   const act = useCallback((action: Parameters<LiveGame["act"]>[0]) => {
     if (!game.act(action, Date.now())) return false;
     const next = game.snapshot();
+    if (prefs.sound && next.result) playBotEndSound(next.record?.ending === "board");
     update(next);
     if (next.result || next.paused) seek(null);
     return true;
-  }, [game]);
+  }, [game, prefs.sound]);
 
   useEffect(() => {
     if (result) return;
@@ -101,8 +94,19 @@ export default function Match({ setup, source, leave, rematch }: {
 
   useEffect(() => {
     if (result || paused || turn === human) return;
-    return engine.current?.reply(view.fen, moves, lan => act({ lan, human: false }), () => act("engineError"));
-  }, [act, human, turn, moves, view.fen, result, paused]);
+    return engine.current?.reply(view.fen, moves, lan => act({ lan, human: false }), () => act("engineError"),
+      deadline === null ? undefined : Math.max(0, deadline - Date.now()));
+  }, [act, human, turn, moves, view.fen, result, paused, deadline]);
+
+  useEffect(() => {
+    if (result || paused || turn !== human || deadline === null || warned.current) return;
+    const timer = window.setTimeout(() => {
+      if (Date.now() >= deadline) return;
+      warned.current = true;
+      if (prefs.sound) playBotTimeWarning();
+    }, Math.max(0, deadline - Date.now() - 10_000));
+    return () => window.clearTimeout(timer);
+  }, [deadline, human, paused, prefs.sound, result, turn]);
 
   useEffect(() => {
     if (result || paused || deadline === null) return;
@@ -128,15 +132,20 @@ export default function Match({ setup, source, leave, rematch }: {
     const me = color === human;
     return <div className="flex h-11 items-center gap-1.5 text-sm sm:h-14 sm:gap-2 sm:text-base">
       {me ? <span className="grid size-8 sm:size-10 place-items-center rounded-full bg-purple/15 font-serif text-2xl">{human === "w" ? "♔" : "♚"}</span>
+        : setup.custom ? <ForestPortrait avatar={setup.custom.avatar} className="size-8 shrink-0 sm:size-10"
+            source={source} mood={expressionFor(view.reaction)} />
         : <Portrait index={setup.bot} className="size-8 sm:size-10" />}
-      <strong>{me ? "You" : bot.name}</strong>
+      <strong className="min-w-0 truncate">{me ? "You" : bot.name}</strong>
       {!me && <span className="text-sm text-muted">{bot.rating}</span>}
       {deadline === null ? <span className="ml-auto text-xs text-muted">No Timer</span> :
         <Clock ms={view.clocks[color]} deadline={!result && !paused && color === turn ? deadline : undefined} />}
       {me && canHint && <button className="rounded-lg border border-border px-2 py-1 text-xs text-primary" onClick={() => hint(hintFen === view.fen ? "" : view.fen)}>{hintFen === view.fen ? "Hide hint" : "Hint"}</button>}
-      {me && result && record && <GameResult record={record} result={result} onSaved={onSaved} leave={leave} rematch={rematch} />}
+      {me && result && record && <GameResult record={record} opponentName={bot.name} result={result} leave={leave} rematch={rematch} />}
       {me && !result && <LeaveGuard game={game} resign={proceed => {
-        if (act("resign")) destination.current = proceed;
+        if (act("resign") && proceed) {
+          leave();
+          proceed();
+        }
       }} />}
     </div>;
   }
@@ -152,11 +161,11 @@ export default function Match({ setup, source, leave, rematch }: {
       {player(human)}
     </div>
     <section className="max-lg:contents lg:mt-12 lg:min-w-0 lg:rounded-xl lg:border lg:border-border lg:bg-surface lg:p-4">
-      <div className="max-lg:-order-1 lg:mb-3"><BotReaction index={setup.bot} reaction={view.reaction} turn={playerMoves} source={source} /></div>
+      <div className="max-lg:-order-1 lg:mb-3"><BotReaction index={setup.bot} custom={setup.custom} reaction={view.reaction} turn={playerMoves} source={source} /></div>
       <div className="min-w-0 space-y-3 max-lg:rounded-xl max-lg:border max-lg:border-border max-lg:bg-surface max-lg:p-3">
         <div className="flex items-center justify-between gap-2">
           <h1 className="font-semibold capitalize">{setup.format === "untimed" ? "No Timer" : setup.format + " · " + minutes[setup.format] + " min"}</h1>
-          <span role="status" className="text-sm text-gold">{result ? result.result : paused ? "Paused" : !live ? "Replay" :
+          <span role="status" className="min-w-0 wrap-anywhere text-right text-sm text-gold">{result ? result.result : paused ? "Paused" : !live ? "Replay" :
             (turn === human ? "Your turn" : bot.name + " is thinking…") + (view.check ? " · Check" : "")}</span>
         </div>
         {paused && <div className="grid gap-2 text-sm">
@@ -169,7 +178,7 @@ export default function Match({ setup, source, leave, rematch }: {
             <h2 className="text-sm font-semibold">Move history</h2>}
         </div>
         <div className="overflow-hidden rounded-lg border border-border">
-          <div className="grid grid-cols-[2rem_1fr_1fr] bg-background/60 py-2 text-center text-xs font-semibold">
+          <div className="grid grid-cols-[2rem_minmax(0,1fr)_minmax(0,1fr)] wrap-anywhere bg-background/60 py-2 text-center text-xs font-semibold">
             <span className="text-muted">#</span>
             <span>White · {human === "w" ? "You" : bot.name}</span>
             <span>Black · {human === "b" ? "You" : bot.name}</span>

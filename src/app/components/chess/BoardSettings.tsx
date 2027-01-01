@@ -93,8 +93,8 @@ export function useBoardPreferences(mobile: boolean) {
 }
 
 export function BoardSettings({
-  value,
-  update,
+  value: saved,
+  update: commit,
   mobile = false,
   analysis = false,
 }: {
@@ -104,11 +104,23 @@ export function BoardSettings({
   analysis?: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const { matchBoard, setMatchBoard, boardTheme, setBoardTheme, pieceTheme, setPieceTheme, standardTheme, standardMatch } = useTheme();
-  const previousMatch = useRef(false);
-  const previousChapter = useRef(boardTheme);
-  const previousPieces = useRef(pieceTheme);
-  const [last, setLast] = useState<Preferences>(defaults);
+  const theme = useTheme();
+  const [value, update] = useState(saved);
+  const [matchBoard, setMatchBoard] = useState(theme.standardMatch);
+  const [restoreBoard, setRestoreBoard] = useState(false);
+  const [restorePieces, setRestorePieces] = useState(false);
+  const boardTheme = restoreBoard ? undefined : theme.boardTheme;
+  const pieceTheme = restorePieces ? undefined : theme.pieceTheme;
+
+  function applySettings() {
+    if (value !== saved) commit(value);
+    if (!analysis) {
+      if (restoreBoard) theme.setBoardTheme();
+      if (restorePieces) theme.setPieceTheme();
+      if (matchBoard !== theme.standardMatch) theme.setMatchBoard(matchBoard);
+    }
+    dialog.current?.close();
+  }
   return (
     <>
       <button
@@ -117,10 +129,10 @@ export function BoardSettings({
         aria-label="Board settings"
         title="Board settings"
         onClick={() => {
-          setLast(value);
-          previousMatch.current = standardMatch;
-          previousChapter.current = boardTheme;
-          previousPieces.current = pieceTheme;
+          update(saved);
+          setMatchBoard(theme.standardMatch);
+          setRestoreBoard(false);
+          setRestorePieces(false);
           dialog.current?.showModal();
         }}
       >
@@ -175,15 +187,15 @@ export function BoardSettings({
         {boardTheme && (
           <div className="mb-4 rounded-xl bg-background p-3 text-sm">
             <strong className="text-gold">{boardTheme.name} board</strong>
-            <button type="button" className="mt-2 block font-medium underline" onClick={() => setBoardTheme()}>
-              Restore {standardTheme.name} board settings
+            <button type="button" className="mt-2 block font-medium underline" onClick={() => setRestoreBoard(true)}>
+              Restore {theme.standardTheme.name} and my board settings
             </button>
           </div>
         )}
         {pieceTheme && (
           <div className="mb-4 rounded-xl bg-background p-3 text-sm">
             <strong className="text-gold">{pieceTheme.name} pieces</strong>
-            <button type="button" className="mt-2 block font-medium underline" onClick={() => setPieceTheme()}>
+            <button type="button" className="mt-2 block font-medium underline" onClick={() => setRestorePieces(true)}>
               Restore my standard pieces
             </button>
           </div>
@@ -265,8 +277,8 @@ export function BoardSettings({
         <div className="mt-4 flex justify-between gap-2 text-sm">
           <button type="button" onClick={() => {
             if (!analysis) {
-              setBoardTheme();
-              setPieceTheme();
+              setRestoreBoard(true);
+              setRestorePieces(true);
               setMatchBoard(true);
             }
             const reset = mobile ? mobileDefaults : defaults;
@@ -284,20 +296,14 @@ export function BoardSettings({
           </button>
           <button
             type="button"
-            onClick={() => {
-              update(last);
-              setMatchBoard(previousMatch.current);
-              setBoardTheme(previousChapter.current);
-              setPieceTheme(previousPieces.current);
-              dialog.current?.close();
-            }}
+            onClick={() => dialog.current?.close()}
           >
             Cancel
           </button>
           <button
             type="button"
             className="rounded-lg bg-gold px-5 py-3 font-semibold text-primary-foreground"
-            onClick={() => dialog.current?.close()}
+            onClick={applySettings}
           >
             Done
           </button>

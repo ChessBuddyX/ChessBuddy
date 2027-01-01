@@ -1,3 +1,4 @@
+import { apiFetch } from "@/app/clientRequests";
 import type { OpeningAIAnalysis } from "@/backend/ai/openingAnalysis-validation";
 import type { EngineAnalysisState } from "@/types/engine";
 
@@ -57,7 +58,7 @@ export default async function requestOpeningAnalysis({
     popularMoves: popularMoves.slice(0, 10),
   };
 
-  const response = await fetch("/api/openings/explain", {
+  const response = await apiFetch("/api/openings/explain", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",

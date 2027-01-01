@@ -6,7 +6,7 @@ const { createElement } = require("react");
 const { renderToStaticMarkup } = require("react-dom/server");
 const { LEVEL_SIZE, housesSolved } = require("../src/backend/lib/training/personal.ts");
 const { chapters, levels, levelRewards } = require("../src/app/components/puzzles/village.ts");
-const catalog = require("../src/backend/lib/puzzles/village.json");
+const { practiceCatalog: catalog } = require("../src/backend/lib/puzzles/practiceCatalog.ts");
 
 require.extensions[".css"] = (module) => { module.exports = { art: "art" }; };
 const { PuzzleHouseArt, states } = require("../src/app/components/puzzles/PuzzleHouseArt.tsx");
@@ -23,6 +23,8 @@ test("each level earns one card, each chapter one badge and the last house a sin
   assert.equal(LEVEL_SIZE, 10);
   assert.equal(levels.length, 26);
   assert.equal(catalog.length, levels.length * LEVEL_SIZE);
+  assert.equal(catalog[0].id, "0vTXD");
+  assert.equal(catalog.at(-1).id, "05MGM");
   assert.deepEqual(chapters.map(c => levels.filter(l => l.chapter === c).length), [6, 6, 6, 7, 1]);
   const rewards = levels.flatMap(levelRewards);
   assert.deepEqual(rewards.filter(r => r.kind === "card").map(r => r.level), levels);
@@ -78,9 +80,9 @@ test("the traveling pawn changes at each chapter entrance and promotes only afte
   }
 });
 
-test("all fourteen selectable piece sets render both colors without chapter rewards", () => {
+test("all twenty selectable piece sets render both colors without chapter rewards", () => {
   const names = new Set(sets.map(set => set.name));
-  assert.equal(names.size, 14);
+  assert.equal(names.size, 20);
   assert.ok(!names.has("Cathedral") && !names.has("Nordic"));
   for (const set of sets) {
     const pieces = piecesFor(set);
@@ -150,9 +152,12 @@ test("the collection survives queue rollover and includes the completed final qu
 test("settings render standard choices while chapter access is pending", () => {
   const SettingsPage = require("../src/app/(main)/settings/page.tsx").default;
   const html = renderToStaticMarkup(createElement(SettingsPage));
-  assert.match(html, /aria-label="Appearance"/);
-  for (const name of ["Themes", "Chess pieces", "Chessboards"]) {
-    assert.ok(html.includes("<strong>" + name + "</strong>"));
+  assert.match(html, />Standard themes<\/div>/);
+  assert.match(html, />Piece sets<\/div>/);
+  for (const theme of chapterThemes) {
+    const options = html.match(new RegExp('role="menuitemradio" value="' + theme.name + '"[^>]*>', 'g'));
+    assert.equal(options.length, 2);
+    for (const option of options) assert.match(option, /disabled=""/);
   }
   assert.match(html, /Standard pieces/);
   assert.match(html, /Default board/);
@@ -207,6 +212,9 @@ test("a fresh queue introduces the level once and a confirmed tenth solve unlock
   const Review = require("../src/backend/models/GameReview.ts").default;
   require("../src/backend/lib/mongodb.ts").connectDB = async () => {};
   require("../src/backend/lib/auth/withAuth.ts").withAuth = handler => handler;
+  const User = require("../src/backend/models/User.ts").default;
+  User.findById = () => query({ trialDays: [] });
+  User.updateOne = async () => ({ matchedCount: 1 });
   const { GET } = require("../src/app/api/puzzles/next/route.ts");
   const { POST } = require("../src/app/api/puzzles/[puzzleId]/complete/route.ts");
   const user = { userId: String(new Types.ObjectId()) };
@@ -235,6 +243,7 @@ test("a fresh queue introduces the level once and a confirmed tenth solve unlock
     return { modifiedCount: 1 };
   };
   const visit = async (level = 0) => (await GET({ nextUrl: new URL("https://example.test/?level=" + level) }, user)).json();
+  assert.equal((await visit(27)).message, "Invalid level");
   assert.equal((await visit()).newLevel, true);
   assert.equal((await visit()).newLevel, false);
   const preview = await visit(7);

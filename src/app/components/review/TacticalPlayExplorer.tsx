@@ -1,6 +1,7 @@
 
 "use client";
 
+import OriginMenu from "@/app/components/OriginMenu";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Chess } from "chess.js";
@@ -287,13 +288,10 @@ export default function TacticalPlayExplorer({
 
           {motifs.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              <label htmlFor={"motifs-" + color}>Filter by motif</label>
-              <select id={"motifs-" + color} value={motif}
-                onChange={(e) => { setMotif(e.target.value as TacticalMotif | ""); setSelectedIndex(-1); }}
-                className="rounded-lg border border-border bg-surface-elevated p-2">
-                <option value="">All motifs and other moves</option>
-                {motifs.map((kind) => <option value={kind} key={kind}>{MOTIF_LABELS[kind]}</option>)}
-              </select>
+              <span>Filter by motif</span>
+              <OriginMenu<TacticalMotif | ""> label="Filter by motif" value={motif} options={["", ...motifs]}
+                format={kind => kind ? MOTIF_LABELS[kind] : "All motifs and other moves"}
+                onSelect={kind => { setMotif(kind); setSelectedIndex(-1); }} />
               <span className="text-muted">{visible.size} of {events.length} decisions</span>
             </div>
           )}

@@ -1,0 +1,71 @@
+.stage { position: relative; }
+.skeleton {
+  --placeholder: color-mix(in srgb, var(--foreground) 10%, transparent);
+  pointer-events: none;
+  user-select: none;
+}
+.skeleton :where(div:empty) {
+  background: var(--placeholder);
+  border-radius: .625rem;
+}
+.card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1rem;
+  background: var(--neo-base);
+  box-shadow: var(--neo-small);
+}
+.skeleton .checks {
+  background: conic-gradient(var(--placeholder) 25%, transparent 0 50%, var(--placeholder) 0 75%, transparent 0) 0 0 / 25% 25%,
+    color-mix(in srgb, var(--foreground) 5%, transparent);
+}
+.map {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-evenly;
+  width: min(90%, 29rem);
+  margin-inline: auto;
+}
+.map > div { width: min(36%, 13dvh, 9rem); }
+.rush {
+  display: grid;
+  align-content: center;
+  gap: 1rem;
+  margin: auto;
+  max-width: 59rem;
+  min-height: var(--puzzle-room, 100dvh);
+  padding: 12px clamp(12px, 2vw, 24px);
+}
+@media (width < 49rem) {
+  .rush { max-width: 34rem; }
+}
+@media (height < 39rem) and (width >= 30rem) {
+  .rush:has(> :nth-child(2)) { grid-template-columns: 1.18fr 1fr; }
+  .rush > div { gap: 8px; }
+  .rush > div:nth-child(2) { grid-template-columns: 1fr; }
+}
+
+.leaving {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+  animation: dissolve 380ms ease-in-out both;
+}
+.entering { animation: dissolve 380ms ease-in-out reverse both; }
+@keyframes dissolve { to { opacity: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .second { --stagger: 65ms; }
+  .third { --stagger: 130ms; }
+  .skeleton :where(div:empty) {
+    animation: breathe 1.6s ease-in-out var(--stagger, 0ms) infinite alternate both;
+  }
+  @keyframes breathe {
+    from { opacity: .48; }
+    to { opacity: 1; }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .leaving, .entering { animation-duration: 1ms; }
+}

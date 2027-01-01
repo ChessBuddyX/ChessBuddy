@@ -1,8 +1,11 @@
 
 "use client";
 
-import { Suspense, useRef, useState, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { installButtonGuard } from "./buttonGuard";
+import { onClientRequest } from "./clientRequests";
 import { ReviewManagerProvider } from "@/app/providers/ReviewManagerProvider";
+import { AccessSession } from "./AccessSession";
 import { ThemeSession } from "./useTheme";
 import { ToTReactionContext, type BuddyReaction } from "./components/useToTReaction";
 import ToTChat from "./components/ToTChat";
@@ -20,6 +23,7 @@ export default function Providers({
 }) {
   const [reaction, setReaction] = useState<BuddyReaction>({ mood: "idle" });
   const askBuddy = useRef<AskLearnQuestion | null>(null);
+  useEffect(() => installButtonGuard(onClientRequest), []);
   const { guest } = useGuest();
   useBoardAudio();
   return (
@@ -29,6 +33,7 @@ export default function Providers({
           {children}
         </ToTReactionContext.Provider>
         <Suspense fallback={null}>
+          <AccessSession />
           <ThemeSession key={String(guest)} />
           {!guest && <><Presence /><DeveloperShortcut /></>}
           {(!guest || simulationKey) && <SimulationBanner />}

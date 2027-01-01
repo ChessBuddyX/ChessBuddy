@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" role="img" aria-labelledby="title">
+  <title id="title">Renga, the storm warden</title>
+  <defs>
+    <path id="spark" d="M0-22Q2-3 15 0Q2 3 0 22Q-2 3-15 0Q-2-3 0-22Z" fill="#ffec8a" stroke-width="3"/>
+    <linearGradient id="fur" x2=".35" y2="1"><stop stop-color="#96bdde"/><stop offset=".45" stop-color="#5675ac"/><stop offset="1" stop-color="#29355e"/></linearGradient>
+    <linearGradient id="bolt" x2=".45" y2="1"><stop stop-color="#d2ffff"/><stop offset="1" stop-color="#40c5ff"/></linearGradient>
+    <linearGradient id="steel" x2=".45" y2="1"><stop stop-color="#52739a"/><stop offset=".65" stop-color="#242d50"/><stop offset="1" stop-color="#15162b"/></linearGradient>
+    <g id="ear">
+      <path d="M82 155Q50 73 63 20L98 44L105 30Q150 80 153 113Z" fill="url(#fur)"/>
+      <path d="M92 116L79 52L118 89L124 81L130 117Z" fill="#292046" stroke-width="4"/>
+      <path d="M94 125L90 89L113 108L110 94L124 114" fill="#ed819a" stroke="none"/>
+    </g>
+    <g id="eye">
+      <path d="M108 157L172 179Q122 220 108 157Z" fill="#91f4ff"/>
+      <path d="M141 171L154 174L147 192Z" fill="#111627" stroke-width="4"/>
+      <path d="M112 141L165 164" stroke-width="8"/>
+    </g>
+    <g id="armor">
+      <path d="M163 275L123 251Q67 226 42 311L70 310L54 334Q124 372 161 334Z" fill="url(#steel)"/>
+      <path d="M54 292L101 269L135 284L122 303L94 292L43 311" fill="#3478ab"/>
+      <path d="M67 322L103 311L124 318L117 342" fill="none" stroke="#789bc7" stroke-width="5"/>
+      <circle cx="106" cy="281" r="6" fill="#ffe8a1" stroke-width="4"/>
+      <path d="M152 305Q125 300 113 337Q116 362 151 368L196 353L189 329Z" fill="#accee9"/>
+      <path d="M135 344L129 353M149 351L145 361" stroke-width="4"/>
+      <path d="M183 305L154 355L181 361L209 318Z" fill="#263052"/>
+    </g>
+  </defs>
+  <g stroke="#10172b" stroke-width="6" stroke-linejoin="round" stroke-linecap="round">
+    <g class="extra">
+      <path d="M252 321Q312 276 382 240L364 280L390 275L348 330L375 328Q308 390 223 358Z" fill="url(#fur)"/>
+      <path d="M338 294L356 295L329 325L333 307L313 316Z" fill="#91fafa" stroke="none"/>
+    </g>
+    <g class="second">
+      <path d="M97 240L18 163L24 205L10 195L53 278Z" fill="url(#bolt)"/>
+      <path d="M30 202L87 264" stroke="#607ed5"/>
+      <path d="M49 252L105 212L121 237L67 273Z" fill="#394564"/>
+    </g>
+    <path d="M114 209L283 212L310 358L248 375L141 375L102 347Z" fill="url(#steel)"/>
+    <path d="M140 288L200 330L268 272L247 333L198 364L132 323Z" fill="#3ca5c8"/>
+    <path d="M87 232Q100 303 198 311Q303 300 315 225Z" fill="#1c3056"/>
+    <use href="#ear"/><use href="#ear" transform="translate(400) scale(-1 1)"/>
+    <path d="M82 140Q87 79 166 75L190 47L203 64L233 42L240 73Q315 87 319 143L356 121L343 165L373 166L339 204L359 219L298 239L312 256L242 254L200 285L158 254L84 257L99 238L41 219L61 203L28 166L58 163L46 119Z" fill="url(#fur)"/>
+    <path d="M58 178L118 197L105 207L155 202Q201 175 245 202L295 207L282 197L342 177L312 216L331 216L274 230L283 242L229 240L200 269L171 240L117 242L126 230L69 216L88 214Z" fill="#e1f3ff" stroke="none"/>
+    <path d="M94 123Q169 141 182 187L124 159L74 156L97 143ZM306 123Q231 141 218 187L276 159L326 156L303 143Z" fill="#1b2345" stroke="none"/>
+    <path d="M81 133Q212 88 321 132L301 93Q198 63 99 97Z" fill="#273052"/>
+    <path d="M143 91L185 75L252 87L245 120L198 129L150 121Z" fill="url(#bolt)"/>
+    <path d="M215 83L177 104L195 108L185 123L223 98L206 96Z" fill="#1a325e" stroke="none"/>
+    <path d="M183 203Q201 196 217 203Q213 216 200 219Q187 216 183 203Z" fill="#273252" stroke-width="4"/>
+    <path d="M269 133L254 149L267 149L249 172" stroke="#57f2ff" fill="none" stroke-width="5"/>
+    <g class="neutral">
+      <use href="#eye"/><use href="#eye" transform="translate(400) scale(-1 1)"/>
+      <path d="M164 225Q211 235 237 222L224 241L217 230" fill="white" stroke-width="5"/>
+    </g>
+    <g id="expression"/>
+    <path d="M93 242L179 267L202 284L257 257L298 239L283 280L201 318L121 280Z" fill="#415a8d"/>
+    <path d="M109 256L158 275M274 263L212 296" fill="none" stroke="#93c6ff"/>
+    <g class="gesture"><use href="#armor"/></g>
+    <use href="#armor" transform="translate(400) scale(-1 1)"/>
+    <path d="M193 303L222 303L203 328L222 328L180 372L191 341L174 341Z" fill="url(#bolt)" stroke-width="5"/>
+    <path d="M345 74L352 53L364 65L383 41L374 82L356 72L345 99Z" fill="#6deaff" stroke-width="4"/>
+  </g>
+</svg>

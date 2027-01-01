@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import {
-  Activity, Check, ChevronLeft, ChevronRight, CodeXml, Crown, Download, Pause, Play, RefreshCw,
+  Activity, Check, ChevronLeft, ChevronRight, CodeXml, Download, Pause, Play, RefreshCw,
   Radio, Search, ShieldCheck, UserRound, UserRoundPlus, Users, X,
 } from "lucide-react";
 import { isDeveloper, userRoles, type DeveloperRole, type UserRole } from "@/types/user";
+import { useConfirmation } from "@/app/components/ActionDialog";
 import Avatar from "../../Avatar";
 import {
   areas, labels, pageSize, sorts, statuses, type Directory, type DirectoryAccount as Account, type Filters,
@@ -13,7 +14,7 @@ import {
 import c from "../console.module.css";
 import s from "./users.module.css";
 
-const icons = { user: UserRound, member: Crown, dev: CodeXml, admin: ShieldCheck };
+const icons = { user: UserRound, member: UserRound, dev: CodeXml, admin: ShieldCheck };
 const date = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 const number = new Intl.NumberFormat("en-US");
 const online = (a: Account) => a.area !== "Offline";
@@ -45,12 +46,41 @@ function Presence({ account }: { account: Account }) {
   return <span className={s.presence} data-online={online(account)}>{account.area}</span>;
 }
 
-function Profile({ account, now, admin, owner, close, save, busy, pending, error }: {
-  owner: string; busy: boolean; pending?: boolean; error: string;
+const DirectoryRows = memo(function DirectoryRows({ rows, owner, now, live, open }: {
+  rows: Directory["rows"]; owner: string; now: number; live: boolean; open: (id: string) => void;
+}) {
+  return <tbody>
+    {rows.map(a => <tr key={a.id}>
+      <td><button aria-label={"View " + a.username} onClick={() => open(a.id)}><Identity account={a} owner={owner} /></button></td>
+      <td><Role role={a.role} /></td>
+      <td><Presence account={a} /></td>
+      <td>{number.format(a.rating)}</td><td>{date.format(a.joined)}</td>
+      {!live && <td>{lastSeen(a, now)}</td>}
+      <td><ChevronRight size={16} /></td>
+    </tr>)}
+  </tbody>;
+});
+
+function Profile({ account, now, admin, owner, close, save, busy, pending, error, preview }: {
+  owner: string; busy: boolean; pending?: boolean; error: string; preview: boolean;
   account: Account; now: number; admin: boolean; close: () => void; save: (role: UserRole) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [role, select] = useState(account.role);
+  const { requestConfirmation, confirmation } = useConfirmation();
+  function changeRole() {
+    if (busy || role === account.role) return;
+    if (preview) return save(role);
+    const effect = isDeveloper(account.role)
+      ? "This ends their developer session and any simulation." +
+        (isDeveloper(role) ? "" : " It also removes their developer passkey registration.")
+      : isDeveloper(role) ? "They’ll need to enroll a passkey to open the developer console." : "This changes their real account.";
+    requestConfirmation({
+      title: "Change role?", icon: ShieldCheck, subject: account.username,
+      message: "Change from " + labels[account.role] + " to " + labels[role] + "? " + effect,
+      action: "Change role", onConfirm: () => save(role),
+    });
+  }
   useEffect(() => {
     const el = dialog.current!;
     el.showModal();
@@ -77,7 +107,7 @@ function Profile({ account, now, admin, owner, close, save, busy, pending, error
       </dl>
       {admin && account.id !== owner ? <form className={s.editor} onSubmit={e => {
         e.preventDefault();
-        if (role !== account.role) save(role);
+        changeRole();
       }}>
         <label>Account role
           <select value={role} onChange={e => select(e.target.value as UserRole)}>
@@ -90,6 +120,7 @@ function Profile({ account, now, admin, owner, close, save, busy, pending, error
       </form> : <p>{admin ? "You can’t change your own role." : "Read-only profile"}</p>}
       {error && <p role="alert" className={s.error}>{error}</p>}
     </div>
+    {confirmation}
   </dialog>;
 }
 
@@ -115,6 +146,10 @@ export default function DirectoryView({ data, filters, setFilters, preview, refr
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const openAccount = useCallback((id: string) => {
+    setSelected(id);
+    setError("");
+  }, []);
   const admin = viewer === "admin";
   const current = rows.find(a => a.id === selected);
   const metrics = [
@@ -129,7 +164,8 @@ export default function DirectoryView({ data, filters, setFilters, preview, refr
   const filtered = query || role || status;
 
   function update(change: Partial<Filters>) {
-    setFilters({ ...filters, page: 0, ...change });
+    const next = { ...filters, page: 0, ...change };
+    if ((Object.keys(next) as (keyof Filters)[]).some(key => next[key] !== filters[key])) setFilters(next);
     setError("");
     setSelected("");
     setNotice("");
@@ -157,13 +193,6 @@ export default function DirectoryView({ data, filters, setFilters, preview, refr
 
   async function change(account: Account, role: UserRole) {
     if (!admin || busy || pending || owner === account.id) return;
-    if (!preview) {
-      const effect = isDeveloper(account.role)
-        ? "This ends their developer session and any simulation." +
-          (isDeveloper(role) ? "" : " It also removes their developer passkey registration.")
-        : isDeveloper(role) ? "They’ll need to enroll a passkey to open the developer console." : "This changes their real account.";
-      if (!window.confirm("Change " + account.username + " from " + labels[account.role] + " to " + labels[role] + "?\n\n" + effect)) return;
-    }
     setBusy(true);
     setError("");
     try {
@@ -247,16 +276,7 @@ export default function DirectoryView({ data, filters, setFilters, preview, refr
           <th>User</th><th>Role</th><th>Activity</th><th>Puzzle rating</th><th>Joined</th>
           {!live && <th>Last seen</th>}<th aria-label="Profile" />
         </tr></thead>
-        <tbody>
-          {rows.map(a => <tr key={a.id}>
-            <td><button aria-label={"View " + a.username} onClick={() => { setSelected(a.id); setError(""); }}><Identity account={a} owner={owner} /></button></td>
-            <td><Role role={a.role} /></td>
-            <td><Presence account={a} /></td>
-            <td>{number.format(a.rating)}</td><td>{date.format(a.joined)}</td>
-            {!live && <td>{lastSeen(a, now)}</td>}
-            <td><ChevronRight size={16} /></td>
-          </tr>)}
-        </tbody>
+        <DirectoryRows rows={rows} owner={owner} now={now} live={live} open={openAccount} />
       </table>
       {!count && <p className={s.empty}>{filtered ? "No matching users." : "No users online."}</p>}
       <footer className={s.footer}>
@@ -267,7 +287,7 @@ export default function DirectoryView({ data, filters, setFilters, preview, refr
         <button className={c.secondary} aria-label="Next page" disabled={index + 1 >= pages} onClick={() => update({ page: index + 1 })}><ChevronRight size={16} /></button>
       </footer>
     </section>
-    {current && <Profile key={current.id + current.role} account={current} admin={admin} now={now} owner={owner}
+    {current && <Profile key={current.id + current.role} account={current} admin={admin} now={now} owner={owner} preview={!!preview}
       busy={busy} pending={pending} error={error} save={role => change(current, role)} close={() => { setSelected(""); setError(""); }} />}
   </>;
 }

@@ -1,7 +1,8 @@
+import { FREE_WEAKNESS_MOVES } from "@/types/access";
 import { replayLine } from "../game-review/analysis/tactical-play/motifs";
 import { CLASSIFICATIONS, PHASES, type ClassificationCounts, type TacticalEventType, type TacticalMotif } from "@/types/game-review";
 import type { PersonalSolve } from "@/types/puzzle";
-import { indicators, motifCounts, outcomes, performanceStats, recordPerformance, resultFor, type ReviewedGame } from "./performance";
+import { indicators, isPlayerPly, motifCounts, outcomes, performanceStats, recordPerformance, resultFor, type ReviewedGame } from "./performance";
 import { tactics } from "./personal";
 
 const DAY = 86_400_000;
@@ -39,6 +40,16 @@ function summarize({ weighted, moves, errors, games, gameId, wins, draws, losses
 }
 
 export type Period = 9 | 30 | 90;
+
+type DailyTrend = {
+  date: string;
+  accuracy: number | null;
+  tactics: number | null;
+  opportunities: number;
+  missed: number;
+  games?: number;
+  errors?: number;
+};
 
 // A review can occur in several overlapping dashboard windows.
 const notationCache = new WeakMap<object, { played: string; best: string }>();
@@ -189,7 +200,8 @@ function summarizePeriod(reviews: ReviewedGame[], solves: PersonalSolve[], days:
         const moments = new Map(review.criticalMoments?.filter(m => m.sideToMove === side).map(m => [m.nodeId, m.fen]));
         const seen = new Set<string>();
         for (const move of review.moves ?? []) {
-          if (move.phase !== "opening" || !["mistake", "blunder"].includes(move.classification)) continue;
+          if (move.phase !== "opening" || !isPlayerPly(review, move.ply, side)) continue;
+          if (!["mistake", "blunder"].includes(move.classification)) continue;
           const fen = moments.get(move.nodeId);
           const nodeId = move.ply === 1 ? "root" : review.moves[move.ply - 2]?.nodeId;
           if (!fen || !nodeId) continue;
@@ -235,7 +247,7 @@ function summarizePeriod(reviews: ReviewedGame[], solves: PersonalSolve[], days:
     ...performance,
     personalSolved: personal.length,
     firstTry: personal.filter((solve) => solve.attempts === 1 && solve.hints === 0).length,
-    daily: daily.map(({ scores, errors, opportunities, missed }, i) => ({
+    daily: daily.map(({ scores, errors, opportunities, missed }, i): DailyTrend => ({
       date: new Date(start + i * DAY).toISOString().slice(0, 10),
       games: scores.length, accuracy: average(scores), errors, opportunities, missed,
       tactics: opportunities ? Math.round(1000 * (opportunities - missed) / opportunities) / 10 : null,
@@ -271,4 +283,29 @@ export function buildInsights(reviews: ReviewedGame[], solves: PersonalSolve[], 
   };
 }
 
-export type Insights = ReturnType<typeof buildInsights>;
+export type Insights = ReturnType<typeof buildInsights> & {
+  patternPreviews?: Partial<Record<TacticalMotif, Opportunity[]>>;
+};
+
+export function restrictInsights(report: Insights) {
+  report.indicators.radar = [];
+  report.prior.radar = [];
+  report.phases = [];
+  // The Activity Map and summary cards retain their own counts.
+  for (const day of report.daily) {
+    delete day.games;
+    delete day.errors;
+  }
+  // A pattern's first moves may fall outside the preview of its parent category.
+  const previews: NonNullable<Insights["patternPreviews"]> = {};
+  for (const category of report.tactics) {
+    for (const event of category.events) {
+      for (const kind of event.motifs) {
+        const moves = previews[kind] ??= [];
+        if (moves.length < FREE_WEAKNESS_MOVES) moves.push(event);
+      }
+    }
+    category.events = category.events.slice(0, FREE_WEAKNESS_MOVES);
+  }
+  report.patternPreviews = previews;
+}

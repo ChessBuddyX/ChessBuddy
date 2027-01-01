@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Chess } from "chess.js";
 import {
   ArrowUpRight, BookOpen, ChevronLeft, ChevronRight, Crosshair,
-  Lightbulb, Swords,
+  Lightbulb, LockKeyhole, Swords,
 } from "lucide-react";
 import type { OpeningSummary, OpeningTraitScores } from "@/backend/lib/openings/openingCatalog";
 import type { BestAgainstRecommendation } from "@/backend/lib/openings/openingInsights";
@@ -70,6 +70,20 @@ export function TraitBars({ traits }: { traits: OpeningTraitScores }) {
       <div className={css.track}><span style={{ width: traits[axis] + "%" }} /></div>
     </div>)}
   </div>;
+}
+
+export function LockedOpening({ name, pending }: { name: string; pending: boolean }) {
+  if (pending) return <article className={css.card} aria-busy="true">
+    <h3>{name}</h3>
+    <div className="flex-1 animate-pulse rounded-2xl bg-background/50 py-10" />
+  </article>;
+  return <article className={css.card} aria-label={name + ", locked"}>
+    <h3>{name}</h3>
+    <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-2xl bg-background/50 py-10 text-muted">
+      <LockKeyhole size={24} />
+      <strong>Opening locked</strong>
+    </div>
+  </article>;
 }
 
 export function OpeningCard({ opening, trapCount }: { opening: OpeningSummary; trapCount: number }) {

@@ -1,4 +1,8 @@
 
+import { practiceAllowed } from "@/types/access";
+import { getAccess } from "@/backend/lib/access";
+import { getPuzzleDateKey } from "@/backend/lib/puzzles/puzzleApi";
+import Progress from "@/backend/models/UserPuzzleProgress";
 import { NextResponse } from "next/server";
 import mongoose, { type QueryFilter } from "mongoose";
 
@@ -50,6 +54,16 @@ export const GET = withAuth<[RouteContext]>(
         { success: false, message: "Puzzle not found" },
         { status: 404 },
       );
+    }
+
+    const { remaining } = await getAccess(user);
+    if (remaining && puzzle.dailyKey !== getPuzzleDateKey()) {
+      const progress = await Progress.findOne({ userId: user.userId }).select("practiceQueue").lean();
+      const queue = progress?.practiceQueue;
+      const index = queue?.puzzleIds.findIndex(id => String(id) === String(puzzle._id)) ?? -1;
+      if (!queue || index < 0 || !practiceAllowed(index, queue.completedPuzzleIds.length, remaining.practice)) {
+        return NextResponse.json({ message: "This practice puzzle is locked." }, { status: 403 });
+      }
     }
 
     return NextResponse.json({

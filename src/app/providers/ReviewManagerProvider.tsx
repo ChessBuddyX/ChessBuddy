@@ -13,6 +13,8 @@ import Link from "next/link";
 import { ArrowRight, BadgeCheck } from "lucide-react";
 import toast, { Toaster } from "react-hot-toast";
 import styles from "./ReviewToast.module.css";
+import { invalidateDashboard } from "../accountRequests";
+import { listenForGameDeletions } from "../gameDeletion";
 
 import {
     reviewManager,
@@ -98,12 +100,15 @@ export function ReviewManagerProvider({
         getServerSnapshot,
     );
 
+    useEffect(listenForGameDeletions, []);
+
     useEffect(() => {
         let previous = getSnapshot();
         return subscribe(() => {
             const current = getSnapshot();
             for (const job of current) {
                 if (job.status !== "completed" || previous.includes(job)) continue;
+                invalidateDashboard();
                 const moves = job.progress.totalMoves;
                 toast.custom(notification => (
                     <div {...notification.ariaProps} className={styles.toast} data-visible={notification.visible}>
@@ -118,7 +123,7 @@ export function ReviewManagerProvider({
                             View review <ArrowRight size={15} aria-hidden />
                         </Link>
                     </div>
-                ), { duration: 3000 });
+                ), { id: "review-" + job.gameId, duration: 3000 });
             }
             previous = current;
         });

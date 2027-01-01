@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import AuthForm from "@/app/components/auth/AuthForm";
+import AuthPageForm from "@/app/components/auth/AuthPageForm";
 import AuthLayout from "@/app/components/auth/AuthLayout";
 
 export const metadata: Metadata = {
@@ -8,10 +8,10 @@ export const metadata: Metadata = {
   description: "Log in to your ChessBuddy account.",
 };
 
-export default function LoginPage() {
+export default function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
-    <AuthLayout mode="login">
-      <AuthForm mode="login" />
+    <AuthLayout>
+      <AuthPageForm mode="login" searchParams={searchParams} />
     </AuthLayout>
   );
 }

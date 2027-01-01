@@ -14,7 +14,6 @@ html:has(.dashboard) {
   }
   .dashboard > header { margin-bottom: 6px; }
   .dashboard .dashboard-mobile { margin-bottom: 12px; }
-  .dashboard :is(section, details) { scroll-margin-top: 8.25rem; }
   .dashboard :is(button, select, summary, a) { min-height: 44px; }
   .dashboard select { font-size: 1rem; padding-inline: 8px; }
   .dashboard a:not([class*="grid"]) { display: flex; align-items: center; }
@@ -38,9 +37,4 @@ html:has(.dashboard) {
   .review-toggle { text-transform: capitalize; }
   .dashboard .trend-plot { min-height: 9rem; margin: 2rem 12px 3rem 56px; white-space: nowrap; }
   .dashboard button.size-10 { width: 44px; }
-  .dashboard [aria-label="Graph metric"] { width: 100%; }
-}
-@media (width < 64rem) and (height < 500px) {
-  .dashboard .dashboard-mobile { position: static; }
-  .dashboard :is(section, details) { scroll-margin-top: 4.5rem; }
 }

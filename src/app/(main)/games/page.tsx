@@ -1,16 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { ArrowRight, LoaderCircle, Trash2 } from "lucide-react";
-import axios from "axios";
+import { useAppRouter } from "@/app/useAppRouter";
+import { ArrowRight, Trash2 } from "lucide-react";
+import toast from "react-hot-toast";
+import { api } from "@/app/apiClient";
 import { GuestGames } from "@/app/components/guest/GuestPages";
 import PgnTextImport from "@/app/components/chess/PgnTextImport";
 import ChessComImport from "@/app/components/chess/ChessComImport";
+import { gameDeleted, onGameDeleted } from "@/app/gameDeletion";
+import { detectSide, useChessComName } from "@/app/chessProfiles";
 import type { GameSource } from "@/types/chess/game";
+import DeleteGameDialog from "./DeleteGameDialog";
 
 interface ImportInfo {
+  metadata?: { white?: string; black?: string };
   source?: GameSource;
   playerColor?: "white" | "black";
   playedAt?: string;
@@ -99,12 +104,17 @@ export default function GamesPage() {
 }
 
 function Library() {
-  const router = useRouter();
+  const router = useAppRouter();
+  const profileName = useChessComName();
 
-  const [games, setGames] = useState<GameSummary[]>([]);
+  const [savedGames, setGames] = useState<GameSummary[]>([]);
   const [loading, setLoading] = useState(true);
-  const [creating, setCreating] = useState(false);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [opening, startTransition] = useTransition();
+  const creating = saving || opening;
+  const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [pendingDeletes, setPendingDeletes] = useState<ReadonlySet<string>>(() => new Set());
+  const confirmedDeletes = useRef(new Set<string>());
   const [error, setError] = useState<string | null>(null);
 
   // Rename state
@@ -116,12 +126,9 @@ function Library() {
   // Fetch all games belonging to the authenticated user.
   const fetchGames = useCallback(async (isActive: () => boolean = () => true) => {
     try {
-      const response = await axios.get("/api/games", {
+      const response = await api.get("/api/games", {
         headers: {
           "Cache-Control": "no-cache",
-        },
-        params: {
-          _: Date.now(),
         },
       });
 
@@ -138,6 +145,7 @@ function Library() {
             title: game.title || "Untitled game",
             source: game.source,
             playerColor: game.playerColor,
+            metadata: game.metadata,
             playedAt: game.playedAt,
             timeClass: game.timeClass,
             currentNodeId: game.currentNodeId || "root",
@@ -149,7 +157,8 @@ function Library() {
 
       if (isActive()) {
         setError(null);
-        setGames(normalizedGames);
+        // A refresh started before a confirmed deletion may still include that game.
+        setGames(normalizedGames.filter(game => !confirmedDeletes.current.has(game.id)));
       }
     } catch (error) {
       if (isActive()) {
@@ -178,11 +187,12 @@ function Library() {
 
   // Create a new database game.
   const handleCreateGame = async () => {
+    if (creating) return;
     try {
-      setCreating(true);
+      setSaving(true);
       setError(null);
 
-      const response = await axios.post("/api/games", {
+      const response = await api.post("/api/games", {
         title: "Untitled game",
       });
 
@@ -193,13 +203,13 @@ function Library() {
         throw new Error("The server did not return the new game ID");
       }
 
-      router.push(`/games/${gameId}`);
+      startTransition(() => router.push(`/games/${gameId}`));
     } catch (error) {
       setError(
         error instanceof Error ? error.message : "Unable to create game",
       );
     } finally {
-      setCreating(false);
+      setSaving(false);
     }
   };
 
@@ -221,6 +231,7 @@ function Library() {
 
   // Save the new title.
   const handleRenameGame = async (game: GameSummary) => {
+    if (renamingId) return;
     const title = editingTitle.trim();
 
     if (!title) {
@@ -242,7 +253,7 @@ function Library() {
       setRenamingId(game.id);
       setRenameError(null);
 
-      const response = await axios.patch(`/api/games/${game.id}/rename`, {
+      const response = await api.patch(`/api/games/${game.id}/rename`, {
         title,
       });
 
@@ -260,7 +271,7 @@ function Library() {
       setEditingTitle("");
     } catch (error) {
       setRenameError(
-        axios.isAxiosError(error)
+        api.isAxiosError(error)
           ? error.response?.data?.message || "Unable to rename game."
           : error instanceof Error
             ? error.message
@@ -271,33 +282,43 @@ function Library() {
     }
   };
 
-  // Delete a saved game.
+  useEffect(() => onGameDeleted(id => {
+    confirmedDeletes.current.add(id);
+    setGames(previous => previous.filter(item => item.id !== id));
+    setDeleteId(current => current === id ? null : current);
+  }), []);
+
+  // Hide pending games without overwriting concurrent renames, imports or other deletions.
+  const games = savedGames.filter(game => !pendingDeletes.has(game.id));
+  const deleteTarget = games.find(game => game.id === deleteId);
+
   const handleDeleteGame = async (game: GameSummary) => {
-    const confirmed = window.confirm(
-      `Are you sure you want to delete "${game.title}"? This action cannot be undone.`,
-    );
-
-    if (!confirmed) return;
-
+    const { id, title } = game;
+    setDeleteId(null);
+    if (pendingDeletes.has(id) || confirmedDeletes.current.has(id)) return;
+    setPendingDeletes(previous => new Set(previous).add(id));
     try {
-      setDeletingId(game.id);
-      setError(null);
-
-      await axios.delete(`/api/games/${game.id}`);
-
-      setGames((previous) => previous.filter((item) => item.id !== game.id));
-    } catch (error) {
-      setError(
-        error instanceof Error ? error.message : "Unable to delete game",
-      );
+      const { data } = await api.delete<{ success: boolean }>(`/api/games/${id}`);
+      if (data?.success !== true) throw new Error("Deletion was not confirmed");
+      gameDeleted(id);
+    } catch {
+      if (!confirmedDeletes.current.has(id)) {
+        toast.error(`Couldn’t delete “${title}”. It’s back in My Games. Please try again.`);
+      }
     } finally {
-      setDeletingId(null);
+      setPendingDeletes(previous => {
+        const next = new Set(previous);
+        next.delete(id);
+        return next;
+      });
     }
   };
 
   const latest = games[0];
   return (
     <main className="mx-auto w-full max-w-6xl px-4 py-4 sm:px-6 sm:py-8 lg:px-8">
+      {deleteTarget && <DeleteGameDialog title={deleteTarget.title}
+        cancel={() => setDeleteId(null)} confirm={() => handleDeleteGame(deleteTarget)} />}
       {/* Dashboard header */}
       <div className="mb-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 sm:mb-5 sm:gap-y-2">
         <h1 className="text-xl font-bold text-foreground sm:text-3xl">
@@ -333,7 +354,8 @@ function Library() {
 
           <button
             type="button"
-            onClick={() => void fetchGames()}
+            disabled={loading}
+            onClick={() => { setLoading(true); void fetchGames(); }}
             className="shrink-0 cursor-pointer font-semibold underline"
           >
             Retry
@@ -407,6 +429,7 @@ function Library() {
           <div className="grid grid-cols-1 gap-3 sm:gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {games.map((game) => {
               const isEditing = editingId === game.id;
+              const side = detectSide(game, profileName);
               const isRenaming = renamingId === game.id;
 
               return (
@@ -522,7 +545,7 @@ function Library() {
                   {(game.source === "chesscom" || game.source === "bot") && (
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-xs sm:mt-2">
                       <span className="rounded-md bg-purple/10 px-2 py-1 font-semibold text-purple">{game.source === "bot" ? "Computer" : "Chess.com"}</span>
-                      <span className="capitalize text-muted">{game.timeClass} · {game.playerColor}</span>
+                      <span className="capitalize text-muted">{game.timeClass}{side && " · " + side}</span>
                     </div>
                   )}
                   <p className="mt-1.5 text-xs text-muted sm:mt-2 sm:text-sm">
@@ -542,17 +565,14 @@ function Library() {
 
                     <button
                       type="button"
-                      onClick={() => void handleDeleteGame(game)}
-                      disabled={deletingId === game.id || isEditing}
+                      onClick={() => setDeleteId(game.id)}
+                      disabled={isEditing}
+                      aria-haspopup="dialog"
                       aria-label={`Delete ${game.title}`}
                       title="Delete game"
-                      className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-lg border border-border text-destructive transition-colors hover:bg-destructive/10 disabled:cursor-not-allowed disabled:opacity-50"
+                      className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-lg border border-border text-muted transition-colors hover:bg-red-500/10 hover:text-red-500 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      {deletingId === game.id ? (
-                        <LoaderCircle size={18} className="animate-spin" aria-hidden="true" />
-                      ) : (
-                        <Trash2 size={18} aria-hidden="true" />
-                      )}
+                      <Trash2 size={18} aria-hidden="true" />
                     </button>
                   </div>
                 </article>

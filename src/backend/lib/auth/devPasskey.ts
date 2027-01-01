@@ -47,7 +47,7 @@ export async function beginPasskey(
   if (!user) throw verificationFailed();
   const now = new Date();
   await reserveAttempt(userId, now);
-  if (!await argon2.verify(user.passwordHash, password)) {
+  if (!user.passwordHash || !await argon2.verify(user.passwordHash, password)) {
     await User.updateOne(owner, { $push: audit("password-denied") });
     throw verificationFailed();
   }

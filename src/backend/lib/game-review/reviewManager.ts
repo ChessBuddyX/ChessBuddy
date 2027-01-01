@@ -58,6 +58,8 @@ class ReviewManager {
   private listeners = new Set<() => void>();
 
   private runningCount = 0;
+  private completions = 0;
+  getCompletionCount = () => this.completions;
   private notifying = false;
   private snapshot: ReviewJob[] = [];
 
@@ -161,6 +163,18 @@ class ReviewManager {
     }
   };
 
+  forgetGame = (gameId: string) => {
+    // Remove every signature, including a review that was still being saved.
+    for (const [id, entry] of this.jobs) {
+      if (entry.job.gameId !== gameId) continue;
+      entry.controller?.abort();
+      this.jobs.delete(id);
+    }
+    this.queue = this.queue.filter(id => this.jobs.has(id));
+    this.notify();
+    this.processQueue();
+  };
+
   removeFinished = (jobId: string) => {
     const entry = this.jobs.get(jobId);
 
@@ -241,6 +255,7 @@ class ReviewManager {
 
       if (controller.signal.aborted) return;
 
+      this.completions++;
       entry.job = {
         ...entry.job,
         status: "completed",

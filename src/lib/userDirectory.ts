@@ -23,7 +23,7 @@ export function areaForPath(path: string): Area | undefined {
     case "analysis": return "Analysis";
     case "openings": return "Openings";
     case "games": return action === "review" ? "Game review" : item ? "Analysis" : "Saved games";
-    case "play": return item === "computer" ? "Play Computer" : "Play";
+    case "play": return item === "computer" || item === "custom" ? "Play Computer" : "Play";
     case "settings": return "Settings";
     case "dev": return "Developer console";
   }

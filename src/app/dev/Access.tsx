@@ -1,5 +1,6 @@
 "use client";
 
+import { apiFetch } from "@/app/clientRequests";
 import { useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { ArrowLeft, Fingerprint, ShieldCheck } from "lucide-react";
@@ -9,7 +10,7 @@ import DeveloperConsole from "@/app/test/dev/DeveloperConsole";
 const endpoint = "/api/dev/session";
 
 async function send(body: object) {
-  const response = await fetch(endpoint, {
+  const response = await apiFetch(endpoint, {
     method: "POST", headers: { "Content-Type": "application/json" },
     cache: "no-store", body: JSON.stringify(body),
   });
@@ -94,21 +95,22 @@ export function ConsoleSession({ expiresAt, users }: { expiresAt: number; users:
     async function check() {
       if (document.hidden) return;
       try {
-        const response = await fetch(endpoint, { cache: "no-store", signal: controller.signal });
+        const response = await apiFetch(endpoint, { cache: "no-store", signal: controller.signal });
         if (response.ok && (await response.json()).expiresAt === expiresAt) return;
       } catch { /* Hide the console if the session cannot be confirmed. */ }
       if (!controller.signal.aborted) setLocked(true);
     }
     const timeout = setTimeout(() => setLocked(true), Math.max(0, expiresAt - Date.now()));
     const poll = setInterval(check, 60_000);
+    const onRestore = (event: PageTransitionEvent) => { if (event.persisted) void check(); };
     void check();
-    window.addEventListener("pageshow", check);
+    window.addEventListener("pageshow", onRestore);
     document.addEventListener("visibilitychange", check);
     return () => {
       clearTimeout(timeout);
       clearInterval(poll);
       controller.abort();
-      window.removeEventListener("pageshow", check);
+      window.removeEventListener("pageshow", onRestore);
       document.removeEventListener("visibilitychange", check);
     };
   }, [expiresAt]);

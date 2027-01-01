@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" role="img" aria-labelledby="title">
+  <title id="title">Suzu, the blossom keeper</title>
+  <defs>
+    <path id="spark" d="M0-22Q2-3 15 0Q2 3 0 22Q-2 3-15 0Q-2-3 0-22Z" fill="#ffec8a" stroke-width="3"/>
+    <linearGradient id="coat" x2=".1" y2="1"><stop stop-color="#ffe6a5"/><stop offset=".5" stop-color="#e99556"/><stop offset="1" stop-color="#bc6040"/></linearGradient>
+    <linearGradient id="moss" x2=".35" y2="1"><stop stop-color="#b7ed79"/><stop offset=".54" stop-color="#4caa77"/><stop offset="1" stop-color="#206057"/></linearGradient>
+    <g id="branch">
+      <path d="M146 133Q92 112 86 84Q52 83 44 49Q48 36 61 53Q66 65 86 62L96 25Q110 8 115 28L111 66Q128 66 134 43Q145 35 152 52Q145 84 116 87Q121 96 156 101Z" fill="#955045"/>
+      <path d="M106 32L101 57M112 78L131 67M95 79L111 101" stroke="#ffcc79" stroke-width="6" fill="none"/>
+      <path d="M89 192Q28 178 14 110Q83 99 126 147Z" fill="url(#coat)"/>
+      <path d="M83 174Q50 161 38 132L74 142L66 133L106 153Z" fill="#ffa297" stroke="none"/>
+    </g>
+    <g id="bloom">
+      <path d="M0-18C20-58 46-12 20-6C63 0 34 38 13 18C18 53-27 48-14 16C-49 35-56-11-21-6C-46-29-8-50 0-18Z" fill="#ff94b4"/>
+      <circle r="11" fill="#ffcf58" stroke-width="4"/>
+      <path d="M0-8L-5-22M14 5L26 6M-11 3L-21 8" stroke="#ffe1e1" stroke-width="4"/>
+    </g>
+    <g id="face">
+      <path d="M189 183Q130 128 105 173Q72 214 124 243L148 263L191 241Z" fill="#ffeac5" stroke="none"/>
+      <path d="M105 158L115 149M127 143L140 142M95 172L92 180" stroke="#fff5d9" stroke-width="7"/>
+      <path d="M104 214L129 214" stroke="#f8837e" stroke-width="10"/>
+    </g>
+    <g id="eye">
+      <path d="M114 170L124 177Q142 159 166 177Q170 207 147 210Q122 210 114 170Z" fill="#fff"/>
+      <ellipse cx="147" cy="188" rx="15" ry="19" fill="#217561"/>
+      <circle cx="147" cy="186" r="7" fill="#10172b"/>
+      <circle cx="142" cy="180" r="6" stroke="none" fill="#fff"/>
+      <path d="M123 175L121 166M129 173L129 164" stroke-width="4"/>
+    </g>
+  </defs>
+  <g stroke="#10172b" stroke-width="6" stroke-linejoin="round" stroke-linecap="round">
+    <g class="extra">
+      <use href="#branch"/><use href="#branch" transform="translate(400) scale(-1 1)"/>
+    </g>
+    <path d="M101 290L57 308L33 363L97 349L151 320" fill="#ec6a89"/>
+    <path d="M124 252L276 245L284 305L310 350L244 363L221 353L189 367L99 343Z" fill="url(#moss)"/>
+    <path d="M132 343Q111 352 125 374L161 378Q182 359 161 345ZM235 352Q216 377 271 376Q286 363 268 345Z" fill="#482839"/>
+    <path d="M124 319L200 339L273 319L268 342L195 358L128 342Z" fill="#ff91a7"/>
+    <path d="M77 193Q68 97 196 88Q334 79 324 206Q324 230 287 246L303 251Q213 294 99 250L111 244Q70 223 77 193Z" fill="url(#coat)"/>
+    <use href="#face"/><use href="#face" transform="translate(400) scale(-1 1)"/>
+    <path d="M147 237Q198 153 253 237Q253 264 200 266Q147 264 147 237Z" fill="#fff3da" stroke="none"/>
+    <path d="M181 205Q200 194 219 205Q208 218 200 216Q191 218 181 205Z" fill="#5f2b34" stroke-width="4"/>
+    <path d="M183 148L200 123L217 148L201 173Z" fill="#fff7d7" stroke="none"/>
+    <path d="M100 137L112 115Q199 81 294 120L305 142Q200 105 100 137Z" fill="#215755"/>
+    <path d="M151 116L197 105L222 110L229 125L188 121Z" fill="#9cdf74" stroke="none"/>
+    <g class="neutral">
+      <use href="#eye"/><use href="#eye" transform="translate(400) scale(-1 1)"/>
+      <path d="M179 228Q201 249 222 228" stroke-width="5" fill="none"/>
+    </g>
+    <g id="expression"/>
+    <path d="M264 100Q295 55 333 89Q314 118 268 117Q319 112 323 135L273 144" fill="#97d25d"/>
+    <use href="#bloom" transform="translate(266 116) scale(1.05)"/>
+    <use href="#bloom" transform="translate(306 149) scale(.53)"/>
+    <path d="M108 239L203 269L284 241L264 283L201 315L124 287Z" fill="#1a5852"/>
+    <path d="M115 248Q188 257 213 289L178 326L120 289Z" fill="#84cc69"/>
+    <path d="M290 246Q239 306 163 324Q206 267 290 246Z" fill="#bfeb83"/>
+    <path d="M182 303L207 294M240 271L264 261" stroke="#fff5c3" stroke-width="5"/>
+    <g class="gesture">
+      <path d="M128 277Q75 253 62 286L58 325Q100 363 155 319Z" fill="url(#moss)"/>
+      <path d="M69 310L119 329L107 345L59 326Z" fill="#d5ed81"/>
+      <path d="M84 279L55 229" stroke-width="12"/><use href="#bloom" transform="translate(49 219) scale(.78)"/>
+      <path d="M105 294Q100 263 81 261L61 274L68 297Z" fill="#8e4c42"/>
+      <path d="M78 266L85 280" stroke-width="4"/>
+    </g>
+    <g class="second">
+      <path d="M268 274Q327 254 345 310L311 342Q241 336 268 274Z" fill="url(#moss)"/>
+      <path d="M289 289L329 270L346 297L322 332L283 311Z" fill="#f5d69e"/>
+      <path d="M333 285Q372 268 366 310L352 316Q312 310 333 285Z" fill="#a35b4a"/>
+      <path d="M360 300L367 297" stroke-width="4"/>
+    </g>
+    <use href="#bloom" transform="translate(204 339) scale(.55)"/>
+    <use href="#spark" transform="translate(358 207) scale(.58)"/>
+  </g>
+</svg>

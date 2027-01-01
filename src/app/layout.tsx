@@ -11,6 +11,7 @@ import { themeBootstrap } from "./themeBootstrap";
 
 import "./globals.css";
 import "./neumorphism.css";
+import "./components/OriginMenu.css";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",

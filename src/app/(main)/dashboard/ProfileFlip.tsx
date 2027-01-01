@@ -5,6 +5,10 @@ import {
   LockKeyhole, Minus, Pencil, Plus, RotateCcw, X,
 } from "lucide-react";
 import { Buddy } from "@/app/components/ToTChat";
+import { FREE_CHOICES, TRIAL_LOCK_LABEL } from "@/types/access";
+import { accountsKey } from "@/app/chessProfiles";
+import { pictureKey } from "@/app/freePreferences";
+import { useAccess } from "@/app/AccessSession";
 import { useTheme } from "@/app/useTheme";
 import { availableBuddy, selectBuddy, useBuddy } from "@/app/components/useBuddy";
 import { setToTSize, useToTSize } from "@/app/components/useToTSize";
@@ -32,17 +36,19 @@ function Picture({ index }: { index: number }) {
 
 function BuddyPicker({ completed, demo }: { completed: number; demo: boolean }) {
   const saved = useBuddy();
+  const access = useAccess();
+  const limited = access?.limited !== false && !demo;
   const savedSize = useToTSize();
   const [sample, setSample] = useState("Ember Fox");
   const [sampleSize, setSampleSize] = useState(100);
   const { preferences } = useTheme();
-  const selected = demo ? sample : availableBuddy(buddies.includes(saved) ? saved : "ToT", completed, preferences) || "ToT";
+  const selected = demo ? sample : availableBuddy(buddies.includes(saved) ? saved : "ToT", completed, access?.hasFullAccess, preferences) || "ToT";
   const size = demo ? sampleSize : savedSize;
   const resize = demo ? setSampleSize : setToTSize;
   const [pending, preview] = useState<string>();
   const candidate = pending ?? selected;
   const [sizing, showSize] = useState<"hover" | "open" | null>(null);
-  const locked = (name: string) => availableBuddy(name, completed, demo ? undefined : preferences) !== name;
+  const locked = (name: string) => (limited && name !== "ToT") || availableBuddy(name, completed, !demo && access?.hasFullAccess, demo ? undefined : preferences) !== name;
   function cycle(step: number) {
     preview(buddies[(buddies.indexOf(candidate) + step + buddies.length) % buddies.length]);
   }
@@ -79,7 +85,7 @@ function BuddyPicker({ completed, demo }: { completed: number; demo: boolean }) 
     </div>
     <div className={s.selection} aria-live="polite">
       <strong>{candidate}</strong>
-      {locked(candidate) ? <small><LockKeyhole size={13} />{preferences?.overrides ? "Locked" : "Finish level " + levels.length}</small>
+      {locked(candidate) ? <small><LockKeyhole size={13} />{limited ? (access ? TRIAL_LOCK_LABEL : "Checking access…") : preferences?.overrides ? "Locked" : "It’s locked · Finish level " + levels.length}</small>
         : candidate === selected ? <small><Check size={14} />Selected</small>
         : <button className={s.textButton} onClick={() => {
           if (demo) setSample(candidate);
@@ -93,20 +99,23 @@ function BuddyPicker({ completed, demo }: { completed: number; demo: boolean }) 
 export default function ProfileFlip({ username, completed, identity, progress }: {
   username?: string; completed: number; identity: ReactNode; progress: ReactNode;
 }) {
-  const storageKey = username ? "chessbuddy.profile." + username + "." : undefined;
   const [back, flip] = useState(false);
-  const [picture, setPicture] = useState(() => {
-    if (!storageKey) return 0;
+  const limited = useAccess()?.limited !== false && !!username;
+  const pictureLocked = (index: number) => limited && index >= FREE_CHOICES;
+  const [savedPicture, setPicture] = useState(() => {
+    if (!username) return 0;
     try {
-      const index = Number(playerStorage.getItem(storageKey + "picture"));
+      const index = Number(playerStorage.getItem(pictureKey(username)));
       return pictures[index] ? index : 0;
     } catch { return 0; }
   });
+  const picture = pictureLocked(savedPicture) ? 0 : savedPicture;
   function choosePicture(index: number) {
+    if (!pictures[index] || pictureLocked(index)) return;
     setPicture(index);
     showPictures(false);
-    if (storageKey) {
-      try { playerStorage.setItem(storageKey + "picture", String(index)); }
+    if (username) {
+      try { playerStorage.setItem(pictureKey(username), String(index)); }
       catch { /* Keep the selection for this visit. */ }
     }
   }
@@ -124,8 +133,14 @@ export default function ProfileFlip({ username, completed, identity, progress }:
             <button className={s.icon} aria-label="Cancel picture selection" onClick={() => showPictures(false)}><X size={15} /></button>
           </div>
           <div className={s.gallery}>
-            {pictures.map(([name], index) => <button key={name} aria-label={name} aria-pressed={index === picture}
-              onClick={() => choosePicture(index)}><Picture index={index} /></button>)}
+            {pictures.map(([name], index) => {
+              const locked = pictureLocked(index);
+              return <button key={name} disabled={locked} aria-label={locked ? name + ", locked" : name}
+                aria-pressed={index === picture} onClick={() => choosePicture(index)}>
+                <Picture index={index} />
+                {locked && <span className={s.pictureLock}><LockKeyhole size={13} aria-hidden /></span>}
+              </button>;
+            })}
           </div>
           {identity}
         </div> : <>
@@ -135,7 +150,7 @@ export default function ProfileFlip({ username, completed, identity, progress }:
           {identity}
         </>)}
         <div hidden={picking} className={s.profiles}>
-          <ChessProfiles editing={editing} edit={edit} storageKey={storageKey && storageKey + "accounts"} />
+          <ChessProfiles editing={editing} edit={edit} storageKey={username && accountsKey(username)} />
         </div>
       </div>
       <div className={s.back} inert={!back}>

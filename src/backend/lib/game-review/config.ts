@@ -1,3 +1,5 @@
+import { TRIAL_DAYS } from "../../../types/access";
+
 export const ENGINE_VERSION = "stockfish-19-lite";
 
 export const ANALYSIS_VERSION = 4;
@@ -11,6 +13,8 @@ export function reviewName(depth: number) {
   if (depth === ADVANCED_REVIEW_DEPTH) return "Advanced";
   return "Stockfish";
 }
+
+export const ADVANCED_LOCK_MESSAGE = `Advanced Review is locked after ${TRIAL_DAYS} active days.`;
 
 export const REVIEW_MULTIPV = 2;
 

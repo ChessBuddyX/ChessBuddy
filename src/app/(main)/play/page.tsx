@@ -1,9 +1,12 @@
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { cookies } from "next/headers";
+import { ArrowRight, SlidersHorizontal } from "lucide-react";
+import { guestCookie } from "@/lib/guest";
 
 export const metadata = { title: "Play" };
 
-export default function PlayChessPage() {
+export default async function PlayChessPage() {
+  const guest = (await cookies()).get(guestCookie)?.value === "1";
   return (
     <div className="mx-auto max-w-5xl px-5 py-8 sm:px-10 sm:py-14">
       <p className="text-xs font-semibold uppercase tracking-widest text-purple">
@@ -13,14 +16,25 @@ export default function PlayChessPage() {
         Take the board
       </h1>
 
-      <Link href="/play/computer" className="group mt-8 flex items-center gap-4 rounded-2xl border border-purple/40 bg-linear-to-r from-purple/15 to-surface p-6 hover:border-purple sm:p-8">
-        <span aria-hidden className="text-5xl text-purple">♞</span>
-        <div className="flex-1">
-          <h2 className="text-xl font-semibold">Play Computer</h2>
-          <p className="mt-1 text-sm text-muted">Five opponents · Rapid, Blitz and Bullet</p>
-        </div>
-        <ArrowRight className="text-purple transition-transform group-hover:translate-x-1" />
-      </Link>
+        <Link href="/play/computer" className="group mt-8 flex items-center gap-4 rounded-2xl border border-purple/40 bg-linear-to-r from-purple/15 to-surface p-6 hover:border-purple sm:p-8">
+          <span aria-hidden className="text-5xl text-purple">♞</span>
+          <div className="flex-1">
+            <h2 className="text-xl font-semibold">Play Computer</h2>
+            <p className="mt-1 text-sm text-muted">Five opponents · Rapid, Blitz and Bullet</p>
+          </div>
+          <ArrowRight className="text-purple transition-transform group-hover:translate-x-1" />
+        </Link>
+
+      {!guest && <>
+        <Link href="/play/custom" className="group mt-4 flex items-center gap-4 rounded-2xl border border-gold/30 bg-linear-to-r from-gold/10 to-surface p-6 hover:border-gold sm:p-8">
+          <SlidersHorizontal size={35} className="shrink-0 text-gold" />
+          <div className="min-w-0 flex-1">
+            <h2 className="text-xl font-semibold">Play with customized bots</h2>
+            <p className="mt-1 text-sm text-muted">Create your own opponent. Choose a voice, playing style and rating from 500 to 3000.</p>
+          </div>
+          <ArrowRight className="shrink-0 text-gold transition-transform group-hover:translate-x-1" />
+        </Link>
+      </>}
 
       <div className="relative isolate my-8 flex flex-wrap items-center justify-between gap-6 overflow-hidden rounded-2xl border border-gold/25 bg-surface p-6 sm:p-8">
         <div

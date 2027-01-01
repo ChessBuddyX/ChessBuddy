@@ -103,7 +103,22 @@
 .picture svg { width: 80%; height: 80%; filter: drop-shadow(0 5px 4px #0004); }
 .pictures { width: 100%; display: grid; gap: 32px; }
 .gallery { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10px; }
-.gallery button { border-radius: 50%; box-shadow: var(--key); padding: 4px; }
+.gallery button { position: relative; border-radius: 50%; box-shadow: var(--key); padding: 4px; }
+.gallery button:disabled { opacity: 1; cursor: not-allowed; }
+.gallery button:disabled .picture { opacity: .75; }
+.pictureLock {
+  position: absolute;
+  bottom: 1px;
+  right: 1px;
+  display: grid;
+  place-items: center;
+  width: 23px;
+  height: 23px;
+  border-radius: 50%;
+  background: var(--base);
+  color: var(--accent);
+  box-shadow: var(--key);
+}
 .gallery [aria-pressed=true] { outline: 2px solid var(--accent); }
 .profiles, .picker { width: 100%; }
 .accounts, .editor, .account, .picker { display: grid; grid-template-columns: minmax(0,1fr); gap: 14px; }

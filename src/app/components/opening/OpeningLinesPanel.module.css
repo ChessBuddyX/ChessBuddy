@@ -17,7 +17,7 @@
 .row { justify-content: space-between; }
 .track { flex: none; box-shadow: var(--neo-inset); height: 7px; border-radius: 8px; }
 .track span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg,var(--purple),var(--primary)); }
-.panel :is(button,select) {
+.panel button {
   padding: 9px 11px;
   font-weight: 600;
   text-align: left;
@@ -33,7 +33,7 @@
 .search { padding-inline: 12px; border-radius: 13px; }
 .search input { flex: 1; min-width: 0; }
 .filters { display: grid; grid-template-columns: 1fr minmax(100px,36%); gap: 10px; }
-.panel select { text-overflow: ellipsis; font-size: 12px; }
+.panel .filters button[aria-haspopup="menu"] { padding-inline: 7px; font-size: 12px; }
 .list { flex: 1; overflow-y: auto; padding: 9px; margin: -6px -9px; scrollbar-width: thin; }
 .list > div + div, .branches button + button { margin-top: 13px; }
 .group small { margin-left: auto; flex: none; }

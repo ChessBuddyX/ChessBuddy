@@ -6,14 +6,14 @@ import type { ReactNode } from "react";
 import { Locked, SampleRows, useGuest } from "./GuestProvider";
 
 const spanishShortcuts = [
-  { href: "/play", title: "Jugar", icon: Swords, detail: "Juega contra un bot o con otra persona" },
+  { href: "/play", title: "Jugar", icon: Swords, detail: "Comparte el tablero con otra persona" },
   { href: "/puzzles", title: "Problema diario", icon: CalendarDays, detail: "Encuentra la jugada ganadora" },
   { href: "/analysis", title: "Analizar una partida", icon: ScanSearch, detail: "Pega un PGN o configura una posición" },
   { href: "/openings", title: "Estudiar aperturas", icon: BookOpen, detail: "Explora líneas y practica respuestas" },
 ];
 
 const shortcuts = [
-  { href: "/play", title: "Play chess", icon: Swords, detail: "Challenge a bot or share a board" },
+  { href: "/play", title: "Play chess", icon: Swords, detail: "Share a board with a friend" },
   { href: "/puzzles", title: "Daily puzzle", icon: CalendarDays, detail: "Find today's winning move" },
   { href: "/analysis", title: "Analyze a game", icon: ScanSearch, detail: "Paste a PGN or set up a position" },
   { href: "/openings", title: "Study openings", icon: BookOpen, detail: "Explore lines and practice replies" },

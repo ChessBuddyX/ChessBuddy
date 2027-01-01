@@ -18,7 +18,7 @@ export const themeBootstrap = `(() => {
     const board = read("${boardKey}");
     const theme = ${JSON.stringify(themes)}.find(item => item.name === saved?.name);
     const chapter = ${JSON.stringify(chapterThemes.map(item => item.chapter))}.includes(saved?.chapter);
-    const auth = location.pathname === "/login" || location.pathname === "/signup";
+    const auth = ["/login", "/signup", "/forgot-password", "/reset-password"].includes(location.pathname);
     if (theme) {
       root.dataset.theme = theme.name;
       root.style.setProperty("--initial-board-light", theme.board[0]);

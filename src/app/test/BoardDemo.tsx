@@ -152,7 +152,7 @@ export default function BoardDemo({ board, texture }: { board: readonly string[]
   const side = game.turn() === "w" ? "White" : "Black";
   return <section id="board-demo" aria-labelledby="demo-title">
     <div className={s.heading}><div>
-      <h2 id="demo-title"><span>02</span> 3D pieces</h2>
+      <h2 id="demo-title"><span>03</span> 3D pieces</h2>
       <p>Drag or tap to play both sides. Pawns promote to queens.</p>
     </div></div>
     <div className={s.demo}>

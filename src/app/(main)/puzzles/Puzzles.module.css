@@ -1,20 +1,33 @@
+/* The header and mode switch stay in place while only the content below changes. */
+@media (width < 64rem) {
+  main:has(.mobileModes) {
+    --mode-gap: calc(.75rem + clamp(3px, 10svh - 4.5rem, 10px));
+    --mode-target: 2.75rem;
+    /* Include the tab strip's two borders and its .25rem padding on each side. */
+    --mode-height: calc(var(--mode-gap) + var(--mode-target) + .5rem + 2px);
+    --puzzle-room: calc(100dvh - var(--puzzle-header-height, 4rem) - var(--mode-height));
+  }
+  .mobileModes {
+    position: sticky;
+    top: var(--puzzle-header-height, 4rem);
+    z-index: 50;
+    padding: var(--mode-gap) .75rem 0;
+    background: var(--neo-base);
+  }
+  .mobileModes a {min-height:var(--mode-target)}
+  .mobileModes:has(+ [data-rush-active]) {display:none}
+}
+@media (height <= 42rem) and (width < 64rem) {
+  main:has(.mobileModes) {--mode-gap:9px; --mode-target:2.25rem}
+}
+@media (height <= 28rem) and (30rem <= width < 64rem) {
+  main:has(.mobileModes) {--mode-height:0px}
+  .mobileModes {position:fixed;inset:0 4rem auto;z-index:61;padding:1px 0;background:transparent}
+  .mobileModes svg {display:none}
+}
 .page {padding:clamp(.75rem,1.6vw,1.5rem); color:var(--foreground);min-width:0}
-.page[data-village="true"] {height:max(39rem,calc(100dvh - 4rem))}
+.page[data-village="true"] {height:max(39rem,var(--puzzle-room,100dvh))}
 .header {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.625rem;flex-shrink:0}
-.header button {display:flex;align-items:center;justify-content:center;gap:.5rem;padding:.5rem .875rem;font-size:.8125rem;font-weight:600;border-radius:.55rem;color:var(--muted)}
-.header nav {display:grid;grid-template-columns:repeat(2,1fr);position:relative;isolation:isolate;flex-shrink:0}
-.header nav::before {
-  content:"";position:absolute;inset:4px auto 4px 4px;width:calc(50% - 4px);
-  border-radius:.55rem;background:var(--surface-elevated);box-shadow:var(--neo-inset);
-  z-index:-1;transition:transform .22s ease-in-out
-}
-.header nav[data-mode="practice"]::before {transform:translateX(100%)}
-.header nav button {transition:color .2s}
-.header button[aria-current] {color:var(--gold)}
-@media (max-width:1023px) and (prefers-reduced-motion:no-preference) {
-  .header + div {animation:showMode .2s ease-out}
-}
-@keyframes showMode {from {opacity:0;transform:translateY(4px)}}
 .page button:enabled {cursor:pointer}
 .page button:disabled {cursor:not-allowed}
 .page :is(button,summary,[tabindex]):focus-visible {outline:2px solid var(--gold);outline-offset:2px}
@@ -49,10 +62,8 @@
   color: var(--primary);
 }
 .puzzleHeading a:active { box-shadow: var(--neo-inset); }
-.loading {width:min(80%,45dvh,25rem);margin:2rem auto}
-.loading span {background:conic-gradient(var(--surface) 25%,var(--surface-elevated) 0 50%,var(--surface) 0 75%,var(--surface-elevated) 0) 0 0 / 25% 25%}
 @media (min-width:1024px) {
-  .header {display:none}
+  .header, .mobileModes {display:none}
   .page[data-village="true"] {height:max(36rem,100dvh)}
 }
 @media (min-width:1024px) and (min-height:620px) {
@@ -63,14 +74,12 @@
   .boardSpace > div {width:min(100cqh - 2 * var(--capture-height),100cqw,40rem)}
 }
 @media (max-width:560px) {
-  .header {flex-wrap:nowrap;gap:.375rem}
+  .header {gap:.375rem}
   .header h1 {font-size:clamp(.95rem,4.5vw,1.05rem)}
-  .header button {min-height:40px;padding:.5rem}
-  .header button svg {display:none}
   .board {padding:.625rem}
 }
 @media (prefers-reduced-motion: reduce) {
-  .page *, .header nav::before {transition:none!important;animation:none!important}
+  .page * {transition:none!important;animation:none!important}
 }
 
 /* Compact practice console */

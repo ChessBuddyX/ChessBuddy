@@ -2,7 +2,7 @@
 import { useAdaptivePieces } from "./AdaptivePieces";
 
 import { useToTReaction } from "../useToTReaction";
-import { useMoveSound } from "@/app/hooks/chess/useMoveSound";
+import { playIllegalMoveSound, useMoveSound } from "@/app/hooks/chess/useMoveSound";
 import { useMediaQuery } from "@/app/hooks/useMediaQuery";
 import { premoveTargets } from "@/lib/premoves";
 import { usePremoves } from "./usePremoves";
@@ -12,7 +12,7 @@ import { palettes } from "../../themes";
 import { mobilePalettes, useBoardPreferences, type Preferences } from "./BoardSettings";
 import { useTheme } from "../../useTheme";
 import { piecesFor } from "./ChapterPieces";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { Chess, type Square } from "chess.js";
 import {
@@ -214,7 +214,7 @@ export function useBoardAppearance(
   return { prefs, colors, pieces, boardState, surface, boardTheme, pieceTheme, preferences };
 }
 
-export default function ChessBoard({
+function ChessBoard({
   playerNames,
   onPlayerNameChange,
   captureHistory,
@@ -266,27 +266,6 @@ export default function ChessBoard({
     pendingPromotion && pendingPromotion.position === position
       ? pendingPromotion
       : null;
-
-  const findPromotionMove = useCallback(
-    (sourceSquare: string, targetSquare: string): "w" | "b" | null => {
-      try {
-        const chess = new Chess(position);
-        const moves = chess.moves({
-          square: sourceSquare as Square,
-          verbose: true,
-        });
-
-        const promotionMove = moves.find(
-          (move) => move.to === targetSquare && Boolean(move.promotion),
-        );
-
-        return promotionMove ? chess.turn() : null;
-      } catch {
-        return null;
-      }
-    },
-    [position],
-  );
 
   const handleSelectPromotion = useCallback(
     (piece: PromotionPiece) => {
@@ -433,14 +412,18 @@ export default function ChessBoard({
   const movePiece = useCallback((from: Square, to: Square) => {
     if (!interactive || !onPieceDrop || from === to) return false;
     if (waiting) return enqueue(from, to);
-    const color = findPromotionMove(from, to);
-    if (color) {
-      setPendingPromotion({ from, to, color, position });
+    const move = new Chess(position).moves({ square: from, verbose: true }).find(candidate => candidate.to === to);
+    if (!move) {
+      if (prefs.sound) playIllegalMoveSound();
+      return false;
+    }
+    if (move.promotion) {
+      setPendingPromotion({ from, to, color: move.color, position });
       setSelectedSquare(null);
       return false;
     }
     return onPieceDrop(from, to);
-  }, [interactive, onPieceDrop, waiting, enqueue, findPromotionMove, position, setSelectedSquare]);
+  }, [interactive, onPieceDrop, waiting, enqueue, prefs.sound, position, setSelectedSquare]);
 
   const handleSquareClick = useCallback(
     ({ square }: { square: string; piece: unknown }) => {
@@ -476,6 +459,7 @@ export default function ChessBoard({
         return;
       }
 
+      if (!own && !waiting && prefs.sound) playIllegalMoveSound();
       setSelectedSquare(own ? clickedSquare : null);
     },
     [
@@ -730,3 +714,5 @@ export default function ChessBoard({
     </>
   );
 }
+
+export default memo(ChessBoard);

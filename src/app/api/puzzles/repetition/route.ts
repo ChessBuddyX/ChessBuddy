@@ -1,3 +1,4 @@
+import { getAccess, recordActivity } from "@/backend/lib/access";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { withAuth } from "@/backend/lib/auth/withAuth";
@@ -33,6 +34,9 @@ export const POST = withAuth(async (request, user) => {
     : queue && String(queue.puzzleIds[queue.completedPuzzleIds.length]) === puzzleId;
   if (!puzzle || !eligible) return NextResponse.json({ message: "Puzzle is not due or assigned." }, { status: 409 });
 
+  if (mode === "practice" && (await getAccess(user)).remaining?.practice === 0) {
+    return NextResponse.json({ message: "Practice resets at 8 PM." }, { status: 429 });
+  }
   const solution = puzzle.solutionMoves;
   const solved = moves.length === solution.length && moves.every((m, i) => m === solution[i]);
   const missed = moves.length % 2 === 1 && moves.length <= solution.length &&
@@ -40,19 +44,25 @@ export const POST = withAuth(async (request, user) => {
   if (!(missed || (solved && mode === "recall")) || !isValidUciLine(puzzle.fen, moves)) {
     return NextResponse.json({ message: "Invalid move sequence" }, { status: 400 });
   }
+  const day = getPuzzleDateKey(now);
   const path = "repetitions." + puzzleId;
   const next = missed ? afterMiss(now) : afterRecall(current!, now);
   // Compare the deadline to prevent a second tab advancing the same review twice.
   const result = await Progress.updateOne(
-    { userId, ...(mode === "recall" && { [path + ".dueAt"]: current!.dueAt }) },
+    { userId, ...(mode === "recall" && { [path + ".dueAt"]: current!.dueAt }),
+      ...(mode === "practice" && { "practiceQueue.puzzleIds": puzzle._id }) },
     {
       ...(next ? { $set: { [path]: next } } : { $unset: { [path]: 1 } }),
-      ...(mode === "recall" && { $inc: { ["recallDays." + getPuzzleDateKey(now)]: 1 } }),
+      ...(mode === "recall" && { $inc: {
+        ["recallDays." + day]: 1,
+        ...(puzzle.source === "mistake" && { ["personalActivity." + puzzleId + ".recalls." + day]: 1 }),
+      } }),
     },
     { upsert: !progress && mode === "daily", runValidators: true },
   );
   if (!result.matchedCount && !result.upsertedCount) {
     return NextResponse.json({ message: "This review was already updated." }, { status: 409 });
   }
+  if (mode === "recall") await recordActivity(userId, day);
   return NextResponse.json({ solved, dueAt: next?.dueAt ?? null });
 });

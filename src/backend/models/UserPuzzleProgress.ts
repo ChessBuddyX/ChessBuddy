@@ -104,6 +104,14 @@ const userPuzzleProgressSchema = new Schema<UserPuzzleProgress>(
         step: { type: Number, required: true, min: 0, max: 3 },
       }, { _id: false }),
     },
+    // Keep the personal portion of aggregate counters attributable on game deletion.
+    personalActivity: {
+      type: Map,
+      of: new Schema({
+        failed: Number,
+        recalls: { type: Map, of: Number },
+      }, { _id: false }),
+    },
     personalSolves: {
       type: [new Schema({
         puzzleId: { type: Schema.Types.ObjectId, ref: "Puzzle", required: true },
@@ -146,7 +154,7 @@ userPuzzleProgressSchema.index(
   { unique: true },
 );
 
-if (models.UserPuzzleProgress && !models.UserPuzzleProgress.schema.path("levelDates")) {
+if (models.UserPuzzleProgress && ["unreadLevels", "personalActivity", "levelDates"].some(path => !models.UserPuzzleProgress.schema.path(path))) {
   mongoose.deleteModel("UserPuzzleProgress");
 }
 

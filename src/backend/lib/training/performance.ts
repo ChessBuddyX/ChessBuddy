@@ -27,6 +27,12 @@ export function performanceStats() {
   };
 }
 
+// Imported positions may start with Black. Ply one belongs to the starting side.
+export function isPlayerPly(review: ReviewedGame, ply: number, side: "white" | "black") {
+  const first = review.firstTurn === "b" ? "black" : "white";
+  return (ply % 2 === 1) === (side === first);
+}
+
 // PGN timestamps are taken after a move. The player's last stamp includes
 // the increment and represents the clock at the start of this decision.
 export function secondsAtStart(review: ReviewedGame, index: number) {
@@ -40,13 +46,13 @@ export function recordPerformance(stats: ReturnType<typeof performanceStats>, re
   const { conversion, pressure } = stats;
   const outcome = resultFor(review.result, side);
   const moves = review.moves ?? [];
-  if (outcome && moves.some(m => Number.isFinite(m.evaluationBeforeWhiteCp))) conversion.eligible++;
-  const first = review.firstTurn === "b" ? "black" : "white";
+  let eligible = false;
   const sign = side === "white" ? 1 : -1;
   let ahead = false, behind = false, timed = false;
   for (let i = 0; i < moves.length; i++) {
     const move = moves[i];
-    if ((move.ply % 2 === 1) !== (first === side)) continue;
+    if (!isPlayerPly(review, move.ply, side)) continue;
+    if (outcome && Number.isFinite(move.evaluationBeforeWhiteCp)) eligible = true;
     // Require an advantage on two consecutive decisions and throughout the reply.
     const prior = moves[i - 2];
     if (outcome && prior && prior.ply + 2 === move.ply && moves[i - 1].ply + 1 === move.ply) {
@@ -70,6 +76,7 @@ export function recordPerformance(stats: ReturnType<typeof performanceStats>, re
     if (move.classification === "blunder") bucket.blunders++;
     timed = true;
   }
+  if (eligible) conversion.eligible++;
   if (timed) pressure.games++;
 }
 

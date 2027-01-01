@@ -106,11 +106,12 @@ export default function AppHeader() {
       </div>
 
       {/* Mobile navigation */}
-      {isMenuOpen && (
         <nav
+          hidden={!isMenuOpen}
+          inert={!isMenuOpen}
           id="mobile-navigation"
           aria-label="Mobile navigation"
-          className="border-t border-border bg-surface px-4 py-4 md:hidden sm:px-6"
+          className="origin-disclosure origin-top-right border-t border-border bg-surface px-4 py-4 md:hidden sm:px-6"
         >
           <div className="mx-auto flex max-w-[1600px] flex-col gap-1">
             {navigation.map((item) => (
@@ -133,7 +134,6 @@ export default function AppHeader() {
             </Link>
           </div>
         </nav>
-      )}
     </header>
   );
 }

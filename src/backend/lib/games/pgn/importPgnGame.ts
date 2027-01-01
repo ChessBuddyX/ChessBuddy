@@ -1,3 +1,5 @@
+import type { Player } from "../../developer/scope";
+import { withQuota } from "@/backend/lib/access";
 import { NextRequest, NextResponse } from "next/server";
 import {parse} from "@echecs/pgn";
 
@@ -6,15 +8,11 @@ import Game from "@/backend/models/Game";
 
 import { buildVariationTreeFromPgn } from "./buildVariationTreeFromPgn";
 
-interface AuthUser {
-    userId: string;
-}
-
 const MAX_PGN_SIZE = 1024 * 1024; // 1 MB
 
 export async function importPgnGame(
     request: NextRequest,
-    user: AuthUser
+    user: Player
 ) {
     await connectDB();
 
@@ -103,10 +101,10 @@ export async function importPgnGame(
     }
 
     // Save the variation tree, not the original PGN text.
-    const game = await Game.create({
+    const game = await withQuota(user, "imports", 1, () => Game.create({
         userId: user.userId,
         ...importedGame,
-    });
+    }));
 
     return NextResponse.json(
         {
