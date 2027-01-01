@@ -41,3 +41,5 @@ yarn-error.log*
 next-env.d.ts
 
 ways.md
+CLASSIFICATION_CONTEXT.md
+PROJECT_CONTEXT.md

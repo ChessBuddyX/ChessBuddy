@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" role="img" aria-labelledby="title">
+  <title id="title">Megumi Fushigill, the angler of shadows</title>
+  <defs>
+    <linearGradient id="skin" x1=".3" y1="0" x2=".6" y2="1">
+      <stop stop-color="#799fd2"/><stop offset=".6" stop-color="#394981"/><stop offset="1" stop-color="#182044"/>
+    </linearGradient>
+    <path id="spark" d="M0-21Q2-2 15 0Q2 2 0 21Q-2 2-15 0Q-2-2 0-21Z" fill="#fffddd" stroke-width="3"/>
+
+    <g id="shade">
+      <path d="M0 0Q34-46 96-17L129-46L127-13L162-4Q56-9 72 9L28 18Z" fill="#14182e" stroke="#7199ed" stroke-width="4"/>
+      <path d="M20-6L48-14L34-2Z" stroke="none" fill="#7fffe0"/>
+    </g>
+  </defs>
+  <g stroke="#0b1129" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" fill="url(#skin)">
+    <path d="M140 144L63 97L70 144L20 129L70 188L37 208L94 219M157 109L119 47L172 73L184 26L212 87L261 56L246 116Z" fill="#243264"/>
+    <g class="extra">
+      <path d="M309 200Q343 184 381 140Q371 205 352 224Q377 239 381 283Q327 254 298 256Z"/>
+      <path d="M307 220L359 185M308 233L359 252" stroke="#94e9e2" stroke-width="4"/>
+    </g>
+    <g class="gesture">
+      <path d="M193 143Q253-24 327 80L327 111" fill="none" stroke-width="19"/>
+      <path d="M193 143Q253-24 327 80L327 111" fill="none" stroke="#a6ede3" stroke-width="7"/>
+      <circle cx="327" cy="112" r="31" fill="#60fbd3"/><circle cx="327" cy="112" r="17" stroke="none" fill="#dcfff4"/>
+    </g>
+    <path d="M94 147Q144 72 250 109Q359 148 303 268Q270 329 145 299Q39 274 94 147Z"/>
+    <path d="M80 232Q193 284 309 232Q295 317 151 294Q91 282 80 232" fill="#101939"/>
+    <path d="M105 230L142 245L121 259M271 242L296 232L283 261" fill="white" stroke-width="4"/>
+    <path d="M80 187L65 135L117 148L102 91L169 116L158 49L206 101L240 75L243 113L301 94L284 155L313 160L278 184L236 156L201 183L157 146L135 173Z" fill="#152249"/>
+    <path d="M113 128L153 142M183 91L208 124M257 132L277 115" stroke="#6487ab" stroke-width="5"/>
+    <g class="neutral">
+      <path d="M99 173L168 197Q107 228 99 173ZM217 198L283 169Q267 225 217 198Z" fill="#93ffe3"/>
+      <path d="M139 190L139 202M243 188L243 200" stroke-width="9"/>
+      <path d="M166 234Q193 224 216 234" fill="none"/>
+    </g>
+    <g id="expression"/>
+    <path d="M106 260Q21 315 44 234L74 250L61 215L102 227ZM283 248Q351 227 354 303L318 291L313 317L258 268Z"/>
+    <path d="M104 268Q171 313 284 261L260 324L180 347L120 311Z" fill="#171831"/>
+    <path d="M129 293L183 322L261 288" fill="none" stroke="#7184bf" stroke-width="4"/>
+    <g class="second">
+      <use href="#shade" transform="translate(30 342) rotate(-7)"/>
+      <use href="#shade" transform="translate(373 331) scale(-1 1) rotate(-18)"/>
+    </g>
+    <g class="neutral">
+      <use href="#spark" transform="translate(301 89) scale(.86)"/>
+    </g>
+  </g>
+</svg>

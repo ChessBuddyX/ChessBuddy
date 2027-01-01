@@ -1,44 +1,29 @@
-
 import mongoose from "mongoose";
 
-const MONGODB_URI = process.env.MONGODB_URI;
-
-if (!MONGODB_URI) {
-    throw new Error("Please define MONGODB_URI in your .env.local file");
-}
-
-interface MongooseCache {
-    conn: typeof mongoose | null;
-    promise: Promise<typeof mongoose> | null;
-}
-
 declare global {
-    var mongooseCache: MongooseCache | undefined;
+    var pendingMongoConnections: WeakMap<mongoose.Connection, Promise<typeof mongoose>> | undefined;
 }
 
-const cached: MongooseCache = global.mongooseCache ?? {
-    conn: null,
-    promise: null,
-};
-
-global.mongooseCache = cached;
+// Dev reloads can replace Mongoose while keeping global state. Only share
+// pending work with models bound to the same connection.
+const pending = global.pendingMongoConnections ??= new WeakMap<mongoose.Connection, Promise<typeof mongoose>>();
 
 export async function connectDB(): Promise<typeof mongoose> {
-    if (cached.conn) {
-        return cached.conn;
+    const connection = mongoose.connection;
+    const connecting = pending.get(connection);
+    if (connecting) return connecting;
+    if (connection.readyState === mongoose.ConnectionStates.connected) return mongoose;
+
+    const uri = process.env.MONGODB_URI;
+    if (!uri) {
+        throw new Error("MONGODB_URI is required to connect to MongoDB");
     }
 
-    if (!cached.promise) {
-        cached.promise = mongoose.connect(MONGODB_URI!, {
-            bufferCommands: false,
-        });
-    }
-
+    const promise = mongoose.connect(uri, { bufferCommands: false });
+    pending.set(connection, promise);
     try {
-        cached.conn = await cached.promise;
-        return cached.conn;
-    } catch (error) {
-        cached.promise = null;
-        throw error;
+        return await promise;
+    } finally {
+        pending.delete(connection);
     }
 }

@@ -1,16 +1,12 @@
-
 "use client";
 
-import { useEffect, useRef } from "react";
-import type { ReactNode } from "react";
+import { SkipBack, SkipForward, ChevronLeft, ChevronRight, ChevronDown, GitBranch, History, Ellipsis, Trash2, ArrowUp } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import type { useChessGame } from "@/app/hooks/chess/useChessGame";
 
 import type { VariationNode } from "@/types/chess/game";
 
-interface MoveHistoryProps {
-  nodes: Record<string, VariationNode>;
-  currentNodeId: string;
-
-  goToNode: (nodeId: string) => void;
+interface MoveNavigationProps {
   goToFirstMove: () => void;
   goToPreviousMove: () => void;
   goToNextMove: () => void;
@@ -18,9 +14,73 @@ interface MoveHistoryProps {
 
   canGoBack: boolean;
   canGoForward: boolean;
+}
 
+interface MoveHistoryProps extends MoveNavigationProps {
+  actions?: Pick<ReturnType<typeof useChessGame>, "deleteVariation" | "annotateMove" | "promoteVariation">;
+  nodes: Record<string, VariationNode>;
+  currentPath: VariationNode[];
+  goToNextMove: (childId?: string) => void;
+  currentNodeId: string;
+  goToNode: (nodeId: string) => void;
   isCollapsed: boolean;
   onToggleCollapse: () => void;
+}
+
+export function MoveNavigation({
+  goToFirstMove,
+  goToPreviousMove,
+  goToNextMove,
+  goToLastMove,
+  canGoBack,
+  canGoForward,
+}: MoveNavigationProps) {
+  const navButtonClass =
+    "flex h-11 cursor-pointer items-center justify-center rounded-xl border border-border bg-surface-elevated text-base text-cream transition-all hover:border-purple/40 hover:text-gold active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:border-border disabled:hover:text-cream";
+
+  return (
+    <div className="grid grid-cols-4 gap-2">
+      <button
+        type="button"
+        onClick={goToFirstMove}
+        disabled={!canGoBack}
+        aria-label="Starting position"
+        className={navButtonClass}
+      >
+        <SkipBack size={18} aria-hidden />
+      </button>
+
+      <button
+        type="button"
+        onClick={goToPreviousMove}
+        disabled={!canGoBack}
+        aria-label="Previous move"
+        className={navButtonClass}
+      >
+        <ChevronLeft size={18} aria-hidden />
+      </button>
+
+      <button
+        type="button"
+        onClick={goToNextMove}
+        disabled={!canGoForward}
+        aria-label="Next move"
+        className={navButtonClass}
+      >
+        <ChevronRight size={18} aria-hidden />
+      </button>
+
+      <button
+        type="button"
+        onClick={goToLastMove}
+        disabled={!canGoForward}
+        aria-label="End of main line"
+        className={navButtonClass}
+      >
+        <SkipForward size={18} aria-hidden />
+      </button>
+    </div>
+  );
 }
 
 interface MoveRow {
@@ -31,18 +91,21 @@ interface MoveRow {
 
 export default function MoveHistory({
   nodes,
+  currentPath,
+  goToNextMove,
+  actions,
   currentNodeId,
   goToNode,
-  goToFirstMove,
-  goToPreviousMove,
-  goToNextMove,
-  goToLastMove,
-  canGoBack,
-  canGoForward,
   isCollapsed,
   onToggleCollapse,
+  ...navigation
 }: MoveHistoryProps) {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const target = editing ? nodes[editing] : null;
+  const parent = target?.parentId ? nodes[target.parentId] : null;
 
   /**
    * Get the full move number from the position
@@ -85,126 +148,62 @@ export default function MoveHistory({
     return result;
   }
 
-  /**
-   * Find alternative moves from the same position.
-   */
-  function getAlternatives(node: VariationNode): VariationNode[] {
-    if (!node.parentId) return [];
-
-    const parent = nodes[node.parentId];
-
-    if (!parent) return [];
-
-    return parent.childrenIds
-      .filter((id) => id !== node.id)
-      .map((id) => nodes[id])
-      .filter((child): child is VariationNode => !!child);
-  }
-
-  /**
-   * Render one clickable move.
-   */
-  function renderMoveButton(
-    node: VariationNode,
-    showNumber: boolean,
-  ) {
+  function renderMoveButton(node: VariationNode) {
     const number = getMoveNumber(node);
-
-    const moveLabel =
-      node.move?.color === "w"
-        ? `${number}.`
-        : `${number}...`;
+    const moveLabel = node.move?.color === "w" ? `${number}.` : `${number}...`;
 
     const isActive = currentNodeId === node.id;
 
-    return (
+    const move = (
       <button
-        key={node.id}
         type="button"
         data-move-id={node.id}
         onClick={() => goToNode(node.id)}
         aria-current={isActive ? "step" : undefined}
         title={`Go to ${moveLabel} ${node.move?.san}`}
-        className={`inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-sm font-semibold transition-all ${
+        className={`inline-flex min-h-9 max-lg:min-h-11 cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-sm font-semibold transition-all ${
           isActive
             ? "bg-primary text-primary-foreground shadow-[0_2px_10px_color-mix(in_srgb,var(--gold)_25%,transparent)]"
             : "text-cream hover:bg-surface-elevated hover:text-foreground"
         }`}
       >
-        {showNumber && (
-          <span
-            className={`font-mono text-xs font-normal ${
-              isActive
-                ? "text-primary-foreground/75"
-                : "text-muted"
-            }`}
-          >
-            {moveLabel}
-          </span>
-        )}
-
         <span>{node.move?.san}</span>
+        {node.childrenIds.length > 1 && <GitBranch size={14} aria-hidden />}
       </button>
     );
-  }
-
-  /**
-   * Render an alternative continuation.
-   */
-  function renderVariationLine(
-    startNodeId: string,
-    depth: number,
-  ): ReactNode {
-    const line = getMainLine(startNodeId);
-
-    if (!line.length) return null;
-
+    if (!actions && !node.comment) return move;
     return (
-      <div
-        key={`variation-${startNodeId}`}
-        className="border-l-2 border-purple/35 py-1 pl-2.5"
-        style={{ marginLeft: `${depth * 10}px` }}
-      >
-        <div className="flex flex-wrap items-center gap-x-1 gap-y-1">
-          {line.map((node, index) => {
-            const alternatives =
-              index === 0 ? [] : getAlternatives(node);
-
-            return (
-              <div key={node.id} className="contents">
-                {renderMoveButton(node, true)}
-
-                {alternatives.map((alternative) => (
-                  <div
-                    key={alternative.id}
-                    className="basis-full"
-                  >
-                    {renderVariationLine(
-                      alternative.id,
-                      depth + 1,
-                    )}
-                  </div>
-                ))}
-              </div>
-            );
-          })}
+      <div className="flex max-w-full flex-col">
+        <div className="flex items-center">
+          {move}
+          {actions && <button type="button" title="Manage move"
+            aria-label={`Manage ${moveLabel} ${node.move?.san}`}
+            className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-muted hover:bg-purple/10 hover:text-purple max-lg:size-10"
+            onClick={() => {
+              setEditing(node.id);
+              setConfirmDelete(false);
+              dialog.current?.showModal();
+            }}>
+            <Ellipsis size={16} />
+          </button>}
         </div>
+        {node.comment && <p className="max-w-full whitespace-pre-wrap px-2 pb-2 text-xs text-muted [overflow-wrap:anywhere]">{node.comment}</p>}
       </div>
     );
   }
 
-  /**
-   * Build the main line into rows.
-   */
-  const mainLine = getMainLine(
-    nodes.root?.mainChildId ??
-      nodes.root?.childrenIds[0] ??
-      "",
-  );
-
+  // Keep the selected variation in the two-column score, then preview its main continuation.
+  const current = nodes[currentNodeId];
+  const currentPly = currentPath.length - 1;
+  const line = [
+    ...currentPath.slice(1),
+    ...getMainLine(current.mainChildId ?? current.childrenIds[0] ?? ""),
+  ];
   const rows = new Map<number, MoveRow>();
+  const continuations = new Map<string, VariationNode>();
 
-  for (const node of mainLine) {
+  for (const node of line) {
+    if (node.parentId) continuations.set(node.parentId, node);
     const number = getMoveNumber(node);
 
     const row = rows.get(number) ?? {
@@ -234,49 +233,60 @@ export default function MoveHistory({
 
     if (!container) return;
 
-    const activeMove = container.querySelector<HTMLElement>(
-      `[data-move-id="${CSS.escape(currentNodeId)}"]`,
-    );
+    const activeMove = container.querySelector<HTMLElement>("[data-move-choices]") ??
+      container.querySelector<HTMLElement>('[data-move-id][aria-current="step"]');
 
-    if (!activeMove) return;
+    if (!activeMove) {
+      container.scrollTop = 0;
+      return;
+    }
 
-    activeMove.scrollIntoView({
-      behavior: "smooth",
-      block: "nearest",
-      inline: "nearest",
-    });
+    // Only scroll the move list, even when the whole panel is below the board.
+    const list = container.getBoundingClientRect();
+    const move = activeMove.getBoundingClientRect();
+    if (move.top < list.top || move.height > list.height) container.scrollTop += move.top - list.top;
+    else if (move.bottom > list.bottom) container.scrollTop += move.bottom - list.bottom;
   }, [currentNodeId, nodes, isCollapsed]);
 
-  /**
-   * Render alternatives for both moves in a row.
-   */
-  function renderRowVariations(row: MoveRow) {
-    const moves = [row.white, row.black].filter(
-      (node): node is VariationNode => !!node,
-    );
+  function branch(node?: VariationNode) {
+    if (!node || node.childrenIds.length < 2) return null;
 
-    return moves.flatMap((node) => {
-      const alternatives = getAlternatives(node);
+    const [, turn, , , , number] = node.fen.split(" ");
+    const label = `${number}${turn === "w" ? "." : "..."}`;
+    const main = node.mainChildId ?? node.childrenIds[0];
+    if (node.id !== currentNodeId) {
+      const next = continuations.get(node.id);
+      return (
+        <button type="button" onClick={() => goToNode(node.id)}
+          className="flex min-h-10 w-full cursor-pointer items-center gap-2 rounded-lg px-3 text-xs font-semibold text-primary hover:bg-primary/10">
+          <GitBranch size={15} /> {label} {next?.move?.san}
+          <span className="ml-auto flex items-center gap-1 text-muted">
+            {node.childrenIds.length} lines <ChevronDown size={14} />
+          </span>
+        </button>
+      );
+    }
 
-      return alternatives.map((alternative) => (
-        <div
-          key={alternative.id}
-          className="border-y border-border/60 bg-background/55 py-1.5"
-        >
-          <div className="mb-1 flex items-center justify-between px-3">
-            <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-purple/80">
-              Variation
-            </span>
-          </div>
-
-          {renderVariationLine(alternative.id, 1)}
+    const choices = [main, ...node.childrenIds.filter(id => id !== main)];
+    return (
+      <div data-move-choices role="group" aria-label="Choose a move"
+        className="my-1.5 border-y border-border px-2 pb-4 pt-3">
+        <div className="mb-3 flex items-center gap-2 text-sm font-semibold">
+          <GitBranch className="text-primary" size={16} /> Choose a move
+          <span className="ml-auto text-xs text-muted">{label} {turn === "w" ? "White" : "Black"}</span>
         </div>
-      ));
-    });
+        <div className={choices.length === 2 ? "grid grid-cols-2 gap-2" : "grid grid-cols-3 gap-2"}>
+          {choices.map(id => (
+            <button key={id} type="button" onClick={() => goToNextMove(id)}
+              className="flex min-h-12 cursor-pointer flex-wrap items-center justify-center gap-x-1.5 rounded-xl bg-(--neo-base) px-1 py-1.5 shadow-(--neo-small) hover:text-primary hover:shadow-(--neo-inset) focus-visible:shadow-(--neo-inset)">
+              <strong className="font-mono text-sm">{nodes[id].move?.san}</strong>
+              {id === main && <small className="text-[10px] font-semibold text-primary">Main</small>}
+            </button>
+          ))}
+        </div>
+      </div>
+    );
   }
-
-  const navButtonClass =
-    "flex h-11 cursor-pointer items-center justify-center rounded-xl border border-border bg-surface-elevated text-base text-cream transition-all hover:border-purple/40 hover:text-gold active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:border-border disabled:hover:text-cream";
 
   return (
     <section
@@ -284,51 +294,85 @@ export default function MoveHistory({
         isCollapsed ? "h-auto" : "h-full"
       }`}
     >
-      {/* Header - always visible */}
-      <header className="flex shrink-0 items-center justify-between border-b border-border bg-background/60 px-3 py-2.5">
-        <h3 className="text-sm font-semibold text-cream">
-          Game History
-        </h3>
-
-        <button
-          type="button"
-          onClick={onToggleCollapse}
-          aria-expanded={!isCollapsed}
-          aria-label={
-            isCollapsed
-              ? "Expand move history"
-              : "Collapse move history"
-          }
-          title={isCollapsed ? "Expand history" : "Collapse history"}
-          className="flex size-8 cursor-pointer items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-elevated hover:text-gold"
-        >
-          <svg
-            xmlns="http://www.w3.org/2000/svg"
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className={`transition-transform duration-200 ${
-              isCollapsed ? "rotate-180" : ""
-            }`}
+      <header className="hidden shrink-0 lg:block">
+        <h3>
+          <button
+            type="button"
+            onClick={onToggleCollapse}
+            aria-expanded={!isCollapsed}
+            aria-label={
+              isCollapsed ? "Expand move history" : "Collapse move history"
+            }
+            title={isCollapsed ? "Expand history" : "Collapse history"}
+            className="flex h-11 w-full cursor-pointer items-center gap-2 rounded-lg text-sm font-semibold hover:text-gold"
           >
-            <path d="m18 15-6-6-6 6" />
-          </svg>
-        </button>
+            <History size={17} className="text-primary" aria-hidden />
+            Game History
+            <span className="ml-auto text-xs font-medium text-muted tabular-nums">
+              {currentPly} / {line.length}
+            </span>
+            <ChevronDown size={16} aria-hidden className={`text-primary transition-transform ${isCollapsed ? "rotate-180" : ""}`} />
+          </button>
+        </h3>
       </header>
+
+      {actions && (
+        <dialog ref={dialog} aria-labelledby="move-actions-heading" onClose={() => setEditing(null)}
+          className="m-auto max-h-[90dvh] w-[min(92vw,23rem)] overflow-y-auto rounded-2xl border border-border bg-surface p-5 text-sm text-foreground backdrop:bg-black/65">
+          {target && parent && (
+            <form key={target.id} onSubmit={event => {
+              event.preventDefault();
+              actions.annotateMove(target.id, String(new FormData(event.currentTarget).get("note")));
+              dialog.current?.close();
+            }}>
+              <h2 id="move-actions-heading" className="mb-4 text-base font-semibold">
+                {confirmDelete ? "Delete branch from " : "Manage "}{getMoveNumber(target)}{target.move?.color === "w" ? ". " : "... "}{target.move?.san}{confirmDelete && "?"}
+              </h2>
+              {confirmDelete ? (
+                <p className="text-muted">This removes the move, its annotations and every continuation after it. Other branches will stay.</p>
+              ) : (
+                <>
+                  {parent.mainChildId !== target.id && (
+                    <button type="button" className="mb-4 flex min-h-10 cursor-pointer items-center gap-2 font-semibold text-purple"
+                      onClick={() => { actions.promoteVariation(parent.id, target.id); dialog.current?.close(); }}>
+                      <ArrowUp size={16} /> Promote to main line
+                    </button>
+                  )}
+                  <label>Annotation
+                    <textarea name="note" maxLength={4000} rows={4} defaultValue={target.comment}
+                      placeholder="Add a plan, idea or tactical note"
+                      className="mt-2 block w-full rounded-lg border border-border bg-background p-3 text-base" />
+                  </label>
+                  <button type="button" className="mt-2 flex min-h-10 cursor-pointer items-center gap-2 text-red-500"
+                    onClick={() => setConfirmDelete(true)}>
+                    <Trash2 size={15} /> Delete branch
+                  </button>
+                </>
+              )}
+              <div className="mt-4 flex items-center justify-end gap-4 font-semibold">
+                <button type="button" className="cursor-pointer text-muted" onClick={() => dialog.current?.close()}>Cancel</button>
+                {confirmDelete ? (
+                  <button type="button" className="cursor-pointer rounded-lg bg-red-600 px-4 py-3 text-white"
+                    onClick={() => { actions.deleteVariation(target.id); dialog.current?.close(); }}>Confirm delete</button>
+                ) : (
+                  <button className="cursor-pointer rounded-lg bg-primary px-4 py-3 text-primary-foreground" type="submit">Save note</button>
+                )}
+              </div>
+            </form>
+          )}
+        </dialog>
+      )}
 
       {/* Move list - removed when collapsed */}
       {!isCollapsed && (
         <div
           ref={scrollContainerRef}
-          className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-1.5"
+          data-move-list
+          className="min-h-0 flex-1 overflow-y-auto py-1.5"
         >
+          {branch(nodes.root)}
           {orderedRows.length === 0 ? (
-            <div className="flex min-h-48 flex-col items-center justify-center gap-2.5 px-4 text-center">
+            <div className="flex min-h-24 flex-col items-center justify-center gap-2.5 px-4 text-center">
               <span
                 aria-hidden="true"
                 className="flex size-10 items-center justify-center rounded-xl border border-border bg-surface-elevated text-xl text-purple/80"
@@ -337,88 +381,41 @@ export default function MoveHistory({
               </span>
 
               <p className="text-sm text-muted">
-                Make your first move to start the game.
+                Select a piece, then its destination. Your moves will appear
+                here.
               </p>
             </div>
           ) : (
             orderedRows.map((row) => (
               <div key={row.number}>
-                {/* Main line row */}
-                <div className="grid grid-cols-[44px_minmax(0,1fr)_minmax(0,1fr)] items-center gap-1 px-3 py-1 even:bg-surface-elevated/45">
+                <div data-main-line className="grid grid-cols-[44px_minmax(0,1fr)_minmax(0,1fr)] items-center gap-1 px-3 py-1 even:bg-surface-elevated/45">
                   <span className="font-mono text-xs text-muted tabular-nums">
                     {row.number}.
                   </span>
 
-                  <div className="min-w-0">
-                    {row.white && renderMoveButton(row.white, false)}
+                  <div className="min-w-0 self-start">
+                    {row.white && renderMoveButton(row.white)}
                   </div>
 
-                  <div className="min-w-0">
-                    {row.black && renderMoveButton(row.black, false)}
+                  <div className="min-w-0 self-start">
+                    {row.black && renderMoveButton(row.black)}
                   </div>
                 </div>
 
-                {/* Alternative continuations */}
-                {renderRowVariations(row)}
+                {branch(row.white)}
+                {branch(row.black)}
               </div>
             ))
           )}
         </div>
       )}
 
-      {/* Navigation - always visible */}
-      <footer className="shrink-0 border-t border-border bg-background/60 p-3">
-        <div className="grid grid-cols-5 gap-2">
-          <button
-            type="button"
-            onClick={goToFirstMove}
-            disabled={!canGoBack}
-            aria-label="Starting position"
-            className={navButtonClass}
-          >
-            |◀
-          </button>
-
-          <button
-            type="button"
-            onClick={goToPreviousMove}
-            disabled={!canGoBack}
-            aria-label="Previous move"
-            className={navButtonClass}
-          >
-            ◀
-          </button>
-
-          <button
-            type="button"
-            onClick={goToNextMove}
-            disabled={!canGoForward}
-            aria-label="Next main-line move"
-            className={navButtonClass}
-          >
-            ▶
-          </button>
-
-          <button
-            type="button"
-            onClick={goToLastMove}
-            disabled={!canGoForward}
-            aria-label="End of main line"
-            className={navButtonClass}
-          >
-            ▶▶
-          </button>
-
-          <button
-            type="button"
-            onClick={goToNextMove}
-            disabled={!canGoForward}
-            aria-label="Next continuation"
-            className={navButtonClass}
-          >
-            ↪
-          </button>
-        </div>
+      <footer className="hidden shrink-0 border-t border-border bg-background/60 p-3 lg:block">
+        <MoveNavigation {...navigation} goToNextMove={() => {
+          const choice = scrollContainerRef.current?.querySelector<HTMLButtonElement>("[data-move-choices] button");
+          if (choice) choice.focus();
+          else goToNextMove();
+        }} />
       </footer>
     </section>
   );

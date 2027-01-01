@@ -1,0 +1,43 @@
+.badge {
+  position: absolute;
+  z-index: 10;
+  top: -4px;
+  right: -4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  pointer-events: none;
+  border-radius: 999px;
+  background: var(--notification-bg, var(--color-red-600, #dc2626));
+  color: var(--notification-ink, white);
+  --pulse: var(--notification-glow, var(--color-red-500, #ef4444));
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--pulse) 19%, transparent),
+    0 0 14px color-mix(in srgb, var(--pulse) 60%, transparent);
+  font: 800 10px/1 var(--font-geist-sans), sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+.tag {
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 6px;
+  text-transform: uppercase;
+  letter-spacing: .045em;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .badge:not(.tag)::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border: 1px solid var(--pulse);
+    border-radius: inherit;
+    animation: ripple 1.9s ease-out infinite;
+  }
+  @keyframes ripple {
+    to { transform: scale(2.6); opacity: 0; }
+  }
+}

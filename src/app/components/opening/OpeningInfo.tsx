@@ -8,7 +8,7 @@ interface OpeningInfoProps {
 export default function OpeningInfo({ opening }: OpeningInfoProps) {
   return (
     <p
-      className="truncate text-sm font-semibold text-[#f7f0e5]"
+      className="truncate text-sm font-semibold text-foreground"
       title={opening?.name ?? "Opening not identified"}
     >
       {opening?.name ?? "Opening not identified"}

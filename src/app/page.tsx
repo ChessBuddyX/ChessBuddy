@@ -1,11 +1,20 @@
 "use client";
 
 import { Chess } from "chess.js";
+import { Menu } from "lucide-react";
 import Lenis from "lenis";
 import Image from "next/image";
 import Link from "next/link";
 import type { CSSProperties, PointerEvent } from "react";
 import { useEffect, useRef, useState } from "react";
+import { useTheme } from "./useTheme";
+import { achievementLabel, useUnreadAchievementCount } from "./components/AchievementNotices";
+import { NotificationBadge } from "./components/NotificationBadge";
+import { defaultPieces } from "react-chessboard";
+import { useAdaptivePieces } from "./components/chess/AdaptivePieces";
+import { piecesFor } from "./components/chess/ChapterPieces";
+import MobileHero from "@/app/components/home/MobileHero";
+import { useMediaQuery } from "@/app/hooks/useMediaQuery";
 import HomeDiscoveryLab from "@/app/components/home/HomeDiscoveryLab";
 
 /* ---------------------------------
@@ -15,22 +24,22 @@ import HomeDiscoveryLab from "@/app/components/home/HomeDiscoveryLab";
 const features = [
   {
     icon: "♟",
-    title: "Play Chess",
-    href: "/play",
+    title: "Analysis Board",
+    href: "/analysis",
     description:
       "Play chess on an interactive board with legal move validation and upcoming multiplayer modes.",
     detail:
       "Enter games cleanly with instant legal-move enforcement, piece promotion choices, and responsive board orientation.",
     points: [
-      "Challenge computer mode or prepare offline",
+      "Explore both sides in the analysis workspace",
       "Smooth drag-and-drop & click-to-move controls",
-      "Dedicated game modes built in ChessBuddy",
+      "Save variations for your next study session",
     ],
   },
   {
     icon: "♞",
     title: "Stockfish Analysis",
-    href: "/games",
+    href: "/analysis",
     description:
       "Real-time multi-PV engine evaluation bars, move classification badges, and full variation trees.",
     detail:
@@ -72,7 +81,7 @@ const features = [
   {
     icon: "♛",
     title: "AI Move Coach",
-    href: "/#analysis",
+    href: "/analysis?tab=coach",
     description:
       "Understand why moves succeed or fail with natural-language strategic plans and concrete refutations.",
     detail:
@@ -288,11 +297,15 @@ function getGameEvalLabel(ply: number): string {
 --------------------------------- */
 
 export default function Home() {
+  const { boardColors, boardState, boardSurface, matchBoard, boardTheme: chapterTheme, pieceTheme, adaptiveTint } = useTheme();
+  const army = useAdaptivePieces(pieceTheme ? piecesFor(pieceTheme) : defaultPieces, matchBoard ? boardColors : ["var(--board-light, #e7d9c7)", "var(--board-dark, #72527f)"]);
+  const unread = useUnreadAchievementCount();
+  const menuRef = useRef<HTMLElement>(null);
   const experienceRef = useRef<HTMLElement>(null);
   const lenisRef = useRef<Lenis | null>(null);
 
   const [scrollProgress, setScrollProgress] = useState(0);
-  const [viewportWidth, setViewportWidth] = useState(0);
+  const isMobile = useMediaQuery("(width < 64rem)");
   const [hoveredFeature, setHoveredFeature] = useState<number | null>(null);
   const [activeFeature, setActiveFeature] = useState<number | null>(null);
 
@@ -301,6 +314,7 @@ export default function Home() {
   --------------------------------- */
 
   useEffect(() => {
+    if (isMobile) return;
     const previousScrollRestoration = window.history.scrollRestoration;
 
     window.history.scrollRestoration = "manual";
@@ -345,13 +359,14 @@ export default function Home() {
 
       window.history.scrollRestoration = previousScrollRestoration;
     };
-  }, []);
+  }, [isMobile]);
 
   /* ---------------------------------
      CINEMATIC SCROLL TRACKING
   --------------------------------- */
 
   useEffect(() => {
+    if (isMobile) return;
     let frame = 0;
 
     const update = () => {
@@ -362,7 +377,7 @@ export default function Home() {
 
         if (!section) return;
 
-        const stickyTop = window.innerWidth < 768 ? 68 : 80;
+        const stickyTop = 80;
         const stickyHeight = window.innerHeight - stickyTop;
         const distance = Math.max(1, section.offsetHeight - stickyHeight);
         const sectionTop = section.getBoundingClientRect().top - stickyTop;
@@ -374,28 +389,21 @@ export default function Home() {
       });
     };
 
-    const handleResize = () => {
-      setViewportWidth(window.innerWidth);
-      update();
-    };
-
     window.addEventListener("scroll", update, {
       passive: true,
     });
 
-    window.addEventListener("resize", handleResize);
+    window.addEventListener("resize", update);
 
-    // Initial viewport width is read during the first resize event.
-    // No synchronous state update inside the effect.
-    handleResize();
+    update();
 
     return () => {
       cancelAnimationFrame(frame);
 
       window.removeEventListener("scroll", update);
-      window.removeEventListener("resize", handleResize);
+      window.removeEventListener("resize", update);
     };
-  }, []);
+  }, [isMobile]);
 
   /* ---------------------------------
      SECTION REVEAL ANIMATION
@@ -441,7 +449,7 @@ export default function Home() {
     const section = experienceRef.current;
     if (!section) return;
 
-    const stickyTop = window.innerWidth < 768 ? 68 : 80;
+    const stickyTop = 80;
     const stickyHeight = window.innerHeight - stickyTop;
     const distance = Math.max(1, section.offsetHeight - stickyHeight);
     const sectionDocTop = section.getBoundingClientRect().top + window.scrollY;
@@ -461,15 +469,16 @@ export default function Home() {
     if (lenisRef.current) {
       lenisRef.current.scrollTo(element, { offset: -72, duration: 1.0 });
     } else {
-      element.scrollIntoView({ behavior: "smooth" });
+      window.scrollTo({
+        top: element.getBoundingClientRect().top + window.scrollY - (isMobile ? 56 : 80),
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+      });
     }
   };
 
   /* ---------------------------------
      SCROLL ANIMATION PHASES
   --------------------------------- */
-
-  const isMobile = viewportWidth > 0 && viewportWidth < 768;
 
   const heroProgress = clamp(scrollProgress / 0.13);
 
@@ -504,12 +513,10 @@ export default function Home() {
      BOARD TRANSFORMATIONS
   --------------------------------- */
 
-  const boardScale = isMobile ? 0.92 : 0.88;
+  const boardScale = 0.88;
   const boardOpacity = (0.62 + boardProgress * 0.38) * (1 - exitProgress);
   const boardRotation = (1 - emergeProgress) * 48;
-  const boardDepth = isMobile
-    ? -180 + emergeProgress * 180
-    : -420 + emergeProgress * 420;
+  const boardDepth = -420 + emergeProgress * 420;
 
   const isBrilliantMove = currentPly >= 75 && currentPly <= 77;
 
@@ -574,10 +581,44 @@ export default function Home() {
      RENDER
   --------------------------------- */
 
+  const sectionLinks = (
+    <>
+      <button
+        type="button"
+        onClick={() => scrollToElement("learn")}
+        className="cursor-pointer text-xs font-semibold tracking-wider text-muted transition-colors hover:text-gold"
+      >
+        Features
+      </button>
+
+      <button
+        type="button"
+        onClick={() => scrollToElement("analysis")}
+        className="cursor-pointer text-xs font-semibold tracking-wider text-muted transition-colors hover:text-gold"
+      >
+        Live Lab
+      </button>
+
+      <Link
+        href="/openings"
+        className="text-xs font-semibold tracking-wider text-muted transition-colors hover:text-gold"
+      >
+        Openings
+      </Link>
+
+      <Link
+        href="/puzzles"
+        className="text-xs font-semibold tracking-wider text-muted transition-colors hover:text-gold"
+      >
+        Puzzles
+      </Link>
+    </>
+  );
+
   return (
     <main className="chessmind-page">
       {/* EXPANDING LOGO INTRO */}
-      <div className="hero-intro" aria-hidden="true">
+      {!isMobile && <div className="hero-intro" aria-hidden="true">
         <div className="hero-intro-reveal">
           <Image
             src="/favicon.svg"
@@ -596,7 +637,7 @@ export default function Home() {
           >
             <path
               pathLength="1"
-              d="
+              d={`
                 M 205 884
                 L 205 852 218 840 253 833 259 810
                 304 743 303 731 288 726 288 704
@@ -623,11 +664,11 @@ export default function Home() {
                 422 616 420 757 406 790 376 827
                 340 827 326 841 326 868 316 899
                 217 896 Z
-              "
+              `.trim().replace(/\s+/g, " ")}
             />
           </svg>
         </div>
-      </div>
+      </div>}
 
       {/* NAVIGATION */}
       <header className="chess-nav">
@@ -640,42 +681,14 @@ export default function Home() {
             className="h-8 w-8 object-contain"
           />
           Chess
-          <span className="ml-1 bg-primary p-1 text-black!">Buddy</span>
+          <span className="lg:ml-1 lg:bg-primary lg:p-1 lg:text-primary-foreground!">Buddy</span>
         </Link>
 
         <nav
           aria-label="Primary sections"
-          className="hidden items-center gap-6 md:flex"
+          className="hidden items-center gap-6 lg:flex"
         >
-          <button
-            type="button"
-            onClick={() => scrollToElement("learn")}
-            className="cursor-pointer text-xs font-semibold tracking-wider text-muted transition-colors hover:text-gold"
-          >
-            Features
-          </button>
-
-          <button
-            type="button"
-            onClick={() => scrollToElement("analysis")}
-            className="cursor-pointer text-xs font-semibold tracking-wider text-muted transition-colors hover:text-gold"
-          >
-            Live Lab
-          </button>
-
-          <Link
-            href="/openings"
-            className="text-xs font-semibold tracking-wider text-muted transition-colors hover:text-gold"
-          >
-            Openings
-          </Link>
-
-          <Link
-            href="/puzzles"
-            className="text-xs font-semibold tracking-wider text-muted transition-colors hover:text-gold"
-          >
-            Puzzles
-          </Link>
+          {sectionLinks}
         </nav>
 
         <div className="nav-right">
@@ -684,26 +697,42 @@ export default function Home() {
             YOUR CHESS WORKSPACE
           </span>
 
-          <Link href="/play" className="nav-button">
-            Dashboard <span>↗</span>
+          <Link href="/dashboard" className="nav-button relative">
+            Dashboard <span aria-hidden="true">↗</span>
+            <NotificationBadge count={unread} label={achievementLabel(unread)} />
           </Link>
+          <button
+            type="button"
+            aria-label="Open navigation menu"
+            popoverTarget="home-menu"
+            className="grid size-11 place-items-center rounded-xl border border-border text-foreground lg:hidden"
+          >
+            <Menu size={20} />
+          </button>
+          <nav
+            id="home-menu"
+            style={{ transformOrigin: "calc(100% - 22px) top" }}
+            popover="auto"
+            ref={menuRef}
+            aria-label="Primary sections"
+            onClick={() => menuRef.current?.hidePopover()}
+            className="origin-popover fixed inset-auto top-16 right-3 m-0 max-h-[calc(100dvh-5rem)] w-52 overflow-y-auto rounded-xl border border-border bg-surface p-2 shadow-xl lg:hidden *:flex *:min-h-11 *:w-full *:items-center *:px-3"
+          >
+            {sectionLinks}
+          </nav>
         </div>
       </header>
 
-      {/* CINEMATIC SCROLL EXPERIENCE */}
+      {isMobile ? <MobileHero /> : (
       <section
         ref={experienceRef}
         className="cinematic-experience"
         aria-label="ChessBuddy cinematic introduction"
-        style={{
-          height: isMobile ? "430vh" : "540vh",
-        }}
       >
         <div className="cinematic-sticky">
           <div
             className="chess-scene-background"
             style={{
-              backgroundImage: "url('/images/chess-hero.webp')",
               opacity: 1 - boardProgress * 0.85,
             }}
           />
@@ -793,6 +822,12 @@ export default function Home() {
             <div className="board-3d-frame">
               <div
                 className="actual-chessboard"
+                data-board-state={boardState}
+                style={matchBoard ? {
+                  ...boardSurface,
+                  "--board-light": boardColors[0],
+                  "--board-dark": boardColors[1],
+                } as CSSProperties : undefined}
                 aria-label={`Chess position after ${currentPly} half-moves`}
               >
                 {/* BOARD SQUARES */}
@@ -807,6 +842,7 @@ export default function Home() {
                   return (
                     <div
                       key={square}
+                      style={{ backgroundImage: chapterTheme?.texture, backgroundColor: boardSurface ? "transparent" : undefined }}
                       className={`board-square ${isLight ? "light-square" : "dark-square"} ${highlighted ? "last-move-square" : ""}`}
                       aria-hidden="true"
                     />
@@ -820,6 +856,7 @@ export default function Home() {
                   const row = Math.floor(index / 8);
                   const col = index % 8;
                   const isWhite = piece === piece.toUpperCase();
+                  const Piece = (pieceTheme || adaptiveTint) && army[(isWhite ? "w" : "b") + piece.toUpperCase()];
                   const destination = squareFor(index);
                   const isMoving =
                     currentState.to === destination && currentPly > 0;
@@ -846,7 +883,7 @@ export default function Home() {
                       style={pieceStyle}
                       aria-hidden="true"
                     >
-                      {PIECES[piece]}
+                      {Piece ? <Piece /> : PIECES[piece]}
                     </div>
                   );
                 })}
@@ -956,6 +993,7 @@ export default function Home() {
           </div>
         </div>
       </section>
+      )}
 
       {/* FEATURES */}
       <section

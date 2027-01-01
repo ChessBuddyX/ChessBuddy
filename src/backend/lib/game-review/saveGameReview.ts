@@ -1,4 +1,6 @@
 
+import type { Player } from "../developer/scope";
+import { getAccess, LimitError, recordActivity, reviewDay, withQuota } from "@/backend/lib/access";
 import mongoose from "mongoose";
 import { NextResponse } from "next/server";
 import { createHash } from "node:crypto";
@@ -6,12 +8,18 @@ import { z } from "zod";
 
 import { getMainline } from "@/backend/lib/games/getMainline";
 import { connectDB } from "@/backend/lib/mongodb";
+import { ADVANCED_LOCK_MESSAGE, ADVANCED_REVIEW_DEPTH, ANALYSIS_VERSION, REVIEW_DEPTHS } from "./config";
+import { lockedReport } from "./reportAccess";
+import { identifyOpening } from "@/backend/lib/openings/identifyOpening";
+import { syncPersonalPuzzles } from "@/backend/lib/training/syncPersonalPuzzles";
+import { puzzleChecksSchema } from "@/backend/lib/training/checkSchema";
 
 import Game from "@/backend/models/Game";
 import GameReview from "@/backend/models/GameReview";
 
 import {
   CLASSIFICATIONS,
+  MOTIF_LABELS,
   PAWN_STRUCTURE_FEATURES,
   PHASES,
 } from "@/types/game-review";
@@ -24,10 +32,6 @@ import type {
 // TYPES
 // --------------------------------------------------
 
-interface AuthUser {
-  userId: string;
-}
-
 interface RouteContext {
   params: Promise<{ gameId: string }>;
 }
@@ -37,6 +41,8 @@ interface RouteContext {
 // --------------------------------------------------
 
 const reviewMoveSchema = z.object({
+  puzzleChecks: puzzleChecksSchema.optional(),
+  alternativeLoss: z.number().min(0).max(1).optional(),
   nodeId: z.string().min(1),
   ply: z.number().int().positive(),
 
@@ -102,18 +108,60 @@ const pieceActivityAnalysisSchema = z.object({
 // TACTICAL PLAY ANALYSIS
 // --------------------------------------------------
 
+const tacticalPlayEventSchema = z.object({
+  motifs: z.array(z.object({
+    kind: z.enum(Object.keys(MOTIF_LABELS) as (keyof typeof MOTIF_LABELS)[]),
+    line: z.enum(["best", "played", "reply"]),
+    squares: z.array(z.string().regex(/^[a-h][1-8]$/)).min(1).max(16),
+    explanation: z.string().min(1).max(500),
+  })).max(24).optional(),
+  nodeId: z.string().min(1),
+  fen: z.string().min(1),
+
+  ply: z.number().int().positive(),
+  color: z.enum(["w", "b"]),
+
+  type: z.enum([
+    "offensive",
+    "defensive",
+    "accuracy",
+    "punishment",
+  ]),
+
+  score: z.number().min(0).max(100),
+
+  bestMoveUci: z.string().min(4).max(5),
+  playedMoveUci: z.string().min(4).max(5),
+
+  bestLineUci: z.array(z.string()),
+  playedLineUci: z.array(z.string()),
+
+  bestExpectedPoints: z.number().min(0).max(1),
+  playedExpectedPoints: z.number().min(0).max(1),
+  evaluationLoss: z.number().min(0).max(1),
+
+  missedOpportunity: z.boolean(),
+  playedBestMove: z.boolean(),
+  description: z.string().min(1).max(500),
+});
+
 const tacticalPlayAnalysisSchema = z.object({
-  score: z.number().min(0).max(100).optional(),
+  score: z.number().min(0).max(100).nullable(),
 
   opportunities: z.number().int().min(0),
-
   successful: z.number().int().min(0),
-
   missed: z.number().int().min(0),
-
   defensiveResources: z.number().int().min(0),
-
   tacticalErrors: z.number().int().min(0),
+
+  offensive: z.number().min(0).max(100).nullable(),
+  defensive: z.number().min(0).max(100).nullable(),
+  accuracy: z.number().min(0).max(100).nullable(),
+  punishment: z.number().min(0).max(100).nullable(),
+
+  sampledPositions: z.number().int().min(0),
+
+  events: z.array(tacticalPlayEventSchema),
 });
 
 // --------------------------------------------------
@@ -163,6 +211,134 @@ const gameMetricAnalysisSchema = z.object({
 });
 
 // --------------------------------------------------
+// SPACE CONTROL ANALYSIS
+// --------------------------------------------------
+
+
+
+const spaceControlPiecePairSchema = z.object({
+  firstSquare: z.string().min(2).max(2),
+  secondSquare: z.string().min(2).max(2),
+});
+
+const spaceControlEvidenceSchema = z.object({
+  controlledSquares: z.array(z.string().min(2).max(2)),
+  stableSquares: z.array(z.string().min(2).max(2)),
+  contestedSquares: z.array(z.string().min(2).max(2)),
+
+  unstableFriendlyPieces: z.array(z.string().min(2).max(2)),
+  defendedFriendlyPieces: z.array(z.string().min(2).max(2)),
+  attackedFriendlyPieces: z.array(z.string().min(2).max(2)),
+
+  connectedPiecePairs: z.array(spaceControlPiecePairSchema),
+  isolatedPieces: z.array(z.string().min(2).max(2)),
+
+  advancedPawns: z.array(z.string().min(2).max(2)),
+  supportedAdvancedPawns: z.array(z.string().min(2).max(2)),
+  unsupportedAdvancedPawns: z.array(z.string().min(2).max(2)),
+  passedPawns: z.array(z.string().min(2).max(2)),
+
+  pressuredOpponentPieces: z.array(z.string().min(2).max(2)),
+});
+
+const spaceControlSnapshotSchema = z.object({
+  nodeId: z.string().min(1),
+  ply: z.number().int().min(0),
+  fen: z.string().min(1),
+
+  score: z.number().min(0).max(100),
+  centralControl: z.number().min(0).max(100),
+  territoryControl: z.number().min(0).max(100),
+  pawnSpace: z.number().min(0).max(100),
+  opponentRestriction: z.number().min(0).max(100),
+
+  evidence: spaceControlEvidenceSchema,
+});
+
+const spaceControlAnalysisSchema = z.object({
+  score: z.number().min(0).max(100),
+  centralControl: z.number().min(0).max(100),
+  territoryControl: z.number().min(0).max(100),
+  pawnSpace: z.number().min(0).max(100),
+  opponentRestriction: z.number().min(0).max(100),
+
+  sampledPositions: z.number().int().min(0),
+  timeline: z.array(spaceControlSnapshotSchema),
+});
+
+
+// --------------------------------------------------
+// DEVELOPMENT ANALYSIS
+// --------------------------------------------------
+
+const developmentSnapshotSchema = z.object({
+  nodeId: z.string().min(1),
+  ply: z.number().int().min(0),
+  fen: z.string().min(1),
+
+  score: z.number().min(0).max(100),
+
+  minorDevelopment: z.number().min(0).max(100),
+  kingSafety: z.number().min(0).max(100),
+  rookActivity: z.number().min(0).max(100),
+  queenActivity: z.number().min(0).max(100),
+  moveEfficiency: z.number().min(0).max(100),
+
+  minorPiecesDeveloped: z.number().int().min(0),
+  minorPiecesAvailable: z.number().int().min(0),
+
+  castled: z.boolean(),
+  rooksConnected: z.boolean(),
+  queenDeveloped: z.boolean(),
+  repeatedPieceMoves: z.number().int().min(0),
+
+  highlightedSquares: z.array(
+    z.string().regex(/^[a-h][1-8]$/),
+  ),
+  highlightedSquaresByMetric: z.object({
+  minorDevelopment: z.array(
+    z.string().regex(/^[a-h][1-8]$/),
+  ),
+  kingSafety: z.array(
+    z.string().regex(/^[a-h][1-8]$/),
+  ),
+  rookActivity: z.array(
+    z.string().regex(/^[a-h][1-8]$/),
+  ),
+  queenActivity: z.array(
+    z.string().regex(/^[a-h][1-8]$/),
+  ),
+  moveEfficiency: z.array(
+    z.string().regex(/^[a-h][1-8]$/),
+  ),
+}),
+
+  explanation: z.string().min(1).max(1000),
+});
+
+const developmentAnalysisSchema = z.object({
+  score: z.number().min(0).max(100),
+  sampledPositions: z.number().int().min(0),
+  completed: z.boolean(),
+  completionPly: z.number().int().min(0).nullable(),
+
+  minorDevelopment: z.number().min(0).max(100),
+  kingSafety: z.number().min(0).max(100),
+  rookActivity: z.number().min(0).max(100),
+  queenActivity: z.number().min(0).max(100),
+  moveEfficiency: z.number().min(0).max(100),
+
+  minorPiecesDeveloped: z.number().int().min(0),
+  minorPiecesAvailable: z.number().int().min(0),
+
+  castled: z.boolean(),
+  rooksConnected: z.boolean(),
+  queenDeveloped: z.boolean(),
+  repeatedPieceMoves: z.number().int().min(0),
+
+  timeline: z.array(developmentSnapshotSchema),
+});
+// --------------------------------------------------
 // COMPLETE GAME ANALYSIS BREAKDOWN
 // --------------------------------------------------
 
@@ -179,9 +355,9 @@ const gameAnalysisBreakdownSchema = z.object({
 
   positionalPlay: gameMetricAnalysisSchema,
 
-  spaceControl: gameMetricAnalysisSchema,
+  spaceControl: spaceControlAnalysisSchema,
 
-  development: gameMetricAnalysisSchema,
+  development: developmentAnalysisSchema,
 });
 
 // --------------------------------------------------
@@ -255,13 +431,14 @@ const aiReportSchema = z.object({
 // --------------------------------------------------
 
 const saveReviewSchema = z.object({
+  playerColor: z.enum(["white", "black", "study"]),
   mainlineSignature: z.string().length(64),
 
   engineVersion: z.string().min(1).max(100),
 
   analysisVersion: z.number().int().positive(),
 
-  depth: z.number().int().positive(),
+  depth: z.literal(REVIEW_DEPTHS),
 
   multiPV: z.number().int().positive(),
 
@@ -273,7 +450,6 @@ const saveReviewSchema = z.object({
 
   blackPhases: phaseAccuracySchema,
 
-  // New game-wide analysis.
   whiteAnalysis: gameAnalysisBreakdownSchema,
 
   blackAnalysis: gameAnalysisBreakdownSchema,
@@ -330,7 +506,7 @@ function createEmptyPlayerPhases() {
 
 export async function saveGameReview(
   request: Request,
-  user: AuthUser,
+  user: Player,
   context: RouteContext,
 ) {
   try {
@@ -384,6 +560,10 @@ export async function saveGameReview(
     }
 
     const data = parsed.data;
+    const access = await getAccess(user);
+    if (access.limited && data.depth === ADVANCED_REVIEW_DEPTH) {
+      return NextResponse.json({ error: ADVANCED_LOCK_MESSAGE, message: ADVANCED_LOCK_MESSAGE }, { status: 403 });
+    }
 
     // ------------------------------------------
     // VERIFY MAINLINE SIGNATURE
@@ -502,6 +682,8 @@ export async function saveGameReview(
     // ------------------------------------------
 
     const moves = data.moves.map((move) => ({
+      puzzleChecks: move.puzzleChecks,
+      alternativeLoss: move.alternativeLoss,
       nodeId: move.nodeId,
       ply: move.ply,
       classification: move.classification,
@@ -522,6 +704,11 @@ export async function saveGameReview(
     // ------------------------------------------
 
     const updateSet: Record<string, unknown> = {
+      playerColor: data.playerColor,
+      breakdownLocked: access.limited,
+      reviewedAt: new Date(),
+      openingName: identifyOpening(mainline.positions.map((fen) => ({ fen })))?.name
+        || game.metadata?.opening || null,
       mainlineSignature: currentSignature,
 
       engineVersion: data.engineVersion,
@@ -539,8 +726,6 @@ export async function saveGameReview(
         accuracy: data.whiteAccuracy,
         counts: whiteCounts,
         phases: whitePhases,
-
-        // New game-wide analysis.
         analysis: data.whiteAnalysis,
       },
 
@@ -548,8 +733,6 @@ export async function saveGameReview(
         accuracy: data.blackAccuracy,
         counts: blackCounts,
         phases: blackPhases,
-
-        // New game-wide analysis.
         analysis: data.blackAnalysis,
       },
 
@@ -586,7 +769,9 @@ export async function saveGameReview(
       updateQuery.$unset.aiReport = 1;
     }
 
-    const review = await GameReview.findOneAndUpdate(
+    // Depth belongs to the result, never the lookup. Replace both players
+    // and their coaching together only after the new analysis is complete.
+    const review = await withQuota(user, "reviews", 1, async () => GameReview.findOneAndUpdate(
       {
         gameId: game._id,
         userId: user.userId,
@@ -598,13 +783,29 @@ export async function saveGameReview(
         runValidators: true,
         setDefaultsOnInsert: true,
       },
-    );
+    ), undefined, access);
 
+    if (!review || review.playerColor !== data.playerColor || !review.reviewedAt) {
+      throw new Error("The review did not persist its training fields.");
+    }
+    const day = reviewDay(review);
+    if (day && review.analysisVersion === ANALYSIS_VERSION) await recordActivity(user.userId, day);
+    let training = null;
+    if (review.playerColor) {
+      try {
+        training = await syncPersonalPuzzles(review, mainline, game.metadata);
+      } catch (error) {
+        // The dashboard can retry generation without repeating the engine search.
+        console.error("Personal puzzle generation failed", error);
+      }
+    }
     return NextResponse.json({
-      success: true,
-      review,
+      success: true, review: access.limited ? lockedReport(review.toObject()) : review, training,
     });
   } catch (error) {
+    if (error instanceof LimitError) {
+      return NextResponse.json({ error: error.message, message: error.message }, { status: error.statusCode });
+    }
     console.error("SAVE GAME REVIEW ERROR:", error);
 
     return NextResponse.json(

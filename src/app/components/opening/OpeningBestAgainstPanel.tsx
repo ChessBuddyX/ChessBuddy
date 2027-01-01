@@ -1,177 +1,64 @@
-"use client";
+﻿"use client";
 
-import { useMemo, useState } from "react";
-import { Play, ShieldAlert } from "lucide-react";
-
+import OriginMenu from "@/app/components/OriginMenu";
+import { useState } from "react";
+import { ChevronLeft, ChevronRight, Play } from "lucide-react";
 import {
   ALL_RECOMMENDATION_TAGS,
   type BestAgainstRecommendation,
   type RecommendationTag,
 } from "@/backend/lib/openings/openingInsights";
+import OpeningMiniBoard from "./OpeningMiniBoard";
+import css from "./OpeningPanels.module.css";
 
 interface OpeningBestAgainstPanelProps {
   openingName: string;
+  orientation: "white" | "black";
   recommendations: BestAgainstRecommendation[];
   onPracticeLine: (rec: BestAgainstRecommendation) => void;
 }
 
-const TAG_BADGE_STYLES: Record<RecommendationTag, string> = {
-  Counterintuitive: "border-purple/35 bg-purple/10 text-purple",
-  Tricky: "border-gold/35 bg-gold/10 text-gold",
-  Aggressive: "border-red-400/35 bg-red-400/10 text-red-300",
-  Solid: "border-green/35 bg-green/10 text-green",
-  "Surprise Weapon": "border-blue/35 bg-blue/10 text-blue",
-};
-
 export default function OpeningBestAgainstPanel({
-  openingName,
-  recommendations,
-  onPracticeLine,
+  openingName, orientation, recommendations, onPracticeLine,
 }: OpeningBestAgainstPanelProps) {
-  const [selectedTag, setSelectedTag] = useState<RecommendationTag | "all">(
-    "all",
-  );
-
-  const filtered = useMemo(() => {
-    if (selectedTag === "all") return recommendations;
-    return recommendations.filter((rec) => rec.tags.includes(selectedTag));
-  }, [recommendations, selectedTag]);
+  const [tag, setTag] = useState<RecommendationTag | "all">("all");
+  const [index, setIndex] = useState(0);
+  const filtered = recommendations.filter(r => tag === "all" || r.tags.includes(tag));
+  const rec = filtered[index];
 
   return (
-    <div className="space-y-4">
-      <div className="rounded-2xl border border-border bg-surface p-4">
-        <div className="flex items-center gap-2 text-gold">
-          <ShieldAlert size={16} />
-          <span className="text-xs font-bold uppercase tracking-[0.16em]">
-            Best Against {openingName}
-          </span>
-        </div>
-
-        <p className="mt-1.5 text-xs leading-relaxed text-muted">
-          Effective and unexpected responses to disarm {openingName} players,
-          with style tags, difficulty, and practical scoring potential.
-        </p>
-
-        {/* Tag Filters */}
-        <div className="mt-3 flex flex-wrap gap-1.5">
-          <button
-            type="button"
-            onClick={() => setSelectedTag("all")}
-            className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-              selectedTag === "all"
-                ? "border-gold/50 bg-primary text-primary-foreground"
-                : "border-border bg-background text-muted hover:text-foreground"
-            }`}
-          >
-            All ({recommendations.length})
-          </button>
-
-          {ALL_RECOMMENDATION_TAGS.map((tag) => {
-            const count = recommendations.filter((r) =>
-              r.tags.includes(tag),
-            ).length;
-            if (count === 0) return null;
-
-            return (
-              <button
-                key={tag}
-                type="button"
-                onClick={() => setSelectedTag(selectedTag === tag ? "all" : tag)}
-                className={`cursor-pointer rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                  selectedTag === tag
-                    ? TAG_BADGE_STYLES[tag]
-                    : "border-border bg-background text-muted hover:text-foreground"
-                }`}
-              >
-                {tag} ({count})
-              </button>
-            );
-          })}
-        </div>
+    <div className={css.panel}>
+      <div className={css.row}>
+        <strong>Against {openingName}</strong>
+        <OriginMenu<typeof tag> label="Filter counters by tag" value={tag} className="min-w-0 max-w-[48%]"
+          options={["all", ...ALL_RECOMMENDATION_TAGS.filter(t => recommendations.some(r => r.tags.includes(t)))]}
+          format={t => t === "all" ? `All (${recommendations.length})` : `${t} (${recommendations.filter(r => r.tags.includes(t)).length})`}
+          onSelect={t => { setTag(t); setIndex(0); }} />
       </div>
-
-      {filtered.length === 0 ? (
-        <div className="rounded-2xl border border-border bg-surface p-6 text-center text-xs text-muted">
-          No recommendations match the selected tag.
+      {rec ? <>
+        <div className={css.row}>
+          <h3 aria-live="polite">{rec.recommendedName}</h3>
+          <div className={css.pager}>
+            <button aria-label="Previous counter" disabled={filtered.length < 2}
+              onClick={() => setIndex((index + filtered.length - 1) % filtered.length)}><ChevronLeft size={17} /></button>
+            {index + 1} / {filtered.length}
+            <button aria-label="Next counter" disabled={filtered.length < 2}
+              onClick={() => setIndex((index + 1) % filtered.length)}><ChevronRight size={17} /></button>
+          </div>
         </div>
-      ) : (
-        <div className="space-y-3">
-          {filtered.map((rec) => (
-            <article
-              key={rec.id}
-              className="rounded-2xl border border-border bg-surface p-4"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-[11px] font-medium text-purple">
-                    Against {rec.opponentOpening}
-                  </p>
-                  <h3 className="mt-0.5 text-sm font-bold text-foreground">
-                    {rec.recommendedName}
-                  </h3>
-                </div>
-
-                <div className="shrink-0 text-right">
-                  <span className="inline-block rounded-md border border-gold/30 bg-gold/10 px-2 py-0.5 font-mono text-xs font-bold text-gold tabular-nums">
-                    {rec.effectiveness}%
-                  </span>
-                  <p className="mt-0.5 text-[9px] uppercase tracking-wider text-muted">
-                    Effective
-                  </p>
-                </div>
-              </div>
-
-              <div className="mt-2.5 flex flex-wrap gap-1.5">
-                {rec.tags.map((tag) => (
-                  <span
-                    key={tag}
-                    className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${TAG_BADGE_STYLES[tag]}`}
-                  >
-                    {tag}
-                  </span>
-                ))}
-              </div>
-
-              <div className="mt-3 grid grid-cols-2 gap-2 rounded-xl border border-border bg-background/50 p-2.5 text-[11px]">
-                <div>
-                  <span className="text-muted">Difficulty: </span>
-                  <span className="font-semibold text-cream">
-                    {rec.difficulty}
-                  </span>
-                </div>
-                <div className="truncate" title={rec.playingStyle}>
-                  <span className="text-muted">Style: </span>
-                  <span className="font-semibold text-foreground">
-                    {rec.playingStyle}
-                  </span>
-                </div>
-              </div>
-
-              <p className="mt-3 font-mono text-xs text-gold-soft">
-                {rec.pgn}
-              </p>
-
-              <p className="mt-2 text-xs leading-relaxed text-muted">
-                {rec.summary}
-              </p>
-
-              <div className="mt-2.5 rounded-lg border border-purple/20 bg-purple/5 px-3 py-2 text-[11px] leading-relaxed text-cream/90">
-                <strong className="text-purple">Why unexpected: </strong>
-                {rec.whyUnexpected}
-              </div>
-
-              <button
-                type="button"
-                onClick={() => onPracticeLine(rec)}
-                className="mt-3 inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-primary px-3.5 py-2 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
-              >
-                <Play size={13} />
-                Practice Weapon on Board
-              </button>
-            </article>
-          ))}
+        <OpeningMiniBoard className={css.board} orientation={orientation} pgn={rec.pgn} />
+        <div className={css.row}><small>{rec.difficulty}</small><b>{rec.effectiveness}% effective</b></div>
+        <code className={css.well}>{rec.pgn}</code>
+        <button className={css.practice} onClick={() => onPracticeLine(rec)}>
+          <Play size={15} /> Practice on board
+        </button>
+        <div className={css.stack}>
+          <strong>{rec.tags.join(" · ")}</strong>
+          <small>{rec.playingStyle}</small>
+          <p>{rec.summary}</p>
+          <p><b>Why it works</b> · {rec.whyUnexpected}</p>
         </div>
-      )}
+      </> : <p>No counters available for this selection.</p>}
     </div>
   );
 }

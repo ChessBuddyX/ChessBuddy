@@ -1,0 +1,122 @@
+.inspector {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  padding: 10px 3px;
+  font-variant-numeric: tabular-nums;
+}
+
+.header, .header a, .tabs, .notation, .step, .step button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.header > svg { color: var(--primary); flex: none; }
+.header h2 { font-size: 16px; font-weight: 650; }
+.header p, .score small, .detail small, .step span, .counts small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.header a, .tabs button, .step button, .counts td button {
+  border-radius: 12px;
+  background: var(--neo-base);
+  box-shadow: var(--neo-small);
+  font-weight: 600;
+  font-size: 13px;
+  justify-content: center;
+}
+
+.header a { margin-left: auto; min-height: 40px; padding-inline: 12px; gap: 4px; }
+.header a:hover, .tabs button:hover, .counts td button:enabled:hover { color: var(--primary); }
+.accuracy { display: grid; gap: 8px; }
+.score {
+  display: grid;
+  grid-template-columns: minmax(82px, 28%) 1fr 58px;
+  align-items: center;
+  gap: 10px;
+}
+.score span, .score small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.score span { font-size: 12px; font-weight: 600; text-transform: capitalize; }
+.score strong { text-align: right; font-size: 16px; letter-spacing: -.03em; }
+.track {
+  border-radius: 12px;
+  box-shadow: var(--neo-inset);
+  height: 10px;
+  overflow: hidden;
+}
+.track div {
+  height: 100%;
+  background: var(--primary);
+  box-shadow: inset 1px 2px 4px var(--neo-dark), inset -2px -2px 4px var(--neo-light);
+}
+.score + .score .track div { background: var(--purple); }
+.tabs button { flex: 1; }
+.tabs button[aria-pressed=true] { box-shadow: var(--neo-inset); color: var(--primary); }
+.moves { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+.filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.inspector .filters button[aria-haspopup="menu"] {
+  min-width: 0;
+  width: 100%;
+  padding-inline: 10px;
+  border: none;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 600;
+  background: var(--neo-base);
+  box-shadow: var(--neo-inset);
+  text-transform: capitalize;
+}
+.detail {
+  display: grid;
+  gap: 10px;
+  border-radius: 18px;
+  padding: 18px;
+  box-shadow: var(--neo-small);
+}
+.notation { flex-wrap: wrap; justify-content: space-between; }
+.notation strong { font-size: clamp(22px, 8cqw, 30px); letter-spacing: -.035em; }
+.notation b {
+  border-radius: 20px;
+  padding: 6px 12px;
+  text-transform: capitalize;
+  font-size: 13px;
+  box-shadow: var(--neo-inset);
+}
+.detail p { color: var(--muted); line-height: 1.6; }
+.detail small b { margin-left: 5px; font-size: 14px; color: var(--green); }
+.step { justify-content: space-between; }
+.step button { border-radius: 24px; min-width: 46px; }
+.step button:last-child { background: var(--primary); color: var(--primary-foreground); padding-inline: 16px; }
+.step span { text-transform: capitalize; }
+.step button:disabled, .counts td button:disabled { opacity: .55; box-shadow: var(--neo-inset); }
+.step button:enabled:active, .counts td button:enabled:active { box-shadow: var(--neo-inset); }
+.graph, .setup fieldset > div { box-shadow: var(--neo-inset); border-radius: 16px; }
+.graph { padding: 6px 14px; }
+.counts table { width: 100%; font-size: 13px; }
+.counts caption { text-align: left; font-size: 14px; margin-bottom: 8px; font-weight: 600; }
+.counts th { text-align: left; text-transform: capitalize; font-weight: 600; }
+.counts th:not(:first-child), .counts td { text-align: center; width: 23%; }
+.counts small { font-weight: 400; text-transform: none; }
+.counts td button { width: 80%; min-width: 44px; margin: 6px auto; }
+.showAll { margin-top: 8px; color: var(--purple); font-weight: 600; }
+.setup > button:enabled { box-shadow: var(--neo-small); background: var(--neo-base); }
+.setup fieldset button[aria-pressed=true] { box-shadow: var(--neo-small); background: var(--neo-base); }
+
+@container (width < 320px) {
+  .header a span { display: none; }
+  .filters { gap: 8px; }
+  .inspector .filters button[aria-haspopup="menu"] { padding-inline: 6px; font-size: 12px; }
+  .detail { padding: 14px; }
+  .step { gap: 4px; }
+  .step button:last-child { padding-inline: 10px; gap: 4px; }
+  .counts th:not(:first-child), .counts td { width: 25%; }
+}

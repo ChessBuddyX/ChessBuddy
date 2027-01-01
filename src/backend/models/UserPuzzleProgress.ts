@@ -57,6 +57,7 @@ const journeyProgressSchema = new Schema(
 
 const practiceQueueSchema = new Schema(
   {
+    rated: { type: Boolean, default: false },
     batchNumber: {
       type: Number,
       default: 0,
@@ -88,6 +89,35 @@ const userPuzzleProgressSchema = new Schema<UserPuzzleProgress>(
       type: Schema.Types.ObjectId,
       ref: "User",
       required: true,
+    },
+    puzzleRating: { type: Number, default: 300 },
+    levelDates: { type: Schema.Types.Mixed, select: false },
+    unreadRewards: { type: [String], select: false, default: undefined },
+    unreadLevels: { type: [Number], select: false, default: undefined },
+    practiceDays: { type: Map, of: Number },
+    recallDays: { type: Map, of: Number },
+    repetitions: {
+      type: Map,
+      of: new Schema({
+        missedAt: { type: Date, required: true },
+        dueAt: { type: Date, required: true },
+        step: { type: Number, required: true, min: 0, max: 3 },
+      }, { _id: false }),
+    },
+    // Keep the personal portion of aggregate counters attributable on game deletion.
+    personalActivity: {
+      type: Map,
+      of: new Schema({
+        failed: Number,
+        recalls: { type: Map, of: Number },
+      }, { _id: false }),
+    },
+    personalSolves: {
+      type: [new Schema({
+        puzzleId: { type: Schema.Types.ObjectId, ref: "Puzzle", required: true },
+        house: Number, solvedAt: Date, attempts: Number, hints: Number,
+      }, { _id: false })],
+      default: [],
     },
     dailyCompletions: {
       type: [dailyCompletionSchema],
@@ -123,6 +153,10 @@ userPuzzleProgressSchema.index(
   { userId: 1 },
   { unique: true },
 );
+
+if (models.UserPuzzleProgress && ["unreadLevels", "personalActivity", "levelDates"].some(path => !models.UserPuzzleProgress.schema.path(path))) {
+  mongoose.deleteModel("UserPuzzleProgress");
+}
 
 const UserPuzzleProgressModel =
   (models.UserPuzzleProgress as mongoose.Model<UserPuzzleProgress>) ||

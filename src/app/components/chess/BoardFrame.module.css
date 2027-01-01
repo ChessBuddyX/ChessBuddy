@@ -1,0 +1,105 @@
+﻿.panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  gap: clamp(10px, 1.6dvh, 15px);
+  padding: clamp(12px, 2dvh, 24px);
+  background: var(--neo-base);
+  border-radius: 30px;
+  box-shadow: var(--neo-raised);
+}
+.toolbar, .turn, .controls, .controls > button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.toolbar {
+  flex: none;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.turn { font-size: 13px; font-weight: 650; gap: 8px; }
+.turn i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--eval-white, var(--foreground));
+  box-shadow: 0 0 0 1px var(--muted), var(--neo-small);
+}
+.turn i[data-side=b] { background: var(--eval-black, var(--background)); }
+.controls > button {
+  min-width: 40px;
+  min-height: 40px;
+  justify-content: center;
+  background: var(--neo-base);
+  color: var(--muted);
+  border-radius: 13px;
+  font-size: 12px;
+  font-weight: 620;
+  box-shadow: var(--neo-small);
+  cursor: pointer;
+}
+.controls .toggle { padding-inline: 13px; gap: 7px; }
+.controls > button[aria-pressed=true] { color: var(--purple); }
+.controls > button:active, .controls > button[aria-pressed=true] { box-shadow: var(--neo-inset); }
+.controls > button:hover { color: var(--gold); }
+
+.panel[data-analysis=true] {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 40px;
+}
+.panel[data-analysis=true] .toolbar { display: contents; }
+.panel[data-analysis=true] .controls {
+  grid-area: 1 / 2 / 3 / 3;
+  flex-direction: column;
+  align-self: start;
+}
+.panel[data-analysis=true] .stage { grid-area: 2 / 1; }
+
+.stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  place-items: center;
+  min-height: 0;
+  flex: 1 0 auto;
+}
+.layout {
+  --capture-height: clamp(54px, 7dvh, 72px);
+  --row-gap: 9px;
+  --rail: 0px;
+  --board-limit: 640px;
+  display: flex;
+  gap: 15px;
+  width: min(100%, var(--board-limit) + var(--rail));
+}
+.layout:has(> [role=meter]) { --rail: 59px; }
+.board {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--row-gap);
+  flex: 1;
+  min-width: 0;
+}
+.layout > [role=meter] {
+  margin-block: calc(var(--capture-height) + var(--row-gap));
+  width: 44px;
+  padding-block: 8px;
+  box-shadow: var(--neo-inset);
+  border-radius: 17px;
+}
+.layout > [role=meter] > span { min-width: 0; padding-inline: 4px; }
+
+/* Leave exactly one square board between the two player tiles. */
+@media (min-width: 1280px) {
+  .stage { container-type: size; flex: 1; }
+  .layout {
+    --capture-height: clamp(54px, 10cqh, 72px);
+    --row-gap: clamp(4px, 1.2cqh, 9px);
+    --board-limit: clamp(180px, 100cqh - 2 * (var(--capture-height) + var(--row-gap)), 640px);
+  }
+}
+@media (min-width: 1280px) and (max-height: 610px) {
+  .panel { overflow-y: auto; }
+  .stage { min-height: 296px; }
+}

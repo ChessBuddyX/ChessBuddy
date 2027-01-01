@@ -1,4 +1,5 @@
 
+import { recordActivity } from "@/backend/lib/access";
 import { NextRequest, NextResponse } from "next/server";
 import mongoose from "mongoose";
 
@@ -149,7 +150,7 @@ export const POST = withAuth(
             userId,
             dailyCompletions: [],
             journey: [],
-            practiceQueue: [],
+            practiceQueue: { batchNumber: 0, puzzleIds: [], completedPuzzleIds: [], assignedAt: null },
             totalSolved: 0,
             totalAttempted: 0,
           },
@@ -223,6 +224,7 @@ export const POST = withAuth(
         );
       }
 
+      await recordActivity(user.userId, dateKey);
       return NextResponse.json({
         success: true,
         solved: true,

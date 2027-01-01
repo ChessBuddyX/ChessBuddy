@@ -1,3 +1,6 @@
+import { LimitError, recordActivity, withQuota } from "@/backend/lib/access";
+import { isAchievement, levelUnlocks } from "@/lib/rewards";
+import { completePreview } from "@/backend/lib/developer/practice";
 import { NextRequest, NextResponse } from "next/server";
 import mongoose from "mongoose";
 
@@ -5,10 +8,13 @@ import { connectDB } from "@/backend/lib/mongodb";
 import { withAuth } from "@/backend/lib/auth/withAuth";
 
 import Puzzle from "@/backend/models/Puzzle";
+import { LEVEL_SIZE } from "@/backend/lib/training/personal";
 import UserPuzzleProgressModel from "@/backend/models/UserPuzzleProgress";
 
 interface CompletePuzzleBody {
   moves: string[];
+  attempts?: number;
+  hints?: number;
   journeyId?: string;
 }
 
@@ -48,6 +54,11 @@ function isCompletePuzzleBody(
     return false;
   }
 
+  for (const key of ["attempts", "hints"] as const) {
+    const count = (value as Record<string, unknown>)[key];
+    if (count !== undefined && (typeof count !== "number" || !Number.isSafeInteger(count)
+      || count < (key === "attempts" ? 1 : 0))) return false;
+  }
   return true;
 }
 
@@ -58,6 +69,11 @@ export const POST = withAuth<[RouteContext]>(
 
       const { puzzleId } = await context.params;
 
+      if (/^preview-\d+$/.test(puzzleId)) {
+        const preview = await request.json().catch(() => null);
+        if (!isCompletePuzzleBody(preview)) return NextResponse.json({ success: false }, { status: 400 });
+        return await completePreview(user, puzzleId, preview.moves);
+      }
       if (!mongoose.isValidObjectId(puzzleId)) {
         return NextResponse.json(
           {
@@ -101,6 +117,7 @@ export const POST = withAuth<[RouteContext]>(
           { source: "library" },
           {
             source: "mistake",
+            verified: true,
             userId: user.userId,
           },
         ],
@@ -149,14 +166,13 @@ export const POST = withAuth<[RouteContext]>(
       const puzzleObjectId = puzzle._id;
 
       const isPracticeQueuePuzzle =
-        Boolean(puzzle.externalId) &&
         userProgress.practiceQueue.puzzleIds.some(
           (id) => id.toString() === puzzleObjectId.toString(),
         );
 
-      // External puzzles must belong to the current Practice batch.
+      // Both library and personal houses must be assigned to this player.
       // Daily puzzles must use their dedicated completion endpoint.
-      if (puzzle.externalId && !isPracticeQueuePuzzle) {
+      if ((puzzle.externalId || puzzle.source === "mistake") && !isPracticeQueuePuzzle) {
         return NextResponse.json(
           {
             success: false,
@@ -196,9 +212,23 @@ export const POST = withAuth<[RouteContext]>(
           });
         }
 
+        const queue = userProgress.practiceQueue;
+        const position = queue.completedPuzzleIds.length;
+        if (queue.rated && queue.puzzleIds[position]?.toString() !== puzzleId) {
+          return NextResponse.json(
+            { success: false, message: "Complete the previous house first." },
+            { status: 409 },
+          );
+        }
+        const milestone = solved && queue.rated && position === LEVEL_SIZE - 1
+          ? 300 + queue.batchNumber * 100
+          : undefined;
+
         if (solved) {
-          const updateResult =
-            await UserPuzzleProgressModel.updateOne(
+          const solvedAt = new Date();
+          const day = solvedAt.toISOString().slice(0, 10);
+          const updateResult = await withQuota(user, "practice", 1, async () =>
+            UserPuzzleProgressModel.updateOne(
               {
                 userId: user.userId,
                 "practiceQueue.puzzleIds": puzzleObjectId,
@@ -207,15 +237,31 @@ export const POST = withAuth<[RouteContext]>(
                 },
               },
               {
+                ...(milestone && { $set: { puzzleRating: milestone, ["levelDates." + queue.batchNumber]: new Date() } }),
+                ...(puzzle.source === "mistake" && {
+                  $push: { personalSolves: {
+                    puzzleId: puzzleObjectId,
+                    house: (queue.batchNumber - 1) * LEVEL_SIZE + position + 1,
+                    solvedAt,
+                    attempts: body.attempts ?? 1,
+                    hints: body.hints ?? 0,
+                  } },
+                }),
                 $addToSet: {
                   "practiceQueue.completedPuzzleIds": puzzleObjectId,
+                  ...(milestone && {
+                    unreadLevels: queue.batchNumber,
+                    unreadRewards: { $each: levelUnlocks(queue.batchNumber).filter(id => !isAchievement(id)) },
+                  }),
                 },
                 $inc: {
+                  ...(puzzle.source !== "mistake" && { ["practiceDays." + day]: 1 }),
                   totalSolved: 1,
                   totalAttempted: 1,
                 },
               },
-            );
+            ), result => result.modifiedCount);
+          if (updateResult.modifiedCount) await recordActivity(user.userId, day);
 
           if (updateResult.modifiedCount === 0) {
             const latestProgress =
@@ -265,6 +311,7 @@ export const POST = withAuth<[RouteContext]>(
             {
               $inc: {
                 totalAttempted: 1,
+                ...(puzzle.source === "mistake" && { ["personalActivity." + puzzleObjectId + ".failed"]: 1 }),
               },
             },
           );
@@ -283,6 +330,7 @@ export const POST = withAuth<[RouteContext]>(
           success: true,
           solved,
           alreadyCompleted: false,
+          milestone,
           message: solved
             ? "Puzzle solved successfully"
             : "Incorrect solution. Try again.",
@@ -368,6 +416,9 @@ export const POST = withAuth<[RouteContext]>(
         },
       });
     } catch (error) {
+      if (error instanceof LimitError) {
+        return NextResponse.json({ success: false, message: error.message }, { status: error.statusCode });
+      }
       console.error("Puzzle completion error:", error);
 
       return NextResponse.json(

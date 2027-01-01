@@ -1,6 +1,6 @@
 
 
-import { NextRequest, NextResponse } from "next/server";
+import { connection, NextRequest, NextResponse } from "next/server";
 import { errorHandler } from "./errorHandler";
 
 export function withErrorHandler<TArgs extends unknown[]>(
@@ -13,6 +13,8 @@ export function withErrorHandler<TArgs extends unknown[]>(
     request: NextRequest,
     ...args: TArgs
   ): Promise<NextResponse> => {
+    // Keep prerendering interruptions outside the API error handler.
+    await connection();
     try {
       return await handler(request, ...args);
     } catch (error: unknown) {

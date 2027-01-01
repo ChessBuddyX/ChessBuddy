@@ -1,30 +1,32 @@
-
 "use client";
 
-import axios from "axios";
-import { Chess } from "chess.js";
+import { Allowance, refreshAccess, refreshActivity, useAccess } from "@/app/AccessSession";
+import { useGuest } from "@/app/components/guest/GuestProvider";
+import GuestPuzzles from "./GuestPuzzles";
+import { PuzzleModes, type PuzzleTab } from "@/app/components/puzzles/PuzzleModes";
+import { PuzzleHandoff, PuzzleSkeleton } from "./PuzzleHandoff";
+import Loading from "./loading";
+import styles from "./Puzzles.module.css";
+import { api } from "@/app/apiClient";
+import Link from "next/link";
+import { Chess, type Square } from "chess.js";
 import {
-  ArrowLeft,
+  ArrowRight,
+  ChevronDown,
+  House,
+  MapPinned,
   Check,
   Eye,
   Lightbulb,
-  LoaderCircle,
   Play,
   RotateCcw,
+  ScanSearch,
 } from "lucide-react";
 
-import {
-  Suspense,
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useOptimistic, useRef, useState } from "react";
 
-import {
-  useRouter,
-  useSearchParams,
-} from "next/navigation";
+import { useSearchParams } from "next/navigation";
+import { useAppRouter } from "@/app/useAppRouter";
 
 import ChessBoard, {
   type MoveAccuracy,
@@ -32,6 +34,12 @@ import ChessBoard, {
 } from "@/app/components/chess/ChessBoard";
 
 import PracticeVillage from "@/app/components/puzzles/PracticeVillage";
+import LevelUnlock from "@/app/components/puzzles/LevelUnlock";
+import { loadRewardProgress } from "@/app/useTheme";
+import { achievementsChanged } from "@/app/components/AchievementNotices";
+import { levels } from "@/app/components/puzzles/village";
+import ReviewPractice from "@/app/components/review/ReviewPractice";
+import { useReviewManager } from "@/app/providers/ReviewManagerProvider";
 
 import {
   normalizePuzzle,
@@ -54,27 +62,48 @@ import type {
   VillageStatus,
 } from "@/types/puzzle";
 
-// --------------------------------------------------
-// MAIN PAGE CONTENT
-// --------------------------------------------------
+type LevelCelebration = {
+  completed: number;
+  finalPosition?: string;
+  attempts?: number;
+  hints?: number;
+};
 
-function PuzzlesPageContent() {
+const PuzzleRush = lazy(() => import("./rush/PuzzleRush"));
+
+function analysisQuery(puzzle: PuzzleData, side: "white" | "black") {
+  const fen = puzzle.initialFen || puzzle.fen;
+  if (fen === puzzle.fen || !puzzle.lastMove) return { fen, side };
+
+  const { from, to } = puzzle.lastMove;
+  // Puzzle records keep only the two squares, so recover any promotion from the resulting board.
+  const promotion = /[18]$/.test(to) && new Chess(fen).get(from as Square)?.type === "p"
+    ? new Chess(puzzle.fen).get(to as Square)?.type ?? "q" : "";
+  return { fen, side, move: from + to + promotion };
+}
+
+const PuzzlesPageContent = memo(function PuzzlesPageContent() {
   const searchParams = useSearchParams();
-  const router = useRouter();
+  const router = useAppRouter();
+  const access = useAccess();
+  const practiceLeft = access?.remaining?.practice;
+  const windowKey = access && (access.limited ? access.period : "unlimited");
+  const previousWindow = useRef(windowKey);
 
   const requestedTab: MainTab =
-    searchParams.get("tab") === "practice"
-      ? "practice"
-      : "daily";
+    searchParams.get("tab") === "practice" ? "practice" : "daily";
 
-  const isPracticeBoard =
-    requestedTab === "practice" &&
-    searchParams.get("view") === "board";
+  const requestedLevel = searchParams.get("level");
+  const villageHref = requestedLevel
+    ? `/puzzles?tab=practice&level=${encodeURIComponent(requestedLevel)}`
+    : "/puzzles?tab=practice";
 
   const activeTab: MainTab = requestedTab;
+  const { jobs } = useReviewManager();
+  const finishedReviews = jobs.filter((job) => job.status === "completed").map((job) => job.id).join();
+  const previousReviews = useRef(finishedReviews);
 
-  const [activePuzzleKind, setActivePuzzleKind] =
-    useState<PuzzleKind>("daily");
+  const [activePuzzleKind, setActivePuzzleKind] = useState<PuzzleKind>("daily");
 
   const [puzzle, setPuzzle] = useState<PuzzleData | null>(null);
 
@@ -82,12 +111,29 @@ function PuzzlesPageContent() {
   const [loadingNext, setLoadingNext] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [practicePuzzles, setPracticePuzzles] = useState<
-    PracticeBatchPuzzle[]
-  >([]);
+  const [practicePuzzles, setPracticePuzzles] = useState<PracticeBatchResponse["puzzles"]>(
+    [],
+  );
 
-  const [batchNumber, setBatchNumber] = useState(1);
-  const [villageLoading, setVillageLoading] = useState(false);
+  // Wait for the village request to finish before revealing cards, including on retry.
+  const pendingCompletion = useRef<LevelCelebration | null>(null);
+  const [celebration, setCelebration] = useState<LevelCelebration | null>(null);
+  const [levelInfo, setLevelInfo] = useState<Omit<PracticeBatchResponse, "puzzles">>({
+    batchNumber: 1,
+    currentLevel: 1,
+    levelCount: 1,
+    puzzleRating: 300,
+    lockedRatings: [],
+  });
+  const { batchNumber: level, currentLevel, levelCount, puzzleRating, lockedRatings } = levelInfo;
+  const houseOffset = (level - 1) * 10;
+  const isPracticeBoard =
+    requestedTab === "practice" && searchParams.get("view") === "board" &&
+    activePuzzleKind === "practice" && !!puzzle && (!!puzzle.reviewDay || practicePuzzles.some(
+      (entry) => entry.databaseId === puzzle._id,
+    ));
+  const [loadedLevel, setLoadedLevel] = useState<string | null>();
+  const villageLoading = loadedLevel !== requestedLevel;
   const [villageError, setVillageError] = useState<string | null>(null);
 
   const [attempts, setAttempts] = useState(0);
@@ -104,16 +150,15 @@ function PuzzlesPageContent() {
     to: string;
   } | null>(null);
 
-  const [moveAccuracy, setMoveAccuracy] = useState<
-    MoveAccuracy | undefined
-  >(undefined);
+  const [moveAccuracy, setMoveAccuracy] = useState<MoveAccuracy | undefined>(
+    undefined,
+  );
 
   const [hasWrongMove, setHasWrongMove] = useState(false);
   const [isWaitingOpponent, setIsWaitingOpponent] = useState(false);
   const [hintLevel, setHintLevel] = useState<HintLevel>("none");
 
-  const [puzzleOutcome, setPuzzleOutcome] =
-    useState<PuzzleOutcome>("playing");
+  const [puzzleOutcome, setPuzzleOutcome] = useState<PuzzleOutcome>("playing");
 
   // --------------------------------------------------
   // REFS
@@ -127,22 +172,20 @@ function PuzzlesPageContent() {
     to: string;
   } | null>(null);
 
-  const lastValidAccuracyRef = useRef<MoveAccuracy | undefined>(
-    undefined,
-  );
+  const lastValidAccuracyRef = useRef<MoveAccuracy | undefined>(undefined);
 
-  const replyTimerRef =
-    useRef<ReturnType<typeof setTimeout> | null>(null);
+  const replyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const solutionTimerRef =
-    useRef<ReturnType<typeof setTimeout> | null>(null);
+  const solutionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const completionSubmittedRef = useRef(false);
   const attemptsRef = useRef(0);
+  const missesRef = useRef(0);
+  const scheduledRef = useRef<Promise<boolean> | null>(null);
   const hintsRef = useRef(0);
 
   const activePuzzleKindRef = useRef<PuzzleKind>("daily");
-  const practiceFetchPromiseRef = useRef<Promise<void> | null>(null);
+
 
   const puzzleLoadVersionRef = useRef(0);
 
@@ -180,10 +223,11 @@ function PuzzlesPageContent() {
     const data = normalizePuzzle(rawData);
     const chess = new Chess(data.fen);
 
-    const initialLastMove = data.lastMove ?? null;
+    const initialLastMove = data.lastMove?.from && data.lastMove.to ? data.lastMove : null;
 
-    const initialAccuracy: MoveAccuracy | undefined =
-      initialLastMove ? "Blunder" : undefined;
+    const initialAccuracy: MoveAccuracy | undefined = initialLastMove && !data.personal
+      ? "Blunder"
+      : undefined;
 
     chessRef.current = chess;
     solutionIndexRef.current = 0;
@@ -192,6 +236,8 @@ function PuzzlesPageContent() {
     lastValidAccuracyRef.current = initialAccuracy;
 
     attemptsRef.current = data.progress?.attempts ?? 0;
+    missesRef.current = 0;
+    scheduledRef.current = null;
     hintsRef.current = data.progress?.hintsUsed ?? 0;
 
     setAttempts(attemptsRef.current);
@@ -212,7 +258,7 @@ function PuzzlesPageContent() {
     setHintLevel("none");
 
     const canAnimateOpeningMove =
-      !alreadyCompleted &&
+      (!alreadyCompleted || !!data.personal) &&
       Boolean(data.initialFen) &&
       Boolean(initialLastMove) &&
       data.initialFen !== data.fen;
@@ -264,9 +310,7 @@ function PuzzlesPageContent() {
       setLoading(true);
       setError(null);
 
-      const { data } = await axios.get<PuzzleData>(
-        "/api/puzzles/daily",
-      );
+      const { data } = await api.get<PuzzleData>("/api/puzzles/daily");
 
       if (requestVersion !== puzzleLoadVersionRef.current) {
         return;
@@ -294,97 +338,69 @@ function PuzzlesPageContent() {
         setLoading(false);
       }
     }
-  }, [
-    applyLoadedPuzzle,
-    changePuzzleKind,
-    clearTimers,
-  ]);
+  }, [applyLoadedPuzzle, changePuzzleKind, clearTimers]);
 
   // --------------------------------------------------
   // LOAD PRACTICE VILLAGE
   // --------------------------------------------------
 
-  const fetchPracticeVillage = useCallback((): Promise<void> => {
-    if (practiceFetchPromiseRef.current) {
-      return practiceFetchPromiseRef.current;
-    }
+  const fetchPracticeVillage = useCallback(async () => {
+    const requestVersion = ++puzzleLoadVersionRef.current;
+    clearTimers();
+    setLoadedLevel(undefined);
+    setVillageError(null);
 
-    const request = (async () => {
-      try {
-        clearTimers();
+    try {
+      const { data } = await api.get<PracticeBatchResponse>("/api/puzzles/next", {
+        params: { level: requestedLevel },
+      });
+      if (requestVersion !== puzzleLoadVersionRef.current) return;
 
-        setVillageLoading(true);
-        setVillageError(null);
-
-        const { data } =
-          await axios.get<PracticeBatchResponse>(
-            "/api/puzzles/next",
-          );
-
-        if (!Array.isArray(data.puzzles)) {
-          throw new Error("Invalid practice batch response.");
-        }
-
-        if (data.puzzles.length !== 10) {
-          throw new Error(
-            "The practice batch must contain exactly 10 puzzles.",
-          );
-        }
-
-        const databaseIds = data.puzzles.map(
-          (entry) => entry.databaseId,
-        );
-
-        if (
-          databaseIds.some(
-            (id) => typeof id !== "string" || id.length === 0,
-          ) ||
-          new Set(databaseIds).size !== 10
-        ) {
-          throw new Error(
-            "Practice batch contains missing or duplicate puzzle IDs.",
-          );
-        }
-
-        setBatchNumber(data.batchNumber);
-        setPracticePuzzles(data.puzzles);
-      } catch (loadError) {
-        console.error(
-          "Unable to load practice village:",
-          loadError,
-        );
-
-        setVillageError(
-          "Couldn't load your practice village. Please try again.",
-        );
-      } finally {
-        setVillageLoading(false);
+      const { puzzles, batchNumber, currentLevel, levelCount, puzzleRating, lockedRatings } = data;
+      const locked = batchNumber > currentLevel;
+      const ids = puzzles.map((entry) => entry.databaseId);
+      if (locked
+        ? lockedRatings.length !== 10 || puzzles.length !== 0
+        : ids.length !== 10 || ids.some((id) => !id) || new Set(ids).size !== 10
+      ) {
+        throw new Error("Invalid practice level.");
       }
-    })();
 
-    practiceFetchPromiseRef.current = request;
-
-    void request.then(
-      () => {
-        if (practiceFetchPromiseRef.current === request) {
-          practiceFetchPromiseRef.current = null;
-        }
-      },
-      () => {
-        if (practiceFetchPromiseRef.current === request) {
-          practiceFetchPromiseRef.current = null;
-        }
-      },
-    );
-
-    return request;
-  }, [clearTimers]);
+      setLevelInfo({ batchNumber, currentLevel, levelCount, puzzleRating, lockedRatings, unassigned: data.unassigned, due: data.due });
+      setPracticePuzzles(puzzles);
+      const cleared = pendingCompletion.current;
+      pendingCompletion.current = null;
+      if (cleared && batchNumber === Math.min(cleared.completed + 1, levelCount)) {
+        setCelebration(cleared);
+      } else if (data.newLevel) {
+        // The first visit has a level introduction and no earned cards yet.
+        setCelebration({ completed: batchNumber - 1 });
+      }
+    } catch (loadError) {
+      if (requestVersion !== puzzleLoadVersionRef.current) return;
+      console.error("Unable to load practice village:", loadError);
+      setVillageError("Couldn't load this level. Please try again.");
+    } finally {
+      if (requestVersion === puzzleLoadVersionRef.current) {
+        setLoadedLevel(requestedLevel);
+      }
+    }
+  }, [clearTimers, requestedLevel]);
 
   // --------------------------------------------------
   // DERIVE VILLAGE HOUSES
   // --------------------------------------------------
 
   const villageEntries: VillagePuzzle[] = (() => {
+    if (level > currentLevel) {
+      return lockedRatings.map((rating, index) => ({
+        puzzleId: `locked-${houseOffset + index}`,
+        position: houseOffset + index,
+        rating,
+        status: "locked",
+        themes: [],
+      }));
+    }
     const firstUncompletedIndex = practicePuzzles.findIndex(
       (entry) => !entry.completed,
     );
@@ -394,7 +410,7 @@ function PuzzlesPageContent() {
 
       if (entry.completed) {
         houseStatus = "completed";
-      } else if (index === firstUncompletedIndex) {
+      } else if (!entry.locked && practiceLeft !== 0 && index === firstUncompletedIndex) {
         houseStatus = "unlocked";
       } else {
         houseStatus = "locked";
@@ -402,8 +418,10 @@ function PuzzlesPageContent() {
 
       return {
         puzzleId: entry.databaseId,
-        position: index,
+        position: houseOffset + index,
         status: houseStatus,
+        replayLocked: entry.completed && entry.locked,
+        personal: Boolean(entry.personal),
         rating: entry.rating,
         themes: entry.themes,
       };
@@ -414,37 +432,37 @@ function PuzzlesPageContent() {
   // NEXT PRACTICE PUZZLE
   // --------------------------------------------------
 
-  const currentPracticeIndex = practicePuzzles.findIndex(
+  const currentPracticeIndex = puzzle?.reviewDay ? -1 : practicePuzzles.findIndex(
     (entry) => entry.databaseId === puzzle?._id,
   );
 
   const nextPracticeEntry =
     currentPracticeIndex >= 0
-      ? villageEntries[currentPracticeIndex + 1] ?? null
+      ? (villageEntries[currentPracticeIndex + 1] ?? null)
       : null;
 
   const canGoToNextPuzzle =
-    nextPracticeEntry !== null &&
-    nextPracticeEntry.status !== "locked";
+    nextPracticeEntry !== null && !nextPracticeEntry.replayLocked && nextPracticeEntry.status !== "locked";
 
   // --------------------------------------------------
   // SELECT PRACTICE HOUSE
   // --------------------------------------------------
 
   const handlePracticePuzzle = useCallback(
-    (entry: VillagePuzzle) => {
-      if (entry.status === "locked") return;
+    (entry: VillagePuzzle | PracticeBatchPuzzle) => {
+      if ("status" in entry && (entry.status === "locked" || entry.replayLocked)) return;
 
-      const selected = practicePuzzles.find(
-        (item) => item.databaseId === entry.puzzleId,
+      const selected = "reviewDay" in entry && entry.reviewDay ? entry : practicePuzzles.find(
+        (item) => "puzzleId" in entry && item.databaseId === entry.puzzleId,
       );
 
-      if (!selected) return;
+      if (!selected || selected.locked) return;
 
       puzzleLoadVersionRef.current += 1;
 
       clearTimers();
       changePuzzleKind("practice");
+      setLoading(false);
 
       setLoadingNext(true);
       setError(null);
@@ -454,25 +472,16 @@ function PuzzlesPageContent() {
 
         applyLoadedPuzzle(loadedPuzzle);
 
-        router.push("/puzzles?tab=practice&view=board");
+        router.push(villageHref + "&view=board");
       } catch (loadError) {
-        console.error(
-          "Unable to open practice puzzle:",
-          loadError,
-        );
+        console.error("Unable to open practice puzzle:", loadError);
 
         setError("Couldn't open this puzzle.");
       } finally {
         setLoadingNext(false);
       }
     },
-    [
-      applyLoadedPuzzle,
-      changePuzzleKind,
-      clearTimers,
-      practicePuzzles,
-      router,
-    ],
+    [applyLoadedPuzzle, changePuzzleKind, clearTimers, practicePuzzles, router, villageHref],
   );
 
   // --------------------------------------------------
@@ -480,11 +489,7 @@ function PuzzlesPageContent() {
   // --------------------------------------------------
 
   const saveDailyCompletion = useCallback(async () => {
-    if (
-      !puzzle ||
-      puzzleCompleted ||
-      completionSubmittedRef.current
-    ) {
+    if (!puzzle || puzzleCompleted || completionSubmittedRef.current) {
       return;
     }
 
@@ -500,11 +505,13 @@ function PuzzlesPageContent() {
     completionSubmittedRef.current = true;
 
     try {
-      const { data } = await axios.post<DailyCompleteResponse>(
+      const moves = chessRef.current?.history({ verbose: true }).map((m) => m.lan);
+      await scheduledRef.current;
+      const { data } = await api.post<DailyCompleteResponse>(
         "/api/puzzles/daily/complete",
         {
           puzzleId: completedPuzzleId,
-          moves: puzzle.solution,
+          moves,
         },
       );
 
@@ -513,18 +520,14 @@ function PuzzlesPageContent() {
         !(data.solved || data.alreadyCompleted) ||
         !data.progress.completed
       ) {
-        throw new Error(
-          data.message || "Daily completion was not confirmed.",
-        );
+        throw new Error(data.message || "Daily completion was not confirmed.");
       }
 
+      if (!data.alreadyCompleted) void refreshActivity();
       setPuzzleCompleted(true);
 
       setPuzzle((currentPuzzle) => {
-        if (
-          !currentPuzzle ||
-          currentPuzzle._id !== completedPuzzleId
-        ) {
+        if (!currentPuzzle || currentPuzzle._id !== completedPuzzleId) {
           return currentPuzzle;
         }
 
@@ -546,14 +549,14 @@ function PuzzlesPageContent() {
     } catch (saveError) {
       completionSubmittedRef.current = false;
 
-      console.error(
-        "Unable to save daily puzzle completion:",
-        saveError,
-      );
+      console.error("Unable to save daily puzzle completion:", saveError);
 
-      setStatus(
-        "Puzzle solved, but saving failed. Please try again.",
-      );
+      if (api.isAxiosError(saveError) && saveError.response?.status === 429) {
+        void refreshAccess();
+        setStatus(saveError.response.data.message);
+      } else {
+        setStatus("Puzzle solved, but saving failed. Please try again.");
+      }
     }
   }, [puzzle, puzzleCompleted]);
 
@@ -562,11 +565,7 @@ function PuzzlesPageContent() {
   // --------------------------------------------------
 
   const savePracticeCompletion = useCallback(async () => {
-    if (
-      !puzzle ||
-      puzzleCompleted ||
-      completionSubmittedRef.current
-    ) {
+    if (!puzzle || puzzleCompleted || completionSubmittedRef.current) {
       return;
     }
 
@@ -578,32 +577,53 @@ function PuzzlesPageContent() {
     }
 
     const completedPuzzleId = puzzle._id;
+    const requestVersion = puzzleLoadVersionRef.current;
 
     completionSubmittedRef.current = true;
 
     try {
-      const { data } = await axios.post<PuzzleCompleteResponse>(
+      const moves = chessRef.current?.history({ verbose: true }).map((m) => m.lan);
+      const finalPosition = chessRef.current?.fen();
+      const attempts = Math.max(1, attemptsRef.current);
+      const hints = hintsRef.current;
+      const scheduled = await scheduledRef.current;
+      if (puzzle.reviewDay) {
+        if (scheduled === false) throw new Error("Review scheduling failed");
+        if (!scheduled) {
+          await api.post("/api/puzzles/repetition", { puzzleId: completedPuzzleId, mode: "recall", moves });
+          void refreshActivity();
+        }
+        setPuzzleCompleted(true);
+        setStatus(scheduled ? "Practice again tomorrow." : "Review complete. Your schedule is updated.");
+        return;
+      }
+      const { data } = await api.post<PuzzleCompleteResponse>(
         `/api/puzzles/${completedPuzzleId}/complete`,
-        {
-          moves: puzzle.solution,
-        },
+        { moves, attempts, hints },
       );
 
       if (!data.success || !data.solved) {
-        throw new Error(
-          data.message || "Puzzle completion was not confirmed.",
-        );
+        throw new Error(data.message || "Puzzle completion was not confirmed.");
       }
 
       const completedAt =
-        data.progress?.completedAt ??
-        new Date().toISOString();
+        data.progress?.completedAt ?? new Date().toISOString();
 
+      if (!data.alreadyCompleted) void refreshActivity();
       setPuzzleCompleted(true);
 
+      if (data.milestone && !data.alreadyCompleted) {
+        achievementsChanged();
+        void loadRewardProgress().catch(() => {});
+        if (requestVersion === puzzleLoadVersionRef.current) {
+          pendingCompletion.current = { completed: level, finalPosition, attempts, hints };
+          setLoadedLevel(undefined);
+          router.replace("/puzzles?tab=practice");
+        }
+      }
       setPracticePuzzles((current) =>
         current.map((entry) =>
-          entry.databaseId === completedPuzzleId
+          !entry.locked && entry.databaseId === completedPuzzleId
             ? {
                 ...entry,
                 completed: true,
@@ -614,10 +634,7 @@ function PuzzlesPageContent() {
       );
 
       setPuzzle((currentPuzzle) => {
-        if (
-          !currentPuzzle ||
-          currentPuzzle._id !== completedPuzzleId
-        ) {
+        if (!currentPuzzle || currentPuzzle._id !== completedPuzzleId) {
           return currentPuzzle;
         }
 
@@ -639,44 +656,63 @@ function PuzzlesPageContent() {
     } catch (saveError) {
       completionSubmittedRef.current = false;
 
-      console.error(
-        "Unable to save practice puzzle completion:",
-        saveError,
-      );
+      console.error("Unable to save practice puzzle completion:", saveError);
 
-      setStatus(
-        "Puzzle solved, but saving failed. Please try again.",
-      );
+      setStatus("Puzzle solved, but saving failed. Please try again.");
     }
-  }, [puzzle, puzzleCompleted]);
+  }, [level, puzzle, puzzleCompleted, router]);
 
   // --------------------------------------------------
   // LOAD VIEW FROM SIDEBAR NAVIGATION
   // --------------------------------------------------
 
   useEffect(() => {
-  let isActive = true;
+    let isActive = true;
 
-  queueMicrotask(() => {
-    if (!isActive) return;
+    queueMicrotask(() => {
+      if (!isActive) return;
 
-    if (requestedTab === "daily") {
-      void fetchDailyPuzzle();
-    } else {
-      void fetchPracticeVillage();
-    }
-  });
+      if (requestedTab === "daily") {
+        void fetchDailyPuzzle();
+      } else if (isPracticeBoard) {
+        // Returning to the map needs a fresh batch, including browser Back.
+        setLoadedLevel(undefined);
+      } else {
+        void fetchPracticeVillage();
+      }
+    });
 
-  return () => {
-    isActive = false;
+    return () => {
+      isActive = false;
+    };
+  }, [requestedTab, isPracticeBoard, fetchDailyPuzzle, fetchPracticeVillage]);
+
+  useEffect(() => () => {
+    puzzleLoadVersionRef.current++;
     clearTimers();
-  };
-}, [
-  requestedTab,
-  fetchDailyPuzzle,
-  fetchPracticeVillage,
-  clearTimers,
-]);
+  }, [clearTimers]);
+
+  // A review can finish while a player is already solving this level.
+  // Refresh future houses without resetting the board, timers or attempts.
+  useEffect(() => {
+    const changed = previousReviews.current !== finishedReviews;
+    previousReviews.current = finishedReviews;
+    const reset = previousWindow.current && previousWindow.current !== windowKey;
+    previousWindow.current = windowKey;
+    if (requestedTab !== "practice" || !(reset || (finishedReviews && changed))) return;
+    const controller = new AbortController();
+    api.get<PracticeBatchResponse>("/api/puzzles/next", {
+      params: { level: requestedLevel }, signal: controller.signal,
+    }).then(({ data }) => {
+      setPracticePuzzles((current) => {
+        if (!current.length || current[0].databaseId !== data.puzzles[0]?.databaseId) return current;
+        return data.puzzles.map((item, i) => !reset && current[i]?.completed ? current[i] : item);
+      });
+    }).catch((error) => {
+      if (!controller.signal.aborted) console.error("Unable to refresh personal puzzles", error);
+    });
+    return () => controller.abort();
+  }, [finishedReviews, requestedLevel, requestedTab, windowKey]);
   // --------------------------------------------------
   // RETRY
   // --------------------------------------------------
@@ -707,8 +743,9 @@ function PuzzlesPageContent() {
     const freshChess = new Chess(puzzle.fen);
     const initialLastMove = puzzle.lastMove ?? null;
 
-    const initialAccuracy: MoveAccuracy | undefined =
-      initialLastMove ? "Blunder" : undefined;
+    const initialAccuracy: MoveAccuracy | undefined = initialLastMove && !puzzle.personal
+      ? "Blunder"
+      : undefined;
 
     chessRef.current = freshChess;
     solutionIndexRef.current = 0;
@@ -759,13 +796,7 @@ function PuzzlesPageContent() {
 
     setHintLevel("piece");
     setStatus("Hint: Move the highlighted piece.");
-  }, [
-    hasWrongMove,
-    isWaitingOpponent,
-    puzzle,
-    puzzleCompleted,
-    puzzleOutcome,
-  ]);
+  }, [hasWrongMove, isWaitingOpponent, puzzle, puzzleCompleted, puzzleOutcome]);
 
   const handleRevealMove = useCallback(() => {
     if (
@@ -780,12 +811,7 @@ function PuzzlesPageContent() {
 
     setHintLevel("move");
     setStatus("Move revealed. Play it on the board.");
-  }, [
-    hintLevel,
-    isWaitingOpponent,
-    puzzle,
-    puzzleOutcome,
-  ]);
+  }, [hintLevel, isWaitingOpponent, puzzle, puzzleOutcome]);
 
   // --------------------------------------------------
   // SHOW SOLUTION
@@ -808,6 +834,10 @@ function PuzzlesPageContent() {
     setHasWrongMove(false);
     setHintLevel("none");
 
+    if (!puzzleCompleted && puzzle.personal) {
+      hintsRef.current += 1;
+      setHintsUsed(hintsRef.current);
+    }
     setPuzzleOutcome("playing-solution");
     setStatus("Playing solution...");
 
@@ -831,9 +861,7 @@ function PuzzlesPageContent() {
       try {
         const from = moveUci.slice(0, 2);
         const to = moveUci.slice(2, 4);
-        const promotion = moveUci[4] as
-          | PromotionPiece
-          | undefined;
+        const promotion = moveUci[4] as PromotionPiece | undefined;
 
         const fenBeforeMove = chess.fen();
 
@@ -845,16 +873,12 @@ function PuzzlesPageContent() {
 
         const played = { from, to };
 
-        const isFinal =
-          nextIndex + 1 >= puzzle.solution.length;
+        const isFinal = nextIndex + 1 >= puzzle.solution.length;
 
         const isPlayerTurn = nextIndex % 2 === 0;
 
         const accuracy: MoveAccuracy = isPlayerTurn
-          ? classifyPuzzleMove(
-              fenBeforeMove,
-              puzzle.solution.slice(nextIndex),
-            )
+          ? classifyPuzzleMove(fenBeforeMove, puzzle.solution.slice(nextIndex))
           : "Best";
 
         lastValidMoveRef.current = played;
@@ -874,10 +898,7 @@ function PuzzlesPageContent() {
           return;
         }
 
-        solutionTimerRef.current = setTimeout(
-          playNextSolutionMove,
-          650,
-        );
+        solutionTimerRef.current = setTimeout(playNextSolutionMove, 650);
       } catch {
         setPuzzleOutcome("playing");
         setStatus("Unable to play the remaining solution.");
@@ -885,11 +906,8 @@ function PuzzlesPageContent() {
       }
     };
 
-    solutionTimerRef.current = setTimeout(
-      playNextSolutionMove,
-      150,
-    );
-  }, [clearTimers, puzzle, puzzleOutcome]);
+    solutionTimerRef.current = setTimeout(playNextSolutionMove, 150);
+  }, [clearTimers, puzzle, puzzleCompleted, puzzleOutcome]);
 
   // --------------------------------------------------
   // COMPLETE PUZZLE
@@ -899,9 +917,7 @@ function PuzzlesPageContent() {
     setPuzzleOutcome("solved");
 
     if (puzzleCompleted || completionSubmittedRef.current) {
-      setStatus(
-        "Puzzle solved again! Your saved progress remains unchanged.",
-      );
+      setStatus("Puzzle solved again! Your saved progress remains unchanged.");
       return;
     }
 
@@ -915,22 +931,14 @@ function PuzzlesPageContent() {
     if (activePuzzleKindRef.current === "practice") {
       void savePracticeCompletion();
     }
-  }, [
-    puzzleCompleted,
-    saveDailyCompletion,
-    savePracticeCompletion,
-  ]);
+  }, [puzzleCompleted, saveDailyCompletion, savePracticeCompletion]);
 
   // --------------------------------------------------
   // MOVE VALIDATION
   // --------------------------------------------------
 
   const handlePieceDrop = useCallback(
-    (
-      from: string,
-      to: string,
-      promotion: PromotionPiece = "q",
-    ): boolean => {
+    (from: string, to: string, promotion: PromotionPiece = "q"): boolean => {
       if (
         !puzzle ||
         !chessRef.current ||
@@ -941,8 +949,7 @@ function PuzzlesPageContent() {
         return false;
       }
 
-      const expectedMove =
-        puzzle.solution[solutionIndexRef.current];
+      const expectedMove = puzzle.solution[solutionIndexRef.current];
 
       if (!expectedMove) return false;
 
@@ -965,21 +972,40 @@ function PuzzlesPageContent() {
         return false;
       }
 
+      const isCorrect = playedUci === expectedMove;
       if (!puzzleCompleted) {
-        attemptsRef.current += 1;
+        attemptsRef.current = 1 + missesRef.current;
         setAttempts(attemptsRef.current);
       }
 
-      const isCorrect = playedUci === expectedMove;
-
       if (!isCorrect) {
+        if (!puzzleCompleted && puzzle._id) {
+          missesRef.current++;
+          if (!scheduledRef.current && !puzzle._id.startsWith("preview-")) {
+            const moves = [...chess.history({ verbose: true }).map((m) => m.lan), playedUci];
+            const body = { puzzleId: puzzle._id, moves, mode: puzzle.reviewDay ? "recall" : activePuzzleKindRef.current };
+            scheduledRef.current = api.post("/api/puzzles/repetition", body, { fetchOptions: { keepalive: true } })
+              .then(() => {
+                if (body.mode === "recall") void refreshActivity();
+                return true;
+              }).catch(() => {
+                if (chessRef.current === chess) {
+                  setStatus("Incorrect move. Could not schedule a review. Check your connection and retry.");
+                  scheduledRef.current = null;
+                }
+                return false;
+              });
+          }
+        }
         setPosition(tempChess.fen());
         setLastMove({ from, to });
-        setMoveAccuracy("Blunder");
+        setMoveAccuracy(puzzle.personal ? undefined : "Blunder");
 
         setHasWrongMove(true);
         setHintLevel("none");
-        setStatus("Incorrect move. Click Retry to try again.");
+        setStatus(puzzle.personal
+          ? "That differs from Stockfish’s choice in your review. Try again."
+          : "Incorrect move. Click Retry to try again.");
 
         return true;
       }
@@ -1030,8 +1056,7 @@ function PuzzlesPageContent() {
       setIsWaitingOpponent(true);
       setStatus("Correct! Opponent is responding...");
 
-      const opponentMove =
-        puzzle.solution[solutionIndexRef.current];
+      const opponentMove = puzzle.solution[solutionIndexRef.current];
 
       if (!opponentMove) {
         finishPuzzle();
@@ -1044,9 +1069,7 @@ function PuzzlesPageContent() {
           const oppFrom = opponentMove.slice(0, 2);
           const oppTo = opponentMove.slice(2, 4);
 
-          const oppPromotion = opponentMove[4] as
-            | PromotionPiece
-            | undefined;
+          const oppPromotion = opponentMove[4] as PromotionPiece | undefined;
 
           chess.move({
             from: oppFrom,
@@ -1069,9 +1092,7 @@ function PuzzlesPageContent() {
           setMoveAccuracy("Best");
           setSolutionStep(solutionIndexRef.current);
 
-          if (
-            solutionIndexRef.current >= puzzle.solution.length
-          ) {
+          if (solutionIndexRef.current >= puzzle.solution.length) {
             finishPuzzle();
           } else {
             setStatus("Find the next move.");
@@ -1100,15 +1121,12 @@ function PuzzlesPageContent() {
   // DERIVED STATE
   // --------------------------------------------------
 
-  const orientation =
-    puzzle?.fen.split(" ")[1] === "w" ? "white" : "black";
+  const orientation = puzzle?.fen.split(" ")[1] === "w" ? "white" : "black";
 
   const currentExpectedMove = puzzle?.solution[solutionStep];
 
   const hintSquares =
-    puzzleOutcome === "playing" &&
-    currentExpectedMove &&
-    hintLevel !== "none"
+    puzzleOutcome === "playing" && currentExpectedMove && hintLevel !== "none"
       ? {
           from: currentExpectedMove.slice(0, 2),
           ...(hintLevel === "move"
@@ -1118,18 +1136,13 @@ function PuzzlesPageContent() {
       : null;
 
   const revealedArrow =
-    puzzleOutcome === "playing" &&
-    currentExpectedMove &&
-    hintLevel === "move"
+    puzzleOutcome === "playing" && currentExpectedMove && hintLevel === "move"
       ? currentExpectedMove
       : undefined;
 
-  const isPlayingSolution =
-    puzzleOutcome === "playing-solution";
+  const isPlayingSolution = puzzleOutcome === "playing-solution";
 
-  const isFinished =
-    puzzleOutcome === "solved" ||
-    puzzleOutcome === "solution";
+  const isFinished = puzzleOutcome === "solved" || puzzleOutcome === "solution";
 
   const canInteractBoard =
     puzzleOutcome === "playing" &&
@@ -1155,29 +1168,73 @@ function PuzzlesPageContent() {
     Boolean(currentExpectedMove);
 
   const canShowSolution =
-    !isFinished &&
-    !isPlayingSolution &&
-    !isWaitingOpponent &&
-    Boolean(puzzle);
+    !isFinished && !isPlayingSolution && !isWaitingOpponent && Boolean(puzzle);
 
   const isDailyPuzzle = activePuzzleKind === "daily";
   const isPracticePuzzle = activePuzzleKind === "practice";
+  const totalMoves = Math.ceil((puzzle?.solution.length ?? 0) / 2);
+  const movesPlayed = Math.min(Math.ceil(solutionStep / 2), totalMoves);
+  const village = activeTab === "practice" && !isPracticeBoard;
 
   // --------------------------------------------------
   // RENDER
   // --------------------------------------------------
 
   return (
-    <div className="min-h-dvh p-3 text-foreground sm:p-4 lg:h-dvh lg:overflow-hidden lg:p-5">
-      <div className="mx-auto flex h-full w-full max-w-none flex-col gap-4 lg:min-h-0">
+    <PuzzleHandoff key={village ? "village" : puzzle?._id} view={village ? "village" : "board"}
+      pending={village ? villageLoading : loading || loadingNext}>
+    <div className={styles.page} data-village={village}>
+      <div className="mx-auto flex h-full w-full max-w-7xl flex-col gap-3">
+        {village && !villageLoading && !villageError && celebration !== null && (
+          <LevelUnlock
+            {...celebration}
+            rating={puzzleRating}
+            onDismiss={() => setCelebration(null)}
+          />
+        )}
+        <header className={styles.header}>
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+            {village
+              ? "Puzzle Village"
+              : isPracticeBoard
+                ? currentPracticeIndex >= 0
+                  ? "House " + (houseOffset + currentPracticeIndex + 1)
+                  : "Practice puzzle"
+                : "Daily puzzle"}
+          </h1>
+        </header>
 
         {/* PRACTICE VILLAGE */}
 
         {activeTab === "practice" && !isPracticeBoard && (
-          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+            <Allowance feature="practice" />
+            {!!levelInfo.due?.length && !villageLoading && !villageError && (
+              <div className="mb-2 flex shrink-0 items-center justify-between gap-2 rounded-xl border border-gold/30 bg-gold/5 px-4 py-2">
+                <div className="text-xs">
+                  <strong className="text-gold">{levelInfo.due.length} due for review</strong>
+                  <p className="mt-1 text-muted">Revisit missed puzzles on days 1, 3, 7 and 30.</p>
+                </div>
+                <button type="button" className="shrink-0 rounded-lg bg-gold px-3 py-2 text-xs font-bold text-black"
+                  onClick={() => handlePracticePuzzle(levelInfo.due![0])}>Review now</button>
+              </div>
+            )}
+            {levelInfo.unassigned && !villageLoading && !villageError && (
+              <div className="mb-2">
+                <ReviewPractice key={levelInfo.unassigned.gameId}
+                  gameId={levelInfo.unassigned.gameId} title={levelInfo.unassigned.title}
+                  onSaved={() => void fetchPracticeVillage()} />
+              </div>
+            )}
             <PracticeVillage
               puzzles={villageEntries}
-              batchNumber={batchNumber}
+              level={level}
+              currentLevel={currentLevel}
+              levelCount={levelCount}
+              puzzleRating={puzzleRating}
+              onLevelChange={(next) => window.history.pushState(null, "",
+                next === currentLevel ? "/puzzles?tab=practice" : `/puzzles?tab=practice&level=${next}`,
+              )}
               loading={villageLoading}
               error={villageError}
               onSelect={handlePracticePuzzle}
@@ -1190,15 +1247,6 @@ function PuzzlesPageContent() {
 
         {(activeTab === "daily" || isPracticeBoard) && (
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-            {(loading || loadingNext) && (
-              <div className="flex min-h-80 flex-1 items-center justify-center rounded-2xl border border-border bg-surface">
-                <LoaderCircle
-                  className="animate-spin text-gold"
-                  size={32}
-                />
-              </div>
-            )}
-
             {!loading && !loadingNext && error && (
               <div className="flex min-h-80 flex-1 items-center justify-center rounded-2xl border border-border bg-surface p-6">
                 <div className="w-full max-w-md text-center">
@@ -1208,23 +1256,14 @@ function PuzzlesPageContent() {
                     type="button"
                     onClick={() => {
                       if (isPracticePuzzle) {
-                        const selected = practicePuzzles.find(
-                          (entry) => entry.databaseId === puzzle?._id,
+                        const selected = villageEntries.find(
+                          (entry) => entry.puzzleId === puzzle?._id,
                         );
 
                         if (selected) {
-                          handlePracticePuzzle({
-                            puzzleId: selected.databaseId,
-                            position: practicePuzzles.findIndex(
-                              (item) =>
-                                item.databaseId === selected.databaseId,
-                            ),
-                            status: "unlocked",
-                            rating: selected.rating,
-                            themes: selected.themes,
-                          });
+                          handlePracticePuzzle(selected);
                         } else {
-                          router.push("/puzzles?tab=practice");
+                          router.push(villageHref);
                         }
 
                         return;
@@ -1245,10 +1284,7 @@ function PuzzlesPageContent() {
                 {(puzzleOutcome === "solved" || puzzleCompleted) && (
                   <div className="mb-3 flex shrink-0 items-center gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-2">
                     <div className="rounded-full bg-emerald-500/15 p-1">
-                      <Check
-                        size={14}
-                        className="text-emerald-400"
-                      />
+                      <Check size={14} className="text-emerald-400" />
                     </div>
 
                     <div className="min-w-0">
@@ -1258,8 +1294,8 @@ function PuzzlesPageContent() {
                           : "Puzzle solved!"}
                       </p>
 
-                      <p className="text-[10px] text-muted">
-                        {isDailyPuzzle
+                      <p className="text-xs text-muted">
+                        {puzzle.reviewDay ? "Spaced review · Your village rating stays the same." : isDailyPuzzle
                           ? puzzleCompleted
                             ? "Your daily progress is already saved. You can replay without changing it."
                             : "Saving your daily progress..."
@@ -1271,30 +1307,53 @@ function PuzzlesPageContent() {
                   </div>
                 )}
 
-                <div className="grid min-h-0 flex-1 grid-cols-1 items-stretch gap-4 overflow-hidden lg:grid-cols-[minmax(0,1fr)_minmax(410px,39.5%)] xl:grid-cols-[minmax(0,1fr)_minmax(440px,39.5%)]">
-                  <section className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-surface p-3 sm:p-4">
-                    <div className="mb-3 flex shrink-0 items-center justify-between gap-3">
-                      <span className="rounded-md border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground">
+                <div className={styles.boardGrid}>
+                  <section aria-label="Puzzle board" className={styles.board}>
+                    {puzzle.personal && (
+                      <div className="mb-3 shrink-0 rounded-xl border border-purple/30 bg-purple/10 px-3 py-2">
+                        <p className="mb-2 text-center text-xs font-semibold text-purple">
+                          From your mistakes · Move {puzzle.personal.moveNumber} · {totalMoves === 1 ? "Find the best move" : "Find all " + totalMoves + " moves"}
+                        </p>
+                        <div className="grid grid-cols-2 gap-3">
+                          {(["white", "black"] as const).map((side) => {
+                            const name = puzzle.personal![side];
+                            return (
+                              <div key={side} className="flex min-w-0 items-center gap-2">
+                                <span aria-hidden className={`grid size-8 shrink-0 place-items-center rounded-full border border-cream/30 font-bold ${side === "white" ? "bg-cream text-black" : "bg-black text-cream"}`}>
+                                  {name[0].toUpperCase()}
+                                </span>
+                                <div className="min-w-0">
+                                  <p className="truncate text-sm font-semibold" title={name}>{name}</p>
+                                  <p className="text-xs capitalize text-muted">{side}{orientation === side && " · You"}</p>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                    <div className="mb-3 flex shrink-0 items-center justify-between gap-3 text-sm">
+                      <span className="flex items-center gap-2 font-medium">
+                        <span
+                          aria-hidden
+                          className={`size-3 rounded-full border border-cream/70 ${orientation === "white" ? "bg-cream" : "bg-black"}`}
+                        />
                         {orientation === "white"
-                          ? "White to move"
-                          : "Black to move"}
+                          ? "Play as White"
+                          : "Play as Black"}
                       </span>
-
-                      <span className="font-mono text-xs text-muted tabular-nums">
-                        {Math.min(
-                          Math.ceil(solutionStep / 2),
-                          Math.ceil(puzzle.solution.length / 2),
-                        )}
-                        /{Math.ceil(puzzle.solution.length / 2)} moves
+                      <span className="text-xs tabular-nums text-muted">
+                        {movesPlayed} / {totalMoves} moves
                       </span>
                     </div>
-
-                    <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden">
-                      <div className="w-full max-w-[min(100%,43rem,calc(100dvh-13.5rem))]">
+                    <div className={styles.boardSpace}>
+                      <div>
                         <ChessBoard
                           key={puzzle.id}
                           position={position}
                           bestMove={revealedArrow}
+                          enableToT
+                          solved={puzzleOutcome === "solved"}
                           moveAccuracy={moveAccuracy}
                           lastMove={lastMove}
                           hintSquares={hintSquares}
@@ -1308,16 +1367,38 @@ function PuzzlesPageContent() {
                     </div>
                   </section>
 
-                  <aside className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-surface">
-                    <div className="shrink-0 border-b border-border p-4">
-                      <div className="flex items-center justify-between gap-2 rounded-xl border border-border bg-surface-elevated px-3.5 py-3">
+                  <aside
+                    aria-label="Puzzle controls"
+                    className={isPracticePuzzle ? `${styles.controls} ${styles.console}` : styles.controls}
+                  >
+                    <div className={isPracticePuzzle ? styles.consoleGroup : "shrink-0 border-b border-border p-4"}>
+                      <div className={styles.puzzleHeading}>
+                        <strong>{isDailyPuzzle ? "Daily puzzle" : "Practice puzzle"}</strong>
+                        <Link href={{ pathname: "/analysis", query: analysisQuery(puzzle, orientation) }}
+                          prefetch={false} title="Open puzzle in analysis">
+                          <ScanSearch size={16} aria-hidden /> Analysis
+                        </Link>
+                      </div>
+                      {puzzle.reviewDay && <p className="mb-2 text-xs font-semibold text-gold">Spaced review · Day {puzzle.reviewDay}</p>}
+                      {isPracticeBoard && currentPracticeIndex >= 0 && <Allowance feature="practice" />}
+                      {isPracticeBoard && currentPracticeIndex >= 0 && (
+                        <p className={styles.location}>
+                          <House size={16} /> Level {level} · {levels[level - 1].name} <span>/</span> House {houseOffset + currentPracticeIndex + 1}
+                        </p>
+                      )}
+                      <div className={isPracticePuzzle ? styles.status : "rounded-xl bg-background px-4 py-3"}>
+                        {isPracticePuzzle && <small>
+                          {isPlayingSolution || puzzleOutcome === "solution" ? "Solution" :
+                            puzzleOutcome === "solved" ? "Puzzle solved" :
+                            hasWrongMove ? "Try again" : hintLevel !== "none" ? "Hint" : "Find the best move"}
+                        </small>}
                         <p
-                          className={`min-w-0 flex-1 text-sm font-medium ${
+                          role="status"
+                          className={`text-sm font-semibold leading-relaxed ${
                             puzzleOutcome === "solved"
                               ? "text-green"
-                              : hasWrongMove ||
-                                  status.startsWith("Incorrect")
-                                ? "text-red-400"
+                              : hasWrongMove || status.startsWith("Incorrect")
+                                ? "text-red-300"
                                 : hintLevel !== "none"
                                   ? "text-purple"
                                   : "text-foreground"
@@ -1325,17 +1406,23 @@ function PuzzlesPageContent() {
                         >
                           {status}
                         </p>
-
-                        <span className="shrink-0 font-mono text-xs text-muted tabular-nums">
-                          {Math.min(
-                            Math.ceil(solutionStep / 2),
-                            Math.ceil(puzzle.solution.length / 2),
-                          )}
-                          /{Math.ceil(puzzle.solution.length / 2)}
-                        </span>
+                        <div
+                          aria-hidden
+                          className={isPracticePuzzle ? styles.track : "mt-3 h-1.5 overflow-hidden rounded-full bg-white/10"}
+                        >
+                          <div
+                            className="h-full rounded-full bg-linear-to-r from-purple to-gold motion-safe:transition-[width]"
+                            style={{
+                              width:
+                                (totalMoves
+                                  ? (movesPlayed / totalMoves) * 100
+                                  : 0) + "%",
+                            }}
+                          />
+                        </div>
                       </div>
 
-                      <div className="mt-3 grid grid-cols-2 gap-2">
+                      <div className={isPracticePuzzle ? styles.actions : "mt-3 grid grid-cols-2 gap-2"}>
                         <button
                           type="button"
                           onClick={handleRetry}
@@ -1354,7 +1441,7 @@ function PuzzlesPageContent() {
                               : "Retry"}
                         </button>
 
-                        <button
+                        {(!isPracticePuzzle || !showRevealMove) && <button
                           type="button"
                           onClick={handleHint}
                           disabled={!canHint}
@@ -1362,7 +1449,7 @@ function PuzzlesPageContent() {
                         >
                           <Lightbulb size={14} />
                           Hint
-                        </button>
+                        </button>}
 
                         {showRevealMove && (
                           <button
@@ -1382,46 +1469,75 @@ function PuzzlesPageContent() {
                           className="col-span-2 inline-flex items-center justify-center gap-1.5 rounded-xl border border-border bg-surface-elevated px-3 py-2.5 text-xs font-semibold text-cream transition hover:border-gold/40 hover:text-gold disabled:cursor-not-allowed disabled:opacity-40"
                         >
                           <Play size={14} />
-                          {isPlayingSolution
-                            ? "Playing..."
-                            : "Solution"}
+                          {isPlayingSolution ? "Playing..." : "Show solution"}
                         </button>
                       </div>
                     </div>
 
-                    <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-4">
-                      <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-background/55 p-3.5">
+                    <div className={isPracticePuzzle ? styles.consoleGroup : "space-y-3 p-4"}>
+                      {puzzle.personal && isFinished && (
+                        <div className="space-y-1 rounded-xl border border-purple/30 bg-purple/10 p-3.5 text-sm">
+                          <h2 className="font-bold text-purple">{puzzle.personal.focus}</h2>
+                          <p>In the game you played <b>{puzzle.personal.played}</b>. Best move <b>{puzzle.personal.best}</b>.</p>
+                          <p className="text-muted">{puzzle.personal.explanation}</p>
+                          <Link className="inline-block pt-1 font-semibold text-gold" href={`/games/${puzzle.personal.gameId}?nodeId=${encodeURIComponent(puzzle.personal.nodeId)}`}>
+                            Revisit the move →
+                          </Link>
+                        </div>
+                      )}
+                      {isPracticePuzzle ? (
+                        <dl className={styles.stats}>
+                          <div>
+                            <dt>{puzzle.personal ? "Estimated rating" : puzzle.reviewDay ? "Puzzle rating" : "Village rating"}</dt>
+                            <dd>{puzzle.lichessRating && <small>Lichess {puzzle.lichessRating}</small>}{puzzle.rating}</dd>
+                          </div>
+                          <div>
+                            <dt>{puzzle.personal ? "Review depth" : "Total plays"}</dt>
+                            <dd><small>{puzzle.personal ? `Move ${puzzle.personal.moveNumber}` : `ID: ${puzzle.id}`}</small>
+                              {puzzle.personal?.depth ?? puzzle.plays.toLocaleString()}</dd>
+                          </div>
+                          <div><dt>Attempts</dt><dd>{attempts}</dd></div>
+                          <div><dt>Hints used</dt><dd>{hintsUsed}</dd></div>
+                        </dl>
+                      ) : <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-background/55 p-3.5">
                         <div>
-                          <p className="text-[11px] font-medium text-muted">
-                            Puzzle Rating
+                          <p className="text-xs font-medium text-muted">
+                            {puzzle.personal ? "Estimated rating" : "Puzzle rating"}
                           </p>
 
                           <p className="mt-1 font-mono text-2xl font-bold text-gold tabular-nums">
                             {puzzle.rating}
                           </p>
+                          {puzzle.lichessRating && (
+                            <p className="text-xs text-muted">Lichess {puzzle.lichessRating}</p>
+                          )}
                         </div>
 
                         <div>
-                          <p className="text-[11px] font-medium text-muted">
-                            Solved Attempts
+                          <p className="text-xs font-medium text-muted">
+                            {puzzle.personal ? "Review depth" : "Total plays"}
                           </p>
 
                           <p className="mt-1 font-mono text-xl font-bold text-foreground tabular-nums">
-                            {puzzle.plays.toLocaleString()}
+                            {puzzle.personal?.depth ?? puzzle.plays.toLocaleString()}
                           </p>
 
-                          <p className="mt-0.5 truncate font-mono text-[10px] text-muted">
-                            ID: {puzzle.id}
+                          <p className="mt-0.5 truncate font-mono text-xs text-muted">
+                            {puzzle.personal ? `Move ${puzzle.personal.moveNumber}` : `ID: ${puzzle.id}`}
                           </p>
                         </div>
-                      </div>
+                      </div>}
 
-                      <div className="rounded-xl border border-border bg-background/55 p-3.5">
-                        <h2 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-muted">
-                          Themes
-                        </h2>
+                      <details
+                        key={puzzle.id}
+                        className={isPracticePuzzle ? styles.themes : "rounded-xl border border-border bg-background/55 p-3.5"}
+                      >
+                        <summary className="cursor-pointer text-sm font-semibold text-purple">
+                          Puzzle themes ({puzzle.themes.length})
+                          {isPracticePuzzle && <ChevronDown size={16} />}
+                        </summary>
 
-                        <div className="flex flex-wrap gap-1.5">
+                        <div className="mt-3 flex flex-wrap gap-1.5">
                           {puzzle.themes.map((theme) => (
                             <span
                               key={theme}
@@ -1431,89 +1547,67 @@ function PuzzlesPageContent() {
                             </span>
                           ))}
                         </div>
-                      </div>
+                      </details>
 
-                      <div className="rounded-xl border border-border bg-background/55 p-3.5">
+                      {!isPracticePuzzle && <div className="rounded-xl border border-border bg-background/55 p-3.5">
                         <h2 className="text-xs font-semibold text-muted">
-                          Your Statistics
+                          This attempt
                         </h2>
 
                         <div className="mt-2 grid grid-cols-2 gap-2">
                           <div className="rounded-lg bg-surface-elevated p-2.5">
-                            <p className="text-[10px] text-muted">
-                              Attempts
-                            </p>
+                            <p className="text-xs text-muted">Attempts</p>
 
-                            <p className="mt-1 text-lg font-bold">
-                              {attempts}
-                            </p>
+                            <p className="mt-1 text-lg font-bold">{attempts}</p>
                           </div>
 
                           <div className="rounded-lg bg-surface-elevated p-2.5">
-                            <p className="text-[10px] text-muted">
-                              Hints used
-                            </p>
+                            <p className="text-xs text-muted">Hints used</p>
 
                             <p className="mt-1 text-lg font-bold">
                               {hintsUsed}
                             </p>
                           </div>
                         </div>
-                      </div>
+                      </div>}
 
                       {/* PRACTICE PUZZLE NAVIGATION */}
 
                       {isPracticePuzzle && (
-                        <div className="space-y-2">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              clearTimers();
-                              setError(null);
-                              router.push("/puzzles?tab=practice");
-                            }}
-                            className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-purple/30 bg-purple/10 px-3 py-2.5 text-xs font-semibold text-purple-200 transition hover:bg-purple/20"
-                          >
-                            <ArrowLeft size={13} />
-                            Back to Puzzle Village
-                          </button>
-
-                          <button
+                        <div className={styles.navigation}>
+                          {!puzzle.reviewDay && <button
                             type="button"
                             disabled={!canGoToNextPuzzle}
                             onClick={() => {
-                              if (
-                                !nextPracticeEntry ||
-                                !canGoToNextPuzzle
-                              ) {
+                              if (!nextPracticeEntry || !canGoToNextPuzzle) {
                                 return;
                               }
 
                               handlePracticePuzzle(nextPracticeEntry);
                             }}
-                            className="flex w-full items-center justify-center gap-2 rounded-lg border border-gold/30 bg-gold/10 px-3 py-2.5 text-xs font-semibold text-gold transition hover:border-gold/50 hover:bg-gold/20 disabled:cursor-not-allowed disabled:border-border disabled:bg-surface-elevated disabled:text-muted disabled:opacity-60"
+                            className={styles.next}
                           >
-                            <Play size={13} />
-
                             {nextPracticeEntry
                               ? `Next Puzzle · House ${
                                   nextPracticeEntry.position + 1
                                 }`
                               : "No Next Puzzle"}
+                            <ArrowRight size={16} />
+                          </button>}
+
+                          {!puzzle.reviewDay && !canGoToNextPuzzle && nextPracticeEntry && (
+                            <p className="text-center text-xs text-muted">
+                              {practiceLeft === 0 ? "Your next puzzle unlocks at 8 PM." :
+                                "Complete the current puzzle to unlock the next house."}
+                            </p>
+                          )}
+                          <button type="button" onClick={() => {
+                            clearTimers();
+                            setError(null);
+                            router.push(villageHref);
+                          }}>
+                            <MapPinned size={16} /> Back to Puzzle Village
                           </button>
-
-                          {!canGoToNextPuzzle &&
-                            nextPracticeEntry && (
-                              <p className="text-center text-[10px] text-muted">
-                                Complete the current journey puzzle to unlock the next house.
-                              </p>
-                            )}
-                        </div>
-                      )}
-
-                      {isDailyPuzzle && puzzleCompleted && (
-                        <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/8 px-3 py-2.5 text-center text-xs text-emerald-300">
-                          Today&apos;s puzzle is complete. You can replay it, but your daily progress will not change.
                         </div>
                       )}
                     </div>
@@ -1525,26 +1619,37 @@ function PuzzlesPageContent() {
         )}
       </div>
     </div>
+    </PuzzleHandoff>
   );
-}
+});
 
 // --------------------------------------------------
 // PAGE SUSPENSE BOUNDARY
 // --------------------------------------------------
 
+function PuzzleMode() {
+  const { guest } = useGuest();
+  const params = useSearchParams();
+  const tab = params.get("tab");
+  const active: PuzzleTab = tab === "rush" || tab === "practice" ? tab : "daily";
+  const [selected, select] = useOptimistic(active);
+  const skeleton = <PuzzleSkeleton view={selected === "rush" ? "rush" : guest ? "guest" :
+    selected === "practice" ? "village" : "board"} />;
+  return <>
+    <div className={styles.mobileModes}>
+      <PuzzleModes active={selected} level={params.get("level")} onSelect={select} />
+    </div>
+    <Suspense key={guest && selected !== "rush" ? "guest" : selected} fallback={skeleton}>
+      {guest && selected !== "rush" ? <GuestPuzzles practice={selected === "practice"} />
+        : selected !== active ? skeleton : selected === "rush" ? <PuzzleRush /> : <PuzzlesPageContent />}
+    </Suspense>
+  </>;
+}
+
 export default function PuzzlesPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="flex min-h-dvh items-center justify-center">
-          <LoaderCircle
-            className="animate-spin text-gold"
-            size={32}
-          />
-        </div>
-      }
-    >
-      <PuzzlesPageContent />
+    <Suspense fallback={<Loading />}>
+      <PuzzleMode />
     </Suspense>
   );
 }

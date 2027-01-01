@@ -1,3 +1,4 @@
+import { FREE_CHOICES } from "@/types/access";
 import openingIndex from "@/backend/lib/opening-data/openings.json";
 
 export interface OpeningTraitScores {
@@ -21,6 +22,7 @@ export interface OpeningSummary {
 }
 
 export interface OpeningLineSummary {
+  locked?: boolean;
   id: string;
   eco: string;
   name: string;
@@ -619,6 +621,8 @@ function getLinesForConfig(config: CuratedOpeningConfig): OpeningLineSummary[] {
 
   return lines;
 }
+
+export const starterOpenings = CURATED_OPENINGS.slice(0, FREE_CHOICES);
 
 export function getOpeningsCatalog(): OpeningSummary[] {
   return CURATED_OPENINGS.map((config) => {

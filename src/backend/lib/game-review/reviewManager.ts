@@ -1,3 +1,5 @@
+import type { ReviewDepth } from "./config";
+
 export type ReviewJobStatus =
   | "queued"
   | "running"
@@ -23,6 +25,7 @@ export interface ReviewJobProgress {
 export interface ReviewJob {
   id: string;
   gameId: string;
+  depth: ReviewDepth;
   mainlineSignature: string;
   status: ReviewJobStatus;
   progress: ReviewJobProgress;
@@ -32,6 +35,7 @@ export interface ReviewJob {
 }
 
 export interface ReviewJobExecutionContext {
+  depth: ReviewDepth;
   signal: AbortSignal;
   onProgress: (progress: Partial<ReviewJobProgress>) => void;
 }
@@ -54,6 +58,8 @@ class ReviewManager {
   private listeners = new Set<() => void>();
 
   private runningCount = 0;
+  private completions = 0;
+  getCompletionCount = () => this.completions;
   private notifying = false;
   private snapshot: ReviewJob[] = [];
 
@@ -79,12 +85,14 @@ class ReviewManager {
 
   enqueue = ({
     gameId,
+    depth,
     mainlineSignature,
     totalMoves,
     execute,
     
   }: {
     gameId: string;
+    depth: ReviewDepth;
     mainlineSignature: string;
     totalMoves: number;
     execute: ReviewJobExecutor;
@@ -106,6 +114,7 @@ class ReviewManager {
     const job: ReviewJob = {
       id,
       gameId,
+      depth,
       mainlineSignature,
       status: "queued",
       progress: {
@@ -148,10 +157,22 @@ class ReviewManager {
       return;
     }
 
-    if (entry.job.status === "running") {
+    if (entry.job.status === "running" && entry.job.progress.phase !== "saving") {
       // Abort the running analysis. Its finally block releases the slot.
       entry.controller?.abort();
     }
+  };
+
+  forgetGame = (gameId: string) => {
+    // Remove every signature, including a review that was still being saved.
+    for (const [id, entry] of this.jobs) {
+      if (entry.job.gameId !== gameId) continue;
+      entry.controller?.abort();
+      this.jobs.delete(id);
+    }
+    this.queue = this.queue.filter(id => this.jobs.has(id));
+    this.notify();
+    this.processQueue();
   };
 
   removeFinished = (jobId: string) => {
@@ -214,6 +235,7 @@ class ReviewManager {
 
     try {
       await entry.execute({
+        depth: entry.job.depth,
         signal: controller.signal,
 
         onProgress: (progress) => {
@@ -233,6 +255,7 @@ class ReviewManager {
 
       if (controller.signal.aborted) return;
 
+      this.completions++;
       entry.job = {
         ...entry.job,
         status: "completed",

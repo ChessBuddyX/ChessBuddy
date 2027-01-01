@@ -1,29 +1,30 @@
-
 import mongoose from "mongoose";
 import { NextResponse } from "next/server";
 import { createHash } from "node:crypto";
 
+import type { Player } from "../developer/scope";
+import { getAccess } from "@/backend/lib/access";
+import { lockedReport } from "./reportAccess";
 import { connectDB } from "@/backend/lib/mongodb";
 import { getMainline } from "@/backend/lib/games/getMainline";
+import { savedMotifs } from "./analysis/tactical-play/motifs";
 
 import Game from "@/backend/models/Game";
 import GameReview from "@/backend/models/GameReview";
+import Puzzle from "@/backend/models/Puzzle";
+import {
+  ANALYSIS_VERSION,
+  BASIC_REVIEW_DEPTH,
+} from "@/backend/lib/game-review/config";
+import type { ReviewPosition } from "@/types/game-review";
 
 // --------------------------------------------------
 // TYPES
 // --------------------------------------------------
 
-interface AuthUser {
-  userId: string;
-}
-
 interface RouteContext {
   params: Promise<{ gameId: string }>;
 }
-
-// Keep this synchronized with the analysis version
-// used by the review analysis pipeline.
-const ANALYSIS_VERSION = 1;
 
 // --------------------------------------------------
 // GET GAME REVIEW
@@ -31,8 +32,8 @@ const ANALYSIS_VERSION = 1;
 
 export async function getGameReview(
   request: Request,
-  user: AuthUser,
-  context: RouteContext
+  user: Player,
+  context: RouteContext,
 ) {
   try {
     await connectDB();
@@ -44,10 +45,7 @@ export async function getGameReview(
     // ----------------------------------------------
 
     if (!mongoose.isValidObjectId(gameId)) {
-      return NextResponse.json(
-        { error: "Invalid game ID." },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "Invalid game ID." }, { status: 400 });
     }
 
     // ----------------------------------------------
@@ -60,7 +58,7 @@ export async function getGameReview(
     if (view !== "summary" && view !== "details") {
       return NextResponse.json(
         { error: "Invalid review view." },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -74,10 +72,7 @@ export async function getGameReview(
     });
 
     if (!game) {
-      return NextResponse.json(
-        { error: "Game not found." },
-        { status: 404 }
-      );
+      return NextResponse.json({ error: "Game not found." }, { status: 404 });
     }
 
     // ----------------------------------------------
@@ -111,20 +106,23 @@ export async function getGameReview(
       reviewQuery.select({
         mainlineSignature: 1,
         analysisVersion: 1,
+        depth: 1,
+        playerColor: 1,
         status: 1,
 
         // Overall player performance.
         "white.accuracy": 1,
         "white.counts": 1,
-        "white.analysis": 1,
 
         "black.accuracy": 1,
         "black.counts": 1,
-        "black.analysis": 1,
 
         // Move information for the evaluation graph.
         "moves.nodeId": 1,
         "moves.ply": 1,
+        "moves.bestMoveUci": 1,
+        "moves.expectedPointsLoss": 1,
+        "moves.mistakeExplanation": 1,
         "moves.classification": 1,
         "moves.evaluationBeforeWhiteCp": 1,
         "moves.evaluationAfterWhiteCp": 1,
@@ -186,9 +184,43 @@ export async function getGameReview(
     // RETURN COMPLETE REVIEW
     // ----------------------------------------------
 
+    const puzzleCount = review.playerColor && review.playerColor !== "study"
+      ? await Puzzle.countDocuments({
+          sourceGameId: game._id, source: "mistake", userId: user.userId,
+          sideToMove: review.playerColor === "white" ? "w" : "b",
+          isActive: true, verified: true, availableHouse: { $exists: true },
+        })
+      : 0;
+
     if (view === "details") {
+      // Never retroactively lock a trial review. Users and staff can also open
+      // reports they saved while limited.
+      const locked = review.breakdownLocked && (await getAccess(user)).limited;
+      if (!locked) {
+        for (const side of ["white", "black"] as const) {
+          for (const event of review[side].analysis.tacticalPlay.events) {
+            const prev = mainline.moves[event.ply - 2]?.move;
+            event.motifs ??= savedMotifs(event, prev?.captured ? prev.to : undefined);
+          }
+        }
+      }
+      const positions: ReviewPosition[] = [
+        { nodeId: "root", fen: mainline.startingFen, move: null },
+        ...mainline.moves.map(({ nodeId, afterFen, move }) => ({
+          nodeId,
+          fen: afterFen,
+          move: {
+            from: move.from,
+            to: move.to,
+            color: move.color,
+            piece: move.piece,
+            san: move.san,
+            promotion: move.promotion,
+          },
+        })),
+      ];
       return NextResponse.json({
-        review,
+        review: { ...(locked ? lockedReport(review) : review), breakdownLocked: !!locked, positions, puzzleCount },
         needsAnalysis: false,
         reason: null,
       });
@@ -200,26 +232,23 @@ export async function getGameReview(
 
     return NextResponse.json({
       review: {
-        white: {
-          ...review.white,
-          analysis: review.white.analysis,
-        },
-
-        black: {
-          ...review.black,
-          analysis: review.black.analysis,
-        },
+        depth: review.depth ?? BASIC_REVIEW_DEPTH,
+        playerColor: review.playerColor,
+        puzzleCount,
+        white: { accuracy: review.white.accuracy, counts: review.white.counts },
+        black: { accuracy: review.black.accuracy, counts: review.black.counts },
 
         moves: review.moves.map((move) => ({
           nodeId: move.nodeId,
           ply: move.ply,
+          bestMoveUci: move.bestMoveUci,
+          expectedPointsLoss: move.expectedPointsLoss,
+          mistakeExplanation: move.mistakeExplanation,
           classification: move.classification,
 
-          evaluationBeforeWhiteCp:
-            move.evaluationBeforeWhiteCp,
+          evaluationBeforeWhiteCp: move.evaluationBeforeWhiteCp,
 
-          evaluationAfterWhiteCp:
-            move.evaluationAfterWhiteCp,
+          evaluationAfterWhiteCp: move.evaluationAfterWhiteCp,
         })),
       },
 
@@ -231,7 +260,7 @@ export async function getGameReview(
 
     return NextResponse.json(
       { error: "Failed to retrieve game review." },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }

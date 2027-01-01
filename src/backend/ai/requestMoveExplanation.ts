@@ -1,4 +1,5 @@
 
+import { apiFetch } from "@/app/clientRequests";
 import { Chess } from "chess.js";
 import type { VariationNode } from "@/app/hooks/chess/useChessGame";
 import type { EngineAnalysisState } from "@/types/engine";
@@ -81,7 +82,7 @@ export default async function requestMoveExplanation({
     previousMoves: [],
   };
 
-  const response = await fetch("/api/games/explain-move", {
+  const response = await apiFetch("/api/games/explain-move", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",

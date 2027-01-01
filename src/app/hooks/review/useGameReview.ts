@@ -1,7 +1,7 @@
 
 "use client";
 
-import axios from "axios";
+import { api } from "@/app/apiClient";
 
 import {
     useCallback,
@@ -21,7 +21,8 @@ import type {
     GameReviewStatus,
     MoveClassification,
     PawnStructureSnapshot,
-    PlayerReview,
+    ReportPlayer,
+    ReviewSide,
     SaveGameReviewInput,
 } from "@/types/game-review";
 
@@ -30,6 +31,9 @@ import type {
 // --------------------------------------------------
 
 export interface ReviewGraphMove {
+    bestMoveUci?: string;
+    expectedPointsLoss?: number;
+    mistakeExplanation?: string;
     nodeId: string;
     ply: number;
     classification: MoveClassification;
@@ -38,6 +42,9 @@ export interface ReviewGraphMove {
 }
 
 export interface GameReviewSummary {
+    puzzleCount?: number;
+    playerColor?: ReviewSide;
+    depth: number;
     white: {
         accuracy: number;
         counts: ClassificationCounts;
@@ -52,6 +59,8 @@ export interface GameReviewSummary {
 }
 
 export interface GameReviewDetails {
+    puzzleCount?: number;
+    playerColor?: ReviewSide;
     _id: string;
     gameId: string;
     mainlineSignature: string;
@@ -66,8 +75,9 @@ export interface GameReviewDetails {
     analyzedPositions: number;
     totalPositions: number;
 
-    white: PlayerReview;
-    black: PlayerReview;
+    breakdownLocked?: boolean;
+    white: ReportPlayer;
+    black: ReportPlayer;
 
     moves: GameReviewMove[];
 
@@ -187,6 +197,9 @@ function toSummary(
     details: GameReviewDetails
 ): GameReviewSummary {
     return {
+        depth: details.depth,
+        playerColor: details.playerColor,
+        puzzleCount: details.puzzleCount,
         white: {
             accuracy: details.white.accuracy,
             counts: details.white.counts,
@@ -200,6 +213,9 @@ function toSummary(
         moves: details.moves.map((move) => ({
             nodeId: move.nodeId,
             ply: move.ply,
+            bestMoveUci: move.bestMoveUci,
+            expectedPointsLoss: move.expectedPointsLoss,
+            mistakeExplanation: move.mistakeExplanation,
             classification: move.classification,
             evaluationBeforeWhiteCp: move.evaluationBeforeWhiteCp,
             evaluationAfterWhiteCp: move.evaluationAfterWhiteCp,
@@ -285,6 +301,7 @@ export function useGameReview({
                 : null,
         [gameId, mainlinePayload]
     );
+    const [activeKey, setActiveKey] = useState<string | null>(null);
 
     // ----------------------------------------------
     // FETCH OVERVIEW
@@ -300,7 +317,9 @@ export function useGameReview({
         const requestId = ++summaryRequestIdRef.current;
 
         try {
+            setActiveKey(requestKey);
             setStatus("loading");
+            setMainlineSignature(null);
             setError(null);
 
             setReview(null);
@@ -321,7 +340,7 @@ export function useGameReview({
 
             setMainlineSignature(signature);
 
-            const response = await axios.get<
+            const response = await api.get<
                 ReviewApiResponse<GameReviewSummary>
             >(`/api/games/${gameId}/review`);
 
@@ -354,7 +373,7 @@ export function useGameReview({
             setReview(null);
 
             setError(
-                axios.isAxiosError(err)
+                api.isAxiosError(err)
                     ? err.response?.data?.error ??
                     "Failed to load game review."
                     : "Failed to load game review."
@@ -364,7 +383,7 @@ export function useGameReview({
 
             return null;
         }
-    }, [gameId, mainlinePayload]);
+    }, [gameId, mainlinePayload, requestKey]);
 
     // ----------------------------------------------
     // FETCH DETAILED REPORT
@@ -378,7 +397,7 @@ export function useGameReview({
         }
 
         // Reuse cached detailed report.
-        if (detailedReview) {
+        if (activeKey === requestKey && detailedReview) {
             return detailedReview;
         }
 
@@ -394,7 +413,7 @@ export function useGameReview({
 
         const promise = (async () => {
             try {
-                const response = await axios.get<
+                const response = await api.get<
                     ReviewApiResponse<GameReviewDetails>
                 >(`/api/games/${gameId}/review?view=details`);
 
@@ -435,7 +454,7 @@ export function useGameReview({
                 setDetailsStatus("error");
 
                 setDetailsError(
-                    axios.isAxiosError(err)
+                    api.isAxiosError(err)
                         ? err.response?.data?.error ??
                         "Failed to load detailed report."
                         : "Failed to load detailed report."
@@ -458,46 +477,34 @@ export function useGameReview({
         };
 
         return promise;
-    }, [gameId, requestKey, detailedReview]);
+    }, [gameId, requestKey, activeKey, detailedReview]);
 
     // ----------------------------------------------
     // LOAD OVERVIEW WHEN GAME OR MAINLINE CHANGES
     // ----------------------------------------------
 
     useEffect(() => {
+        if (!requestKey) return;
+
         const summaryRequestId = summaryRequestIdRef;
+        const detailsRequestId = detailsRequestIdRef;
+        const saveRequestId = saveRequestIdRef;
+        let active = true;
 
-        if (!gameId || !mainlinePayload) {
-            summaryRequestId.current++;
-            detailsRequestIdRef.current++;
-            saveRequestIdRef.current++;
-
-            setReview(null);
-            setDetailedReview(null);
-
-            setStatus("idle");
-            setDetailsStatus("idle");
-
-            setReason(null);
-            setError(null);
-            setDetailsError(null);
-            setMainlineSignature(null);
-
-            detailsRequestRef.current = null;
-
-            return;
-        }
-
-        void refreshReview();
+        // Skip requests for a mainline that was superseded before the fetch started.
+        queueMicrotask(() => {
+            if (active) void refreshReview();
+        });
 
         return () => {
+            active = false;
             summaryRequestId.current++;
-            detailsRequestIdRef.current++;
-            saveRequestIdRef.current++;
+            detailsRequestId.current++;
+            saveRequestId.current++;
 
             detailsRequestRef.current = null;
         };
-    }, [gameId, mainlinePayload, refreshReview]);
+    }, [requestKey, refreshReview]);
 
     // ----------------------------------------------
     // SAVE COMPLETED ANALYSIS
@@ -521,7 +528,7 @@ export function useGameReview({
                     throw new Error("Review save was cancelled.");
                 }
 
-                const response = await axios.post(
+                const response = await api.post(
                     `/api/games/${gameId}/review`,
                     {
                         ...data,
@@ -556,7 +563,7 @@ export function useGameReview({
 
                 console.error("SAVE GAME REVIEW ERROR:", err);
 
-                const message = axios.isAxiosError(err)
+                const message = api.isAxiosError(err)
                     ? err.response?.data?.error ??
                     "Failed to save game review."
                     : err instanceof Error
@@ -566,7 +573,7 @@ export function useGameReview({
                 setError(message);
 
                 if (
-                    axios.isAxiosError(err) &&
+                    api.isAxiosError(err) &&
                     err.response?.status === 409
                 ) {
                     setReview(null);
@@ -589,12 +596,13 @@ export function useGameReview({
     // RETURN
     // ----------------------------------------------
 
-    const isAvailable = Boolean(gameId && mainlinePayload);
+    const isAvailable = requestKey !== null && requestKey === activeKey;
+    const isPending = requestKey !== null && requestKey !== activeKey;
 
     return {
         // Overview
         review: isAvailable ? review : null,
-        status: isAvailable ? status : "idle",
+        status: isPending ? "loading" : isAvailable ? status : "idle",
         reason: isAvailable ? reason : null,
         error: isAvailable ? error : null,
 
@@ -609,7 +617,7 @@ export function useGameReview({
 
         // Flags
         isLoading:
-            isAvailable && status === "loading",
+            isPending || (isAvailable && status === "loading"),
 
         isReady:
             isAvailable && status === "ready",

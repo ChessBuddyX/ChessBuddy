@@ -28,8 +28,8 @@ export default function OpeningTraitBars({
     <div
       className={
         compact
-          ? "grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3"
-          : "grid grid-cols-2 gap-x-4 gap-y-2.5"
+          ? "grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-x-4 gap-y-2"
+          : "grid grid-cols-[repeat(auto-fit,minmax(min(100%,7.75rem),1fr))] gap-x-3 gap-y-2"
       }
     >
       {TRAIT_META.map((trait) => {
@@ -37,12 +37,10 @@ export default function OpeningTraitBars({
 
         return (
           <div key={trait.key} className="min-w-0">
-            <div className="mb-1 flex items-center justify-between gap-2 text-[11px]">
-              <span className="truncate font-medium text-muted">
-                {trait.label}
-              </span>
+            <div className="mb-1 flex items-center justify-between gap-1 text-xs">
+              <span className="font-medium text-muted">{trait.label}</span>
               <span
-                className="shrink-0 font-mono text-[10px] font-semibold tabular-nums"
+                className="shrink-0 font-mono text-[11px] font-semibold tabular-nums"
                 style={{ color: trait.color }}
               >
                 {value}%

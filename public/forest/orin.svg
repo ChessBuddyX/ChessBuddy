@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" role="img" aria-labelledby="title">
+  <title id="title">Orin, the archive keeper</title>
+  <defs>
+    <path id="spark" d="M0-22Q2-3 15 0Q2 3 0 22Q-2 3-15 0Q-2-3 0-22Z" fill="#ffec8a" stroke-width="3"/>
+    <linearGradient id="oak" x2=".3" y2="1"><stop stop-color="#ffd07d"/><stop offset=".55" stop-color="#b36542"/><stop offset="1" stop-color="#642e35"/></linearGradient>
+    <linearGradient id="cloak" x2="0" y2="1"><stop stop-color="#336497"/><stop offset="1" stop-color="#131f42"/></linearGradient>
+    <g id="lens">
+      <path d="M202 167Q140 87 91 137Q51 176 102 231Q165 276 201 221" fill="#ffe8af" stroke="none"/>
+      <circle cx="141" cy="174" r="49" fill="#fff4d7"/>
+      <circle cx="141" cy="174" r="45" stroke="#efad42" stroke-width="5" fill="none"/>
+      <path d="M103 166Q106 141 137 135" stroke="#fff" stroke-width="5" fill="none"/>
+      <path d="M97 211L106 229L117 218L126 237L136 229" fill="#fff4d7" stroke="none"/>
+    </g>
+    <g id="eye">
+      <path d="M112 158Q137 154 168 169Q163 208 132 198Q113 191 112 158Z" fill="#fff"/>
+      <circle cx="143" cy="179" r="16" fill="#ffb838" stroke-width="4"/>
+      <circle cx="144" cy="175" r="9" fill="#10172b"/>
+      <circle cx="150" cy="174" r="5" stroke="none" fill="#fff"/>
+    </g>
+    <g id="wing">
+      <path d="M105 236Q49 228 33 330L60 314L56 343L85 325L83 346Q154 330 150 268Z" fill="url(#oak)"/>
+      <path d="M70 271L122 299M71 300L102 315" stroke="#ffcd76" stroke-width="7"/>
+      <path d="M64 254Q78 224 115 228L146 267L105 287Z" fill="url(#cloak)"/>
+      <path d="M76 248L111 271L125 263" stroke="#ffcf65" stroke-width="5" fill="none"/>
+    </g>
+  </defs>
+  <g stroke="#10172b" stroke-width="6" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M93 218Q44 289 81 362L142 339L272 357L336 372L312 236Z" fill="url(#cloak)"/>
+    <path d="M146 327Q112 341 119 367Q121 379 141 369Q155 384 167 369Q193 380 180 340ZM240 329Q202 359 231 372Q241 378 255 368Q283 385 279 355Z" fill="#ffb036"/>
+    <path d="M140 367L145 356M165 367L161 355M254 365L251 355" fill="none" stroke-width="4"/>
+    <path d="M93 192Q69 347 197 352Q336 349 299 209Z" fill="url(#oak)"/>
+    <path d="M118 221Q85 294 200 347Q300 300 279 233Z" fill="#fff0bf"/>
+    <path d="M152 265L169 273L185 265M209 265L224 273L239 265M180 281L199 291L215 281" fill="none" stroke="#bf7949"/>
+    <g class="extra">
+      <path d="M252 116Q290 48 375 70L354 87L372 103L313 111L355 147L318 153L275 130Z" fill="#be5532"/>
+      <path d="M281 102L344 85M304 112L329 134" stroke="#ffba4f" fill="none"/>
+    </g>
+    <path d="M68 160Q72 124 98 103L55 39Q101 46 155 80L181 57L191 75L209 48L232 75Q310 32 349 38L307 108Q348 150 335 205L321 201L334 224Q272 257 221 257L200 275L179 257Q107 257 66 224L77 201L62 205Z" fill="url(#oak)"/>
+    <path d="M81 62L106 101L141 92ZM259 92L299 102L323 60Z" fill="#623444" stroke="none"/>
+    <path d="M91 116Q199 83 311 116L300 88Q208 51 104 89Z" fill="#203659"/>
+    <path d="M163 77L202 70L240 77L233 111L199 116L169 109Z" fill="#de9846"/>
+    <path d="M180 88L200 81L221 87L201 106Z" fill="#192b49" stroke="none"/>
+    <path d="M199 90L203 90L201 97Z" stroke="#ffe99d" stroke-width="4"/>
+    <use href="#lens"/><use href="#lens" transform="translate(400) scale(-1 1)"/>
+    <path d="M190 171Q200 164 210 171M66 157L92 165M308 165L335 157" fill="none"/>
+    <path d="M169 214L199 246L232 214L225 249L200 271L174 246Z" fill="#fff7e3" stroke="none"/>
+    <path d="M187 199L200 191L213 199L200 214Z" fill="#ffae3e" stroke-width="4"/>
+    <g class="neutral">
+      <use href="#eye"/><use href="#eye" transform="translate(400) scale(-1 1)"/>
+      <path d="M192 224L200 235L208 224Z" fill="#ce692f" stroke-width="4"/>
+    </g>
+    <g id="expression"/>
+    <g class="gesture"><use href="#wing"/></g>
+    <g class="second"><use href="#wing" transform="translate(400) scale(-1 1)"/></g>
+    <g transform="rotate(-10 200 314)">
+      <rect x="116" y="297" width="171" height="37" rx="12" fill="#ffde8c"/>
+      <path d="M116 307H283" stroke="#fffacc" stroke-width="5"/>
+      <path d="M123 298V332M276 298V332" stroke="#a65532" stroke-width="8"/>
+      <rect x="102" y="291" width="17" height="48" rx="5" fill="#d95135"/>
+      <rect x="282" y="291" width="17" height="48" rx="5" fill="#d95135"/>
+      <path d="M186 294V335L211 341V289Z" fill="#bf4133"/>
+      <circle cx="199" cy="314" r="10" fill="#fff195" stroke-width="4"/>
+    </g>
+    <use href="#spark" transform="translate(322 198) scale(.68)"/>
+  </g>
+</svg>

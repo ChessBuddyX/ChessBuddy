@@ -1,0 +1,163 @@
+/* The header and mode switch stay in place while only the content below changes. */
+@media (width < 64rem) {
+  main:has(.mobileModes) {
+    --mode-gap: calc(.75rem + clamp(3px, 10svh - 4.5rem, 10px));
+    --mode-target: 2.75rem;
+    /* Include the tab strip's two borders and its .25rem padding on each side. */
+    --mode-height: calc(var(--mode-gap) + var(--mode-target) + .5rem + 2px);
+    --puzzle-room: calc(100dvh - var(--puzzle-header-height, 4rem) - var(--mode-height));
+  }
+  .mobileModes {
+    position: sticky;
+    top: var(--puzzle-header-height, 4rem);
+    z-index: 50;
+    padding: var(--mode-gap) .75rem 0;
+    background: var(--neo-base);
+  }
+  .mobileModes a {min-height:var(--mode-target)}
+  .mobileModes:has(+ [data-rush-active]) {display:none}
+}
+@media (height <= 42rem) and (width < 64rem) {
+  main:has(.mobileModes) {--mode-gap:9px; --mode-target:2.25rem}
+}
+@media (height <= 28rem) and (30rem <= width < 64rem) {
+  main:has(.mobileModes) {--mode-height:0px}
+  .mobileModes {position:fixed;inset:0 4rem auto;z-index:61;padding:1px 0;background:transparent}
+  .mobileModes svg {display:none}
+}
+.page {padding:clamp(.75rem,1.6vw,1.5rem); color:var(--foreground);min-width:0}
+.page[data-village="true"] {height:max(39rem,var(--puzzle-room,100dvh))}
+.header {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.625rem;flex-shrink:0}
+.page button:enabled {cursor:pointer}
+.page button:disabled {cursor:not-allowed}
+.page :is(button,summary,[tabindex]):focus-visible {outline:2px solid var(--gold);outline-offset:2px}
+.boardGrid {display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;flex:1;min-height:0}
+.board {display:flex;flex-direction:column;min-width:0;min-height:0;padding:.75rem}
+.boardSpace {--capture-height:32px;flex:1;display:grid;place-items:center;min-height:0}
+.boardSpace > div {width:min(100%,40rem)}
+@media (max-width:1023px) and (orientation:landscape) {
+  .boardSpace > div {width:min(100%,40rem,max(14rem,calc(100dvh - 5rem - 2 * var(--capture-height))))}
+}
+.board, .controls {
+  background: var(--neo-base);
+  border: 1px solid var(--neo-edge);
+  border-radius: 1rem;
+  box-shadow: var(--neo-raised);
+}
+.controls {min-height:0;min-width:0;overflow-wrap:anywhere}
+.controls button {min-height:44px;font-size:.8125rem}
+.controls summary {min-height:1.5rem}
+.puzzleHeading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.controls:not(.console) .puzzleHeading { margin-bottom: 14px; }
+.puzzleHeading a {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding-inline: 14px;
+  border-radius: 12px;
+  box-shadow: var(--neo-small);
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--primary);
+}
+.puzzleHeading a:active { box-shadow: var(--neo-inset); }
+@media (min-width:1024px) {
+  .header, .mobileModes {display:none}
+  .page[data-village="true"] {height:max(36rem,100dvh)}
+}
+@media (min-width:1024px) and (min-height:620px) {
+  .page {height:100dvh}
+  .boardGrid {grid-template-columns:minmax(0,1fr) clamp(21rem,33vw,28rem);grid-template-rows:minmax(0,1fr)}
+  .controls {overflow-y:auto;scrollbar-gutter:stable}
+  .boardSpace {container-type:size}
+  .boardSpace > div {width:min(100cqh - 2 * var(--capture-height),100cqw,40rem)}
+}
+@media (max-width:560px) {
+  .header {gap:.375rem}
+  .header h1 {font-size:clamp(.95rem,4.5vw,1.05rem)}
+  .board {padding:.625rem}
+}
+@media (prefers-reduced-motion: reduce) {
+  .page * {transition:none!important;animation:none!important}
+}
+
+/* Compact practice console */
+.controls.console {
+  padding: clamp(16px, 1.6vw, 24px);
+  border: 0;
+  border-radius: 28px;
+  box-shadow: var(--neo-inset);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.consoleGroup { display: grid; flex: none; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+.location, .navigation button, .themes summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13px;
+  font-weight: 650;
+}
+.location { color: var(--purple); }
+.location span { opacity: .55; }
+.status { padding: 16px; border-radius: 17px; box-shadow: var(--neo-small); }
+.status small {
+  color: var(--gold);
+  font: 650 11px/1.5 var(--font-geist-mono), monospace;
+  text-transform: uppercase;
+  letter-spacing: .1em;
+}
+.status p { margin-top: 4px; font-size: 19px; line-height: 1.35; font-weight: 680; letter-spacing: -.02em; }
+.track {
+  background: var(--border);
+  height: 6px;
+  border-radius: 9px;
+  overflow: hidden;
+  margin-top: 14px;
+  mask: repeating-linear-gradient(to right, black 0 23%, transparent 23% 25%);
+}
+.track > div { background: var(--purple); }
+.actions { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 9px; }
+.actions button {
+  flex-direction: column;
+  grid-column: auto;
+  padding: 9px 3px;
+  font-size: 11px;
+  line-height: 1.3;
+  border: 0;
+  border-radius: 13px;
+  background: var(--neo-base);
+  box-shadow: var(--neo-small);
+}
+.actions svg { width: 16px; height: 16px; }
+.actions button:last-child, .actions button:enabled:hover, .themes summary:hover { color: var(--purple); }
+.actions button:disabled, .actions button:active, .navigation .next:active { box-shadow: var(--neo-inset); }
+.stats div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--border);
+  padding: 7px 0;
+}
+.stats dt, .stats small { font-size: 12px; color: var(--muted); font-weight: 500; }
+.stats dt { flex-shrink: 0; }
+.stats dd { font-size: 15px; font-weight: 680; font-variant-numeric: tabular-nums; text-align: right; }
+.stats small { margin-right: 10px; font-size: 11px; }
+.themes summary { list-style: none; justify-content: space-between; padding: 6px 0; color: var(--foreground); }
+.themes summary::-webkit-details-marker { display: none; }
+.themes[open] svg { transform: rotate(180deg); }
+.navigation { display: grid; gap: 8px; }
+.navigation button { justify-content: center; color: var(--muted); }
+.navigation button:hover { color: var(--purple); }
+.navigation .next {
+  min-height: 47px;
+  border-radius: 13px;
+  box-shadow: var(--neo-small);
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.navigation .next:enabled:hover { color: var(--primary-foreground); filter: brightness(1.08); }
+.navigation .next:disabled { opacity: .55; box-shadow: var(--neo-inset); }

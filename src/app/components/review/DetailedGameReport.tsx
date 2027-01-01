@@ -1,13 +1,20 @@
-
 "use client";
 
-import axios from "axios";
+import { api } from "@/app/apiClient";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
-
+import { useAccess } from "@/app/AccessSession";
+import { TRIAL_LOCK_LABEL } from "@/types/access";
+import { useReviewManager } from "@/app/providers/ReviewManagerProvider";
+import { ADVANCED_REVIEW_DEPTH, reviewName } from "@/backend/lib/game-review/config";
+import { visibleCriticalMoments } from "@/backend/lib/game-review/reportAccess";
+import ReviewPractice from "./ReviewPractice";
+import SpaceControlExplorer from "@/app/components/review/SpaceControlExplorer";
+import DevelopmentExplorer from "@/app/components/review/DevelopmentExplorer";
 import EvaluationGraph from "@/app/components/review/EvaluationGraph";
-
+import PieceActivityExplorer from "./PieceActivityExplorer";
+import TacticalPlayExplorer from "@/app/components/review/TacticalPlayExplorer";
 import {
   AlertCircle,
   AlertTriangle,
@@ -22,6 +29,7 @@ import {
   Crown,
   Lightbulb,
   LoaderCircle,
+  LockKeyhole,
   Shield,
   Sparkles,
   Target,
@@ -40,7 +48,8 @@ import type {
   MoveClassification,
   PawnStructureFeature,
   PawnStructureSnapshot,
-  PieceActivityAnalysis,
+  ReviewPosition,
+  ReviewSide,
   PlayerReview,
 } from "@/types/game-review";
 
@@ -49,6 +58,9 @@ import type {
 // --------------------------------------------------
 
 interface DetailedReview {
+  breakdownLocked?: boolean;
+  playerColor?: ReviewSide;
+  puzzleCount?: number;
   _id: string;
   gameId: string;
   engineVersion: string;
@@ -60,6 +72,8 @@ interface DetailedReview {
   totalPositions: number;
   white: PlayerReview;
   black: PlayerReview;
+  mainlineSignature: string;
+  positions: ReviewPosition[];
   moves: GameReviewMove[];
   pawnStructures: PawnStructureSnapshot[];
   criticalMoments: CriticalMoment[];
@@ -174,10 +188,7 @@ const PHASE_LABELS: Record<GamePhase, string> = {
   endgame: "Endgame",
 };
 
-const PAWN_FEATURE_LABELS: Record<
-  PawnStructureFeature["type"],
-  string
-> = {
+const PAWN_FEATURE_LABELS: Record<PawnStructureFeature["type"], string> = {
   doubledPawns: "Doubled pawns",
   isolatedPawns: "Isolated pawns",
   backwardPawns: "Backward pawns",
@@ -230,10 +241,7 @@ function getSafeAccuracy(value: number) {
 }
 
 function getSafeCount(value: number | undefined | null) {
-  if (
-    typeof value !== "number" ||
-    !Number.isFinite(value)
-  ) {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
     return 0;
   }
 
@@ -248,9 +256,7 @@ function normalizeCounts(
   if (!counts) return normalized;
 
   for (const classification of CLASSIFICATION_ORDER) {
-    normalized[classification] = getSafeCount(
-      counts[classification],
-    );
+    normalized[classification] = getSafeCount(counts[classification]);
   }
 
   return normalized;
@@ -266,17 +272,12 @@ function normalizePhaseStats(
   };
 }
 
-function getOptionalScore(
-    value: unknown,
-): number | undefined {
-    if (
-        typeof value !== "number" ||
-        !Number.isFinite(value)
-    ) {
-        return undefined;
-    }
+function getOptionalScore(value: unknown): number | undefined {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return undefined;
+  }
 
-    return Math.max(0, Math.min(100, value));
+  return Math.max(0, Math.min(100, value));
 }
 
 function normalizeGameAnalysis(
@@ -284,6 +285,20 @@ function normalizeGameAnalysis(
 ): GameAnalysisBreakdown {
   const activity = analysis?.pieceActivity;
   const tactical = analysis?.tacticalPlay;
+  const events = Array.isArray(tactical?.events)
+    ? tactical.events.filter(
+        (event) =>
+          typeof event?.nodeId === "string" &&
+          typeof event.fen === "string" &&
+          event.fen.length > 0 &&
+          Array.isArray(event.bestLineUci) &&
+          Array.isArray(event.playedLineUci),
+      )
+    : [];
+  const categoryScore = (type: "offensive" | "defensive" | "accuracy" | "punishment") =>
+    events.some(event => event.type === type)
+      ? getOptionalScore(tactical?.[type]) ?? null
+      : null;
   const exchanges = analysis?.exchangeQuality;
   const pawnStructure = analysis?.pawnStructure;
 
@@ -300,25 +315,23 @@ function normalizeGameAnalysis(
     },
 
     tacticalPlay: {
-    score: getOptionalScore(tactical?.score) ?? null,
+      score: tactical?.opportunities ? getOptionalScore(tactical.score) ?? null : null,
 
-    opportunities: getSafeCount(tactical?.opportunities),
-    successful: getSafeCount(tactical?.successful),
-    missed: getSafeCount(tactical?.missed),
-    defensiveResources: getSafeCount(tactical?.defensiveResources),
-    tacticalErrors: getSafeCount(tactical?.tacticalErrors),
+      opportunities: getSafeCount(tactical?.opportunities),
+      successful: getSafeCount(tactical?.successful),
+      missed: getSafeCount(tactical?.missed),
+      defensiveResources: getSafeCount(tactical?.defensiveResources),
+      tacticalErrors: getSafeCount(tactical?.tacticalErrors),
 
-    offensive: getOptionalScore(tactical?.offensive) ?? null,
-    defensive: getOptionalScore(tactical?.defensive) ?? null,
-    accuracy: getOptionalScore(tactical?.accuracy) ?? null,
-    punishment: getOptionalScore(tactical?.punishment) ?? null,
+      offensive: categoryScore("offensive"),
+      defensive: categoryScore("defensive"),
+      accuracy: categoryScore("accuracy"),
+      punishment: categoryScore("punishment"),
 
-    sampledPositions: getSafeCount(tactical?.sampledPositions),
+      sampledPositions: getSafeCount(tactical?.sampledPositions),
 
-    events: Array.isArray(tactical?.events)
-        ? tactical.events
-        : [],
-},
+      events,
+    },
 
     exchangeQuality: {
       ...(getOptionalScore(exchanges?.score) !== undefined
@@ -334,9 +347,7 @@ function normalizeGameAnalysis(
       ...(getOptionalScore(pawnStructure?.score) !== undefined
         ? { score: getOptionalScore(pawnStructure?.score) }
         : {}),
-      sampledPositions: getSafeCount(
-        pawnStructure?.sampledPositions,
-      ),
+      sampledPositions: getSafeCount(pawnStructure?.sampledPositions),
       doubledPawns: getSafeCount(pawnStructure?.doubledPawns),
       isolatedPawns: getSafeCount(pawnStructure?.isolatedPawns),
       backwardPawns: getSafeCount(pawnStructure?.backwardPawns),
@@ -358,16 +369,103 @@ function normalizeGameAnalysis(
     },
 
     spaceControl: {
-      ...(getOptionalScore(analysis?.spaceControl?.score) !== undefined
-        ? { score: getOptionalScore(analysis?.spaceControl?.score) }
-        : {}),
+      score: getOptionalScore(analysis?.spaceControl?.score) ?? 0,
+      centralControl: getSafeAccuracy(
+        analysis?.spaceControl?.centralControl ?? 0,
+      ),
+      territoryControl: getSafeAccuracy(
+        analysis?.spaceControl?.territoryControl ?? 0,
+      ),
+      squareInfluence: getSafeAccuracy(
+        analysis?.spaceControl?.squareInfluence ?? 0,
+      ),
+      controlStability: getSafeAccuracy(
+        analysis?.spaceControl?.controlStability ?? 0,
+      ),
+      pieceCoordination: getSafeAccuracy(
+        analysis?.spaceControl?.pieceCoordination ?? 0,
+      ),
+      pawnSpace: getSafeAccuracy(
+        analysis?.spaceControl?.pawnSpace ?? 0,
+      ),
+      opponentRestriction: getSafeAccuracy(
+        analysis?.spaceControl?.opponentRestriction ?? 0,
+      ),
+      sampledPositions: getSafeCount(
+        analysis?.spaceControl?.sampledPositions,
+      ),
+      timeline: Array.isArray(analysis?.spaceControl?.timeline)
+        ? analysis.spaceControl.timeline
+        : [],
     },
 
     development: {
-      ...(getOptionalScore(analysis?.development?.score) !== undefined
-        ? { score: getOptionalScore(analysis?.development?.score) }
-        : {}),
-    },
+  score: getOptionalScore(analysis?.development?.score) ?? 0,
+  sampledPositions: getSafeCount(
+    analysis?.development?.sampledPositions,
+  ),
+  completed: analysis?.development?.completed ?? false,
+  completionPly: analysis?.development?.completionPly ?? null,
+
+  minorDevelopment: getSafeAccuracy(
+    analysis?.development?.minorDevelopment ?? 0,
+  ),
+  kingSafety: getSafeAccuracy(
+    analysis?.development?.kingSafety ?? 0,
+  ),
+  rookActivity: getSafeAccuracy(
+    analysis?.development?.rookActivity ?? 0,
+  ),
+  queenActivity: getSafeAccuracy(
+    analysis?.development?.queenActivity ?? 0,
+  ),
+  moveEfficiency: getSafeAccuracy(
+    analysis?.development?.moveEfficiency ?? 0,
+  ),
+
+  minorPiecesDeveloped: getSafeCount(
+    analysis?.development?.minorPiecesDeveloped,
+  ),
+  minorPiecesAvailable: getSafeCount(
+    analysis?.development?.minorPiecesAvailable,
+  ),
+
+  castled: analysis?.development?.castled ?? false,
+  rooksConnected: analysis?.development?.rooksConnected ?? false,
+  queenDeveloped: analysis?.development?.queenDeveloped ?? false,
+  repeatedPieceMoves: getSafeCount(
+    analysis?.development?.repeatedPieceMoves,
+  ),
+
+  timeline: Array.isArray(analysis?.development?.timeline)
+  ? analysis.development.timeline.map((snapshot) => ({
+      ...snapshot,
+
+      highlightedSquares: Array.isArray(
+        snapshot.highlightedSquares,
+      )
+        ? snapshot.highlightedSquares
+        : [],
+
+      highlightedSquaresByMetric: {
+        minorDevelopment:
+          snapshot.highlightedSquaresByMetric?.minorDevelopment ?? [],
+
+        kingSafety:
+          snapshot.highlightedSquaresByMetric?.kingSafety ?? [],
+
+        rookActivity:
+          snapshot.highlightedSquaresByMetric?.rookActivity ?? [],
+
+        queenActivity:
+          snapshot.highlightedSquaresByMetric?.queenActivity ?? [],
+
+        moveEfficiency:
+          snapshot.highlightedSquaresByMetric?.moveEfficiency ?? [],
+      },
+    }))
+  : [],
+},
   };
 }
 
@@ -379,12 +477,11 @@ function normalizePlayerReview(
     counts: normalizeCounts(player?.counts),
     phases: {
       opening: normalizePhaseStats(player?.phases?.opening),
-      middlegame: normalizePhaseStats(
-        player?.phases?.middlegame,
-      ),
+      middlegame: normalizePhaseStats(player?.phases?.middlegame),
       endgame: normalizePhaseStats(player?.phases?.endgame),
     },
     analysis: normalizeGameAnalysis(player?.analysis),
+    aiReport: normalizeAIReport(player?.aiReport),
   };
 }
 
@@ -393,57 +490,39 @@ function normalizeMoves(moves: unknown): GameReviewMove[] {
 
   return moves.map((move) => ({
     ...move,
-    bestLineUci: Array.isArray(move?.bestLineUci)
-      ? move.bestLineUci
-      : [],
-    expectedPointsLoss: Number.isFinite(
-      move?.expectedPointsLoss,
-    )
+    bestLineUci: Array.isArray(move?.bestLineUci) ? move.bestLineUci : [],
+    expectedPointsLoss: Number.isFinite(move?.expectedPointsLoss)
       ? move.expectedPointsLoss
       : 0,
-    evaluationBeforeWhiteCp: Number.isFinite(
-      move?.evaluationBeforeWhiteCp,
-    )
+    evaluationBeforeWhiteCp: Number.isFinite(move?.evaluationBeforeWhiteCp)
       ? move.evaluationBeforeWhiteCp
       : 0,
-    evaluationAfterWhiteCp: Number.isFinite(
-      move?.evaluationAfterWhiteCp,
-    )
+    evaluationAfterWhiteCp: Number.isFinite(move?.evaluationAfterWhiteCp)
       ? move.evaluationAfterWhiteCp
       : 0,
   }));
 }
 
-function normalizePawnStructures(
-  snapshots: unknown,
-): PawnStructureSnapshot[] {
+function normalizePawnStructures(snapshots: unknown): PawnStructureSnapshot[] {
   if (!Array.isArray(snapshots)) return [];
 
   return snapshots.map((snapshot) => ({
     ...snapshot,
     ply: getSafeCount(snapshot?.ply),
-    features: Array.isArray(snapshot?.features)
-      ? snapshot.features
-      : [],
+    features: Array.isArray(snapshot?.features) ? snapshot.features : [],
   }));
 }
 
-function normalizeCriticalMoments(
-  moments: unknown,
-): CriticalMoment[] {
+function normalizeCriticalMoments(moments: unknown): CriticalMoment[] {
   if (!Array.isArray(moments)) return [];
 
   return moments.map((moment) => ({
     ...moment,
     ply: getSafeCount(moment?.ply),
-    evaluationBeforeWhiteCp: Number.isFinite(
-      moment?.evaluationBeforeWhiteCp,
-    )
+    evaluationBeforeWhiteCp: Number.isFinite(moment?.evaluationBeforeWhiteCp)
       ? moment.evaluationBeforeWhiteCp
       : 0,
-    evaluationAfterWhiteCp: Number.isFinite(
-      moment?.evaluationAfterWhiteCp,
-    )
+    evaluationAfterWhiteCp: Number.isFinite(moment?.evaluationAfterWhiteCp)
       ? moment.evaluationAfterWhiteCp
       : 0,
   }));
@@ -455,16 +534,9 @@ function normalizeAIReport(
   if (!report) return undefined;
 
   return {
-    summary:
-      typeof report.summary === "string"
-        ? report.summary
-        : "",
-    strengths: Array.isArray(report.strengths)
-      ? report.strengths
-      : [],
-    weaknesses: Array.isArray(report.weaknesses)
-      ? report.weaknesses
-      : [],
+    summary: typeof report.summary === "string" ? report.summary : "",
+    strengths: Array.isArray(report.strengths) ? report.strengths : [],
+    weaknesses: Array.isArray(report.weaknesses) ? report.weaknesses : [],
     recommendations: Array.isArray(report.recommendations)
       ? report.recommendations
       : [],
@@ -473,27 +545,20 @@ function normalizeAIReport(
 }
 
 function normalizeReview(
-  review: Pick<
-    DetailedReview,
-    "_id" | "gameId" | "engineVersion" | "status"
-  > &
+  review: Pick<DetailedReview, "_id" | "gameId" | "engineVersion" | "status"> &
     Partial<DetailedReview>,
 ): DetailedReview {
   return {
     ...review,
     white: normalizePlayerReview(review.white),
     black: normalizePlayerReview(review.black),
+    mainlineSignature: review.mainlineSignature ?? "",
+    positions: review.positions ?? [],
     moves: normalizeMoves(review.moves),
-    pawnStructures: normalizePawnStructures(
-      review.pawnStructures,
-    ),
-    criticalMoments: normalizeCriticalMoments(
-      review.criticalMoments,
-    ),
+    pawnStructures: normalizePawnStructures(review.pawnStructures),
+    criticalMoments: normalizeCriticalMoments(review.criticalMoments),
     aiReport: normalizeAIReport(review.aiReport),
-    analyzedPositions: getSafeCount(
-      review.analyzedPositions,
-    ),
+    analyzedPositions: getSafeCount(review.analyzedPositions),
     totalPositions: getSafeCount(review.totalPositions),
     analysisVersion: getSafeCount(review.analysisVersion),
     depth: getSafeCount(review.depth),
@@ -503,8 +568,7 @@ function normalizeReview(
 
 function getTotalClassifications(counts: ClassificationCounts) {
   return CLASSIFICATION_ORDER.reduce(
-    (total, classification) =>
-      total + getSafeCount(counts[classification]),
+    (total, classification) => total + getSafeCount(counts[classification]),
     0,
   );
 }
@@ -524,7 +588,7 @@ function SectionHeading({
 }) {
   return (
     <div className="mb-5">
-      <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-purple">
+      <p className="text-xs font-bold uppercase tracking-[0.2em] text-purple">
         {eyebrow}
       </p>
 
@@ -557,6 +621,15 @@ function Panel({
   );
 }
 
+function LockedReportSection() {
+  return (
+    <Panel className="flex flex-col items-center gap-2 text-center">
+      <LockKeyhole size={24} className="text-gold" aria-hidden />
+      <strong className="text-sm">{TRIAL_LOCK_LABEL}</strong>
+    </Panel>
+  );
+}
+
 // --------------------------------------------------
 // ACCURACY CARD
 // --------------------------------------------------
@@ -564,9 +637,13 @@ function Panel({
 function AccuracyCard({
   color,
   player,
+  selected,
+  onSelect,
 }: {
   color: PlayerColor;
   player: PlayerReview;
+  selected: boolean;
+  onSelect: (color: PlayerColor) => void;
 }) {
   const isWhite = color === "white";
   const accuracy = getSafeAccuracy(player.accuracy);
@@ -580,51 +657,57 @@ function AccuracyCard({
   const dashOffset = circumference - (accuracy / 100) * circumference;
 
   return (
-    <Panel className="relative overflow-hidden transition-colors hover:border-gold/30">
+    <Panel className={`relative overflow-hidden transition-colors hover:border-gold/50 ${selected ? "ring-2 ring-gold/75" : ""}`}>
+      <button
+        type="button"
+        aria-label={`Analyze ${getSideName(color)}`}
+        aria-pressed={selected}
+        onClick={() => onSelect(color)}
+        className="absolute inset-0 z-10 cursor-pointer rounded-[inherit] focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-gold"
+      />
       <div
-        className={`pointer-events-none absolute -right-10 -top-10 size-36 rounded-full blur-3xl ${
-          isWhite ? "bg-purple/15" : "bg-gold/12"
-        }`}
+        className={`pointer-events-none absolute -right-10 -top-10 size-36 rounded-full blur-3xl ${isWhite ? "bg-purple/15" : "bg-gold/12"
+          }`}
       />
 
       <div className="relative flex items-center justify-between gap-4">
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <div
-              className={`size-3.5 rounded-full border ${
-                isWhite
+              className={`size-3.5 rounded-full border ${isWhite
                   ? "border-white/50 bg-white"
                   : "border-white/30 bg-zinc-800"
-              }`}
+                }`}
             />
 
             <span className="text-sm font-semibold text-foreground">
               {getSideName(color)}
             </span>
 
-            <span className="rounded-full border border-border bg-background/80 px-2 py-0.5 text-[10px] font-medium text-muted">
+            <span className="rounded-full border border-border bg-background/80 px-2 py-0.5 text-xs font-medium text-muted">
               {totalMoves} moves
             </span>
+            {selected && <span className="text-xs font-medium text-gold">Selected</span>}
           </div>
 
           <div className="mt-3 flex items-baseline gap-1">
             <span className="text-3xl font-bold tracking-tight text-foreground tabular-nums sm:text-4xl">
-              {accuracy.toFixed(1)}
+              {totalMoves ? accuracy.toFixed(1) : "\u2014"}
             </span>
-            <span className="text-base font-semibold text-gold">%</span>
+            {totalMoves > 0 && <span className="text-base font-semibold text-gold">%</span>}
           </div>
 
           <div className="mt-3 flex flex-wrap items-center gap-1.5">
-            <span className="inline-flex items-center gap-1 rounded-md border border-green/25 bg-green/10 px-2 py-0.5 text-[10px] font-semibold text-green tabular-nums">
+            <span className="inline-flex items-center gap-1 rounded-md border border-green/25 bg-green/10 px-2 py-0.5 text-xs font-semibold text-green tabular-nums">
               {strongMoves} sharp/best
             </span>
 
             <span
-              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-semibold tabular-nums ${
+              className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-semibold tabular-nums ${
                 blunderCount > 0
                   ? "border-red-400/25 bg-red-400/10 text-red-400"
                   : "border-border bg-background/70 text-muted"
-              }`}
+                }`}
             >
               {blunderCount} {blunderCount === 1 ? "blunder" : "blunders"}
             </span>
@@ -651,7 +734,7 @@ function AccuracyCard({
               cy="40"
               r={radius}
               fill="none"
-              stroke={isWhite ? "#facc15" : "#a855f7"}
+              stroke={isWhite ? "var(--gold)" : "var(--purple)"}
               strokeWidth="6"
               strokeLinecap="round"
               strokeDasharray={circumference}
@@ -660,7 +743,7 @@ function AccuracyCard({
           </svg>
 
           <span className="absolute font-mono text-xs font-bold text-foreground tabular-nums">
-            {Math.round(accuracy)}%
+            {totalMoves ? Math.round(accuracy) + "%" : "\u2014"}
           </span>
         </div>
       </div>
@@ -681,7 +764,7 @@ function ClassificationBadge({
 
   return (
     <span
-      className="inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-[10px] font-bold uppercase tracking-wide"
+      className="inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-bold uppercase tracking-wide"
       style={{
         color: config.color,
         backgroundColor: config.background,
@@ -711,7 +794,7 @@ function ClassificationDistributionBar({
     <div>
       <div className="mb-1.5 flex items-center justify-between text-xs">
         <span className="font-semibold text-foreground">{label}</span>
-        <span className="font-mono text-[11px] text-muted tabular-nums">
+        <span className="font-mono text-xs text-muted tabular-nums">
           {total} moves
         </span>
       </div>
@@ -802,9 +885,8 @@ function ClassificationTable({
                 key={classification}
                 onMouseEnter={() => setHoveredClassification(classification)}
                 onMouseLeave={() => setHoveredClassification(null)}
-                className={`grid grid-cols-[1fr_64px_64px] items-center gap-3 rounded-lg px-2.5 py-2 transition-colors ${
-                  isHovered ? "bg-surface-elevated" : "hover:bg-background"
-                }`}
+                className={`grid grid-cols-[1fr_64px_64px] items-center gap-3 rounded-lg px-2.5 py-2 transition-colors ${isHovered ? "bg-surface-elevated" : "hover:bg-background"
+                  }`}
               >
                 <div className="flex items-center gap-2.5">
                   <span
@@ -824,21 +906,19 @@ function ClassificationTable({
                 </div>
 
                 <span
-                  className={`text-center text-sm font-semibold tabular-nums ${
-                    white[classification] > 0
+                  className={`text-center text-sm font-semibold tabular-nums ${white[classification] > 0
                       ? "text-foreground"
                       : "text-muted/45"
-                  }`}
+                    }`}
                 >
                   {white[classification]}
                 </span>
 
                 <span
-                  className={`text-center text-sm font-semibold tabular-nums ${
-                    black[classification] > 0
+                  className={`text-center text-sm font-semibold tabular-nums ${black[classification] > 0
                       ? "text-foreground"
                       : "text-muted/45"
-                  }`}
+                    }`}
                 >
                   {black[classification]}
                 </span>
@@ -855,6 +935,43 @@ function ClassificationTable({
 // PHASE ANALYSIS
 // --------------------------------------------------
 
+function PhasePerformance({ white, black }: { white: PlayerReview; black: PlayerReview }) {
+  const [selected, setSelected] = useState<GamePhase>("opening");
+  const phases: GamePhase[] = ["opening", "middlegame", "endgame"];
+
+  return (
+    <div className="grid gap-3 lg:grid-cols-3 lg:gap-4">
+      <div
+        role="group"
+        aria-label="Game phase"
+        className="relative isolate grid grid-cols-3 gap-1 rounded-xl border border-border bg-surface p-1 lg:hidden"
+      >
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 col-start-1 col-end-2 row-start-1 row-end-2 rounded-lg bg-gold shadow-[var(--neo-inset)] motion-safe:transition-transform motion-safe:duration-[650ms] motion-safe:ease-[cubic-bezier(0.42,0,0.22,1)]"
+          style={{ transform: `translateX(calc(${phases.indexOf(selected)} * (100% + var(--spacing))))` }}
+        />
+        {phases.map(phase => (
+          <button
+            key={phase}
+            type="button"
+            aria-pressed={selected === phase}
+            onClick={() => setSelected(phase)}
+            className="relative min-h-11 rounded-[0.5rem] text-xs font-semibold text-muted motion-safe:transition-colors motion-safe:duration-500 motion-safe:ease-in-out aria-pressed:text-primary-foreground"
+          >
+            {PHASE_LABELS[phase]}
+          </button>
+        ))}
+      </div>
+      {phases.map(phase => (
+        <div key={phase} className={selected === phase ? "contents" : "hidden lg:contents"}>
+          <PhaseCard phase={phase} white={white} black={black} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function PhaseCard({
   phase,
   white,
@@ -868,8 +985,7 @@ function PhaseCard({
   const blackStats = black.phases[phase];
 
   const totalMoves =
-    getSafeCount(whiteStats.moveCount) +
-    getSafeCount(blackStats.moveCount);
+    getSafeCount(whiteStats.moveCount) + getSafeCount(blackStats.moveCount);
 
   const whiteAcc = getSafeAccuracy(whiteStats.accuracy);
   const blackAcc = getSafeAccuracy(blackStats.accuracy);
@@ -886,7 +1002,7 @@ function PhaseCard({
             {PHASE_LABELS[phase]}
           </h3>
           {bothPlayed && (
-            <p className="mt-0.5 text-[11px] text-muted">
+            <p className="mt-0.5 text-xs text-muted">
               {Math.abs(edgeDiff) < 1
                 ? "Balanced accuracy"
                 : `${edgeDiff > 0 ? "White" : "Black"} edge (+${Math.abs(edgeDiff).toFixed(1)}%)`}
@@ -894,7 +1010,7 @@ function PhaseCard({
           )}
         </div>
 
-        <span className="rounded-md border border-border bg-background px-2 py-1 text-[10px] font-medium text-muted tabular-nums">
+        <span className="rounded-md border border-border bg-background px-2 py-1 text-xs font-medium text-muted tabular-nums">
           {totalMoves} moves
         </span>
       </div>
@@ -922,9 +1038,7 @@ function PhaseCard({
               <div className="mb-1.5 flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <span className={`size-2.5 rounded-full ${dot}`} />
-                  <span className="text-xs font-medium text-muted">
-                    {name}
-                  </span>
+                  <span className="text-xs font-medium text-muted">{name}</span>
                 </div>
 
                 <span className="text-sm font-bold tabular-nums text-foreground">
@@ -941,7 +1055,7 @@ function PhaseCard({
                 />
               </div>
 
-              <p className="mt-1 text-[11px] text-muted">
+              <p className="mt-1 text-xs text-muted">
                 {moveCount} moves analyzed
               </p>
             </div>
@@ -966,9 +1080,7 @@ function PlayerColorSwitch({
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface p-4">
       <div>
-        <p className="text-sm font-semibold text-foreground">
-          Analyze player
-        </p>
+        <p className="text-sm font-semibold text-foreground">Analyze player</p>
         <p className="mt-1 text-xs text-muted">
           Choose whose game-wide analysis metrics to inspect.
         </p>
@@ -978,11 +1090,14 @@ function PlayerColorSwitch({
         {(["white", "black"] as const).map((color) => (
           <button
             key={color}
+            type="button"
+            aria-pressed={selectedColor === color}
             onClick={() => onChange(color)}
-            className={`rounded-md px-5 py-2 text-xs font-semibold capitalize transition-colors ${selectedColor === color
-              ? "bg-purple text-white"
-              : "text-muted hover:text-foreground"
-              }`}
+            className={`rounded-md px-5 py-2 text-xs font-semibold capitalize transition-colors ${
+              selectedColor === color
+                ? "bg-purple text-primary-foreground"
+                : "text-muted hover:text-foreground"
+            }`}
           >
             {color}
           </button>
@@ -997,459 +1112,54 @@ function PlayerColorSwitch({
 // --------------------------------------------------
 
 
-function PieceActivityCard({
-  activity,
-}: {
-  activity: PieceActivityAnalysis;
-}) {
-  const [isExpanded, setIsExpanded] = useState(false);
-
-  const metrics = [
-    {
-      label: "Mobility",
-      value: activity.mobility,
-    },
-    {
-      label: "Square Control",
-      value: activity.squareControl,
-    },
-    {
-      label: "Centralization",
-      value: activity.centralization,
-    },
-    {
-      label: "Coordination",
-      value: activity.coordination,
-    },
-    {
-      label: "Outposts",
-      value: activity.outposts,
-    },
-    {
-      label: "Restriction",
-      value: activity.restriction,
-    },
-  ];
-
-  return (
-    <div className="rounded-2xl border border-white/10 bg-[#151020] p-5">
-      <button
-        type="button"
-        onClick={() => setIsExpanded((previous) => !previous)}
-        className="flex w-full items-center justify-between gap-4 text-left"
-        aria-expanded={isExpanded}
-      >
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium text-white/60">
-            Piece Activity
-          </p>
-
-          <p className="mt-1 text-xs text-white/40">
-            Overall game-wide performance
-          </p>
-
-          {/* Overall performance bar */}
-          <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/10">
-            <div
-              className="h-full rounded-full bg-[#facc15] transition-all duration-500"
-              style={{
-                width: `${Math.max(
-                  0,
-                  Math.min(100, activity.score),
-                )}%`,
-              }}
-            />
-          </div>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-3">
-          <span className="text-3xl font-semibold tabular-nums text-white">
-            {Math.round(activity.score)}%
-          </span>
-
-          <ChevronRight
-            className={`h-5 w-5 text-white/50 transition-transform duration-200 ${isExpanded ? "rotate-90" : ""
-              }`}
-          />
-        </div>
-      </button>
-
-      {isExpanded && (
-        <div className="mt-5 space-y-4 border-t border-white/10 pt-4">
-          {metrics.map((metric) => (
-            <div key={metric.label}>
-              <div className="mb-1.5 flex items-center justify-between">
-                <span className="text-sm text-white/65">
-                  {metric.label}
-                </span>
-
-                <span className="text-sm font-medium tabular-nums text-white">
-                  {Math.round(metric.value)}%
-                </span>
-              </div>
-
-              <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
-                <div
-                  className="h-full rounded-full bg-[#b99bff] transition-all duration-300"
-                  style={{
-                    width: `${Math.max(
-                      0,
-                      Math.min(100, metric.value),
-                    )}%`,
-                  }}
-                />
-              </div>
-            </div>
-          ))}
-
-          <p className="pt-1 text-xs text-white/35">
-            Based on {activity.sampledPositions} sampled positions.
-          </p>
-        </div>
-      )}
-    </div>
-  );
-}
-
-// --------------------------------------------------
-// TACTICAL PLAY CARD
-// --------------------------------------------------
-
-function TacticalPlayCard({
-  tactical,
-}: {
-  tactical: PlayerReview["analysis"]["tacticalPlay"];
-}) {
-  const [isExpanded, setIsExpanded] = useState(false);
-
-  const score = tactical.score;
-
-  const metrics = [
-    {
-      label: "Offensive",
-      value: tactical.offensive,
-      description: "Creating and executing tactical opportunities.",
-    },
-    {
-      label: "Defensive",
-      value: tactical.defensive,
-      description: "Finding resources when under tactical pressure.",
-    },
-    {
-      label: "Accuracy",
-      value: tactical.accuracy,
-      description: "Playing the correct moves in tactical positions.",
-    },
-    {
-      label: "Punishment",
-      value: tactical.punishment,
-      description: "Taking advantage of the opponent's tactical errors.",
-    },
-  ];
-
-  const statistics = [
-    {
-      label: "Opportunities",
-      value: tactical.opportunities,
-    },
-    {
-      label: "Successful",
-      value: tactical.successful,
-    },
-    {
-      label: "Missed",
-      value: tactical.missed,
-    },
-    {
-      label: "Defensive resources",
-      value: tactical.defensiveResources,
-    },
-    {
-      label: "Tactical errors",
-      value: tactical.tacticalErrors,
-    },
-  ];
-
-  const events = Array.isArray(tactical.events)
-    ? tactical.events
-    : [];
-
-  const hasScore = score !== null && Number.isFinite(score);
-
-  return (
-    <div className="rounded-2xl border border-white/10 bg-[#151020] p-5">
-      <button
-        type="button"
-        onClick={() => setIsExpanded((previous) => !previous)}
-        className="flex w-full items-center justify-between gap-4 text-left"
-        aria-expanded={isExpanded}
-      >
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-medium text-white/60">
-            Tactical Play
-          </p>
-
-          <p className="mt-1 text-xs text-white/40">
-            Tactical decision-making throughout the game
-          </p>
-
-          <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-white/10">
-            <div
-              className="h-full rounded-full bg-[#b99bff] transition-all duration-500"
-              style={{
-                width: `${hasScore ? getSafeAccuracy(score) : 0}%`,
-              }}
-            />
-          </div>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-3">
-          <span className="text-3xl font-semibold tabular-nums text-white">
-            {hasScore ? `${Math.round(score)}%` : "—"}
-          </span>
-
-          <ChevronRight
-            className={`h-5 w-5 text-white/50 transition-transform duration-200 ${isExpanded ? "rotate-90" : ""
-              }`}
-          />
-        </div>
-      </button>
-
-      {isExpanded && (
-        <div className="mt-5 space-y-5 border-t border-white/10 pt-4">
-          {/* CATEGORY SCORES */}
-
-          <div>
-            <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-white/40">
-              Tactical performance
-            </p>
-
-            <div className="space-y-4">
-              {metrics.map((metric) => {
-                const hasMetricScore =
-    typeof metric.value === "number" &&
-    Number.isFinite(metric.value);
-                const value = hasMetricScore
-                  ? getSafeAccuracy(metric.value ?? 0)
-                  : 0;
-
-                return (
-                  <div key={metric.label}>
-                    <div className="mb-1.5 flex items-center justify-between gap-3">
-                      <div>
-                        <p className="text-sm text-white/70">
-                          {metric.label}
-                        </p>
-
-                        <p className="mt-0.5 text-[11px] text-white/35">
-                          {metric.description}
-                        </p>
-                      </div>
-
-                      <span className="shrink-0 text-sm font-medium tabular-nums text-white">
-                        {hasMetricScore
-                          ? `${Math.round(value)}%`
-                          : "—"}
-                      </span>
-                    </div>
-
-                    <div className="h-1.5 overflow-hidden rounded-full bg-white/10">
-                      <div
-                        className="h-full rounded-full bg-[#b99bff] transition-all duration-300"
-                        style={{
-                          width: `${value}%`,
-                        }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* TACTICAL STATISTICS */}
-
-          <div>
-            <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-white/40">
-              Tactical statistics
-            </p>
-
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {statistics.map((statistic) => (
-                <div
-                  key={statistic.label}
-                  className="rounded-xl border border-white/5 bg-white/3 p-3"
-                >
-                  <p className="text-[11px] leading-relaxed text-white/45">
-                    {statistic.label}
-                  </p>
-
-                  <p className="mt-1 text-xl font-semibold tabular-nums text-white">
-                    {getSafeCount(statistic.value)}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* RECORDED TACTICAL EVENTS */}
-
-          <div>
-            <div className="mb-3 flex items-center justify-between gap-3">
-              <p className="text-xs font-semibold uppercase tracking-wider text-white/40">
-                Tactical events
-              </p>
-
-              <span className="text-[11px] text-white/35">
-                {events.length} recorded
-              </span>
-            </div>
-
-            {events.length > 0 ? (
-              <div className="space-y-2">
-                {events.map((event, index) => (
-                  <div
-                    key={`${event.ply}-${event.type}-${index}`}
-                    className="rounded-xl border border-white/5 bg-white/3 p-3"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="rounded-md bg-purple/15 px-2 py-1 text-[10px] font-semibold capitalize text-purple">
-                          {event.type}
-                        </span>
-
-                        <span className="text-xs font-medium text-white/65">
-                          Move {getMoveNumber(event.ply)}
-                        </span>
-                      </div>
-
-                      <span className="text-xs font-semibold tabular-nums text-white/70">
-                        {Math.round(getSafeAccuracy(event.score))}%
-                      </span>
-                    </div>
-
-                    <p className="mt-2 text-xs leading-relaxed text-white/55">
-                      {event.description}
-                    </p>
-
-                    <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[10px] text-white/35">
-                      <span>
-                        Best: {event.bestMoveUci}
-                      </span>
-
-                      <span>
-                        Played: {event.playedMoveUci}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="rounded-xl bg-white/3 px-3 py-4 text-center text-xs text-white/40">
-                No tactical events were recorded for this player.
-              </p>
-            )}
-          </div>
-
-          <p className="text-[11px] text-white/35">
-            Based on {getSafeCount(tactical.sampledPositions)} sampled positions.
-          </p>
-        </div>
-      )}
-    </div>
-  );
-}
-
-
-function ComingSoonMetricCard({
-  title,
-  description,
-}: {
-  title: string;
-  description: string;
-}) {
-  return (
-    <Panel className="flex min-h-36 flex-col justify-between">
-      <div>
-        <h3 className="text-sm font-semibold text-foreground">
-          {title}
-        </h3>
-
-        <p className="mt-2 text-xs leading-relaxed text-muted">
-          {description}
-        </p>
-      </div>
-
-      <div className="mt-4 flex items-center gap-2">
-        <span className="size-1.5 rounded-full bg-gold" />
-        <span className="text-[10px] font-semibold uppercase tracking-wider text-muted">
-          Analysis coming next
-        </span>
-      </div>
-    </Panel>
-  );
-}
-
 function GameAnalysisBreakdownSection({
+  moves,
+  positions,
   player,
+  selectedColor,
+  gameId,
 }: {
+  moves: { nodeId: string; ply: number }[];
+  positions: ReviewPosition[];
   player: PlayerReview;
+  selectedColor: PlayerColor;
+  gameId: string;
 }) {
   const analysis = player.analysis;
 
   return (
     <div className="space-y-4">
-      <PieceActivityCard
+      <PieceActivityExplorer
         activity={analysis.pieceActivity}
+        positions={positions}
+        gameId={gameId}
+        color={selectedColor}
       />
 
-      <TacticalPlayCard
-        tactical={analysis.tacticalPlay}
+      <TacticalPlayExplorer
+        moves={moves}
+        analysis={analysis.tacticalPlay}
+        color={selectedColor}
+        gameId={gameId}
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <ComingSoonMetricCard
-          title="Exchange Quality"
-          description="How effectively the player evaluated and executed material exchanges."
-        />
+      <SpaceControlExplorer
+        analysis={analysis.spaceControl}
+        color={selectedColor}
+      />
 
-        <ComingSoonMetricCard
-          title="Pawn Structure"
-          description="Game-wide pawn weaknesses, passed pawns, pawn islands and structural strengths."
-        />
-
-        <ComingSoonMetricCard
-          title="King Safety"
-          description="King exposure, pawn shelter and attacking threats against the king."
-        />
-
-        <ComingSoonMetricCard
-          title="Positional Play"
-          description="Long-term positional decisions, piece placement and strategic improvements."
-        />
-
-        <ComingSoonMetricCard
-          title="Space Control"
-          description="How effectively the player controlled territory and restricted the opponent."
-        />
-
-        <ComingSoonMetricCard
-          title="Development"
-          description="Opening development, piece activation and coordination."
-        />
-      </div>
+      <DevelopmentExplorer
+        analysis={analysis.development}
+        color={selectedColor}
+      />
     </div>
   );
 }
-
 // --------------------------------------------------
 // PAWN STRUCTURES
 // --------------------------------------------------
 
-const PAWN_FEATURE_PRIORITY: Record<
-  PawnStructureFeature["type"],
-  number
-> = {
+const PAWN_FEATURE_PRIORITY: Record<PawnStructureFeature["type"], number> = {
   passedPawns: 5,
   isolatedPawns: 4,
   doubledPawns: 3,
@@ -1465,11 +1175,7 @@ const IMPORTANT_PAWN_FEATURES: PawnStructureFeature["type"][] = [
   "backwardPawns",
 ];
 
-function PawnFeatureCard({
-  feature,
-}: {
-  feature: PawnStructureFeature;
-}) {
+function PawnFeatureCard({ feature }: { feature: PawnStructureFeature }) {
   const isStrength = feature.type === "passedPawns";
 
   return (
@@ -1477,8 +1183,9 @@ function PawnFeatureCard({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span
-            className={`size-2 rounded-full ${isStrength ? "bg-green" : "bg-orange-400"
-              }`}
+            className={`size-2 rounded-full ${
+              isStrength ? "bg-green" : "bg-orange-400"
+            }`}
           />
 
           <span className="text-sm font-semibold text-foreground">
@@ -1487,10 +1194,11 @@ function PawnFeatureCard({
         </div>
 
         <span
-          className={`rounded-md px-2 py-1 text-[10px] font-semibold ${feature.color === "white"
-            ? "bg-white/10 text-white"
-            : "bg-zinc-700/60 text-zinc-300"
-            }`}
+          className={`rounded-md px-2 py-1 text-xs font-semibold ${
+            feature.color === "white"
+              ? "bg-foreground/10 text-foreground"
+              : "bg-zinc-700/60 text-zinc-300"
+          }`}
         >
           {getSideName(feature.color)}
         </span>
@@ -1505,7 +1213,7 @@ function PawnFeatureCard({
           {feature.squares.map((square) => (
             <span
               key={square}
-              className="rounded-md border border-border bg-surface px-2 py-1 font-mono text-[10px] text-purple"
+              className="rounded-md border border-border bg-surface px-2 py-1 font-mono text-xs text-purple"
             >
               {square}
             </span>
@@ -1520,9 +1228,7 @@ function getFirstPawnStructureOccurrences(
   snapshots: PawnStructureSnapshot[],
   selectedColor: PlayerColor,
 ): PawnStructureSnapshot[] {
-  const sortedSnapshots = [...snapshots].sort(
-    (a, b) => a.ply - b.ply,
-  );
+  const sortedSnapshots = [...snapshots].sort((a, b) => a.ply - b.ply);
 
   const result: PawnStructureSnapshot[] = [];
 
@@ -1533,9 +1239,7 @@ function getFirstPawnStructureOccurrences(
       (feature) => feature.color === selectedColor,
     );
 
-    const currentKeys = new Set(
-      currentFeatures.map((feature) => feature.type),
-    );
+    const currentKeys = new Set(currentFeatures.map((feature) => feature.type));
 
     const newFeatures = currentFeatures.filter(
       (feature) => !activeFeatures.has(feature.type),
@@ -1581,29 +1285,19 @@ function PawnStructureSection({
 
   const preparedSnapshots = playerSnapshots.map((snapshot) => {
     const importantFeatures = snapshot.features
-      .filter((feature) =>
-        IMPORTANT_PAWN_FEATURES.includes(feature.type),
-      )
+      .filter((feature) => IMPORTANT_PAWN_FEATURES.includes(feature.type))
       .sort(
-        (a, b) =>
-          PAWN_FEATURE_PRIORITY[b.type] -
-          PAWN_FEATURE_PRIORITY[a.type],
+        (a, b) => PAWN_FEATURE_PRIORITY[b.type] - PAWN_FEATURE_PRIORITY[a.type],
       );
 
     const additionalFeatures = snapshot.features
-      .filter(
-        (feature) =>
-          !IMPORTANT_PAWN_FEATURES.includes(feature.type),
-      )
+      .filter((feature) => !IMPORTANT_PAWN_FEATURES.includes(feature.type))
       .sort(
-        (a, b) =>
-          PAWN_FEATURE_PRIORITY[b.type] -
-          PAWN_FEATURE_PRIORITY[a.type],
+        (a, b) => PAWN_FEATURE_PRIORITY[b.type] - PAWN_FEATURE_PRIORITY[a.type],
       );
 
     const score = importantFeatures.reduce(
-      (total, feature) =>
-        total + PAWN_FEATURE_PRIORITY[feature.type],
+      (total, feature) => total + PAWN_FEATURE_PRIORITY[feature.type],
       0,
     );
 
@@ -1619,9 +1313,7 @@ function PawnStructureSection({
     .filter((item) => item.score > 0)
     .sort((a, b) => b.score - a.score)
     .slice(0, 5)
-    .sort(
-      (a, b) => a.snapshot.ply - b.snapshot.ply,
-    );
+    .sort((a, b) => a.snapshot.ply - b.snapshot.ply);
 
   const visibleSnapshots = showAllPositions
     ? preparedSnapshots
@@ -1634,18 +1326,16 @@ function PawnStructureSection({
   const totalWeaknesses = preparedSnapshots.reduce(
     (total, item) =>
       total +
-      item.importantFeatures.filter(
-        (feature) => feature.type !== "passedPawns",
-      ).length,
+      item.importantFeatures.filter((feature) => feature.type !== "passedPawns")
+        .length,
     0,
   );
 
   const totalPassedPawns = preparedSnapshots.reduce(
     (total, item) =>
       total +
-      item.importantFeatures.filter(
-        (feature) => feature.type === "passedPawns",
-      ).length,
+      item.importantFeatures.filter((feature) => feature.type === "passedPawns")
+        .length,
     0,
   );
 
@@ -1653,8 +1343,7 @@ function PawnStructureSection({
     return (
       <Panel>
         <p className="py-6 text-center text-sm text-muted">
-          No notable pawn structures were recorded for{" "}
-          {selectedColor}.
+          No notable pawn structures were recorded for {selectedColor}.
         </p>
       </Panel>
     );
@@ -1669,17 +1358,14 @@ function PawnStructureSection({
           </p>
 
           <p className="mt-2 text-xs text-muted">
-            No major pawn structure findings were recorded for{" "}
-            {selectedColor}.
+            No major pawn structure findings were recorded for {selectedColor}.
           </p>
 
           <button
             onClick={() => setShowAllPositions(!showAllPositions)}
             className="mt-4 text-xs font-semibold text-purple hover:text-purple/80"
           >
-            {showAllPositions
-              ? "Hide positions"
-              : "Show recorded positions"}
+            {showAllPositions ? "Hide positions" : "Show recorded positions"}
           </button>
         </div>
 
@@ -1720,8 +1406,8 @@ function PawnStructureSection({
             </p>
 
             <p className="mt-1 text-xs text-muted">
-              {importantPositionCount} positions contain notable
-              pawn structures for {selectedColor}.
+              {importantPositionCount} positions contain notable pawn structures
+              for {selectedColor}.
             </p>
           </div>
 
@@ -1794,8 +1480,8 @@ function PawnStructureSection({
               {remainingImportant.length > 0 && (
                 <div className="mt-3">
                   <p className="text-xs text-muted">
-                    {remainingImportant.length} more important findings
-                    are hidden.
+                    {remainingImportant.length} more important findings are
+                    hidden.
                   </p>
                 </div>
               )}
@@ -1848,9 +1534,7 @@ function PawnStructureSection({
 // CRITICAL MOMENTS
 // --------------------------------------------------
 
-function getCriticalMomentHeading(
-  classification?: MoveClassification,
-) {
+function getCriticalMomentHeading(classification?: MoveClassification) {
   switch (classification) {
     case "brilliant":
       return "Brilliant move";
@@ -1900,11 +1584,11 @@ function CriticalMomentCard({
               </span>
 
               <span
-                className={`rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums ${
+                className={`rounded-md border px-2 py-0.5 font-mono text-xs font-semibold tabular-nums ${
                   swingPositive
                     ? "border-green/25 bg-green/10 text-green"
                     : "border-red-400/25 bg-red-400/10 text-red-400"
-                }`}
+                  }`}
               >
                 {swingPositive ? `+${swingPawns}` : swingPawns} swing
               </span>
@@ -1912,9 +1596,7 @@ function CriticalMomentCard({
 
             {moment.classification && (
               <div className="mt-2.5 flex flex-wrap items-center gap-2">
-                <ClassificationBadge
-                  classification={moment.classification}
-                />
+                <ClassificationBadge classification={moment.classification} />
 
                 <span className="text-sm font-semibold text-foreground">
                   {getCriticalMomentHeading(moment.classification)}
@@ -1940,7 +1622,7 @@ function CriticalMomentCard({
       <div className="mt-4">
         <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 rounded-xl border border-border/70 bg-background/80 p-3">
           <div>
-            <p className="text-[10px] uppercase tracking-wider text-muted">
+            <p className="text-xs uppercase tracking-wider text-muted">
               Before
             </p>
             <p className="mt-0.5 font-mono text-base font-bold tabular-nums text-foreground">
@@ -1951,16 +1633,14 @@ function CriticalMomentCard({
           <ArrowRight size={15} className="text-gold/70" aria-hidden="true" />
 
           <div className="text-right">
-            <p className="text-[10px] uppercase tracking-wider text-muted">
-              After
-            </p>
+            <p className="text-xs uppercase tracking-wider text-muted">After</p>
             <p className="mt-0.5 font-mono text-base font-bold tabular-nums text-foreground">
               {formatEvaluation(moment.evaluationAfterWhiteCp)}
             </p>
           </div>
         </div>
 
-        <p className="mt-1.5 text-[10px] text-muted">
+        <p className="mt-1.5 text-xs text-muted">
           Evaluation from White&apos;s perspective
         </p>
       </div>
@@ -1973,25 +1653,80 @@ function CriticalMomentCard({
 // --------------------------------------------------
 
 function AIReportSection({
-  report,
+  review,
+  color,
 }: {
-  report?: GameAIReport;
+  review: DetailedReview;
+  color: PlayerColor;
 }) {
+  const [reports, setReports] = useState<Record<PlayerColor, GameAIReport> | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const { gameId, mainlineSignature, depth } = review;
+  const cached = Boolean(review.white.aiReport && review.black.aiReport);
+  const report = reports?.[color] ?? review[color].aiReport;
+
+  useEffect(() => {
+    if (cached || reports) return;
+    const section = document.getElementById("coaching");
+    if (!section) return;
+    const controller = new AbortController();
+    async function generate() {
+      try {
+        const response = await api.post<Record<PlayerColor, GameAIReport>>(
+          `/api/games/${gameId}/review/coaching`,
+          { mainlineSignature, depth },
+          { signal: controller.signal },
+        );
+        if (!controller.signal.aborted) setReports(response.data);
+      } catch (cause) {
+        if (controller.signal.aborted) return;
+        const message = api.isAxiosError(cause) && cause.response?.data?.message;
+        setError(typeof message === "string" ? message : "AI coaching is temporarily unavailable.");
+      }
+    }
+
+    // Start once as the report comes into view, even if the player changes.
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        observer.disconnect();
+        void generate();
+      }
+    }, { rootMargin: "350px" });
+    observer.observe(section);
+    return () => {
+      controller.abort();
+      observer.disconnect();
+    };
+  }, [attempt, cached, depth, gameId, mainlineSignature, reports]);
+
   if (!report) {
     return (
       <Panel>
-        <div className="py-6 text-center">
-          <Brain className="mx-auto size-7 text-purple" />
-
-          <p className="mt-3 text-sm font-semibold text-foreground">
-            AI report not available yet
-          </p>
-
-          <p className="mt-1 text-xs text-muted">
-            The engine review is available, but no AI summary has been
-            saved.
-          </p>
+        <div className="py-6 text-center" role="status">
+          {error ? (
+            <>
+              <p className="text-sm text-muted">{error}</p>
+              <button type="button" onClick={() => {
+                setError(null);
+                setAttempt(value => value + 1);
+              }} className="mt-3 cursor-pointer rounded-lg bg-purple px-4 py-2 text-xs font-semibold text-primary-foreground">
+                Retry AI report
+              </button>
+            </>
+          ) : (
+            <>
+              <LoaderCircle className="mx-auto size-6 animate-spin text-purple" />
+              <p className="mt-3 text-sm text-muted">Preparing coaching notes from the engine review…</p>
+            </>
+          )}
         </div>
+        {review.aiReport && (
+          <details className="text-sm text-muted">
+            <summary className="cursor-pointer">Previous game summary</summary>
+            <p className="mt-2">{review.aiReport.summary}</p>
+          </details>
+        )}
       </Panel>
     );
   }
@@ -2005,14 +1740,14 @@ function AIReportSection({
       background: "bg-green/10",
     },
     {
-      title: "Areas to improve",
+      title: "Weaknesses",
       items: report.weaknesses,
       icon: TrendingDown,
       color: "text-orange-300",
       background: "bg-orange-400/10",
     },
     {
-      title: "Recommendations",
+      title: "What to practice",
       items: report.recommendations,
       icon: Lightbulb,
       color: "text-gold",
@@ -2029,8 +1764,8 @@ function AIReportSection({
           <div className="mb-3 flex items-center gap-2">
             <Brain size={17} className="text-purple" />
 
-            <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-purple">
-              AI coach summary
+            <span className="text-xs font-bold uppercase tracking-[0.18em] text-purple">
+              {getSideName(color)} · AI coach summary
             </span>
           </div>
 
@@ -2075,9 +1810,7 @@ function AIReportSection({
                   ))}
                 </ul>
               ) : (
-                <p className="text-xs text-muted">
-                  No observations recorded.
-                </p>
+                <p className="text-xs text-muted">No observations recorded.</p>
               )}
             </Panel>
           );
@@ -2103,51 +1836,55 @@ const REPORT_SECTIONS = [
 
 type ReportSectionId = (typeof REPORT_SECTIONS)[number]["id"];
 
+function isReportSectionId(value: string): value is ReportSectionId {
+  return REPORT_SECTIONS.some((section) => section.id === value);
+}
+
 export default function DetailedGameReport({
   gameId,
 }: DetailedGameReportProps) {
+  const access = useAccess();
+  const canUpgrade = access?.limited === false;
+  const limited = access?.limited === true;
+  const { jobs } = useReviewManager();
+  const latestCompletion = jobs.findLast(
+    (job) => job.gameId === gameId && job.status === "completed",
+  )?.createdAt;
   const [state, setState] = useState<ReportState>({
     status: "loading",
   });
 
-  const [selectedColor, setSelectedColor] =
-    useState<PlayerColor>("white");
+  const [viewColor, setSelectedColor] = useState<PlayerColor>();
   const [activeSection, setActiveSection] =
     useState<ReportSectionId>("overview");
-  const [selectedGraphNodeId, setSelectedGraphNodeId] =
-    useState<string | null>(null);
+  const [selectedGraphNodeId, setSelectedGraphNodeId] = useState<string | null>(
+    null,
+  );
 
   useEffect(() => {
     let active = true;
 
     async function fetchReport() {
       try {
-        const response = await axios.get(
+        const response = await api.get(
           `/api/games/${gameId}/review?view=details`,
         );
 
         const data = response.data;
 
         const rawReview =
-          data?.review ??
-          data?.data?.review ??
-          data?.data ??
-          data;
+          data?.review ?? data?.data?.review ?? data?.data ?? data;
 
         if (
           !rawReview ||
           typeof rawReview !== "object" ||
           !Array.isArray(rawReview.moves)
         ) {
-          throw new Error(
-            "The detailed review response is invalid.",
-          );
+          throw new Error("The detailed review response is invalid.");
         }
 
         if (rawReview.status !== "completed") {
-          throw new Error(
-            "This game review is not completed yet.",
-          );
+          throw new Error("This game review is not completed yet.");
         }
 
         if (
@@ -2156,14 +1893,13 @@ export default function DetailedGameReport({
           typeof rawReview.white !== "object" ||
           typeof rawReview.black !== "object"
         ) {
-          throw new Error(
-            "The review is missing player statistics.",
-          );
+          throw new Error("The review is missing player statistics.");
         }
 
         const review = normalizeReview(rawReview);
 
         if (active) {
+          setSelectedColor(undefined);
           setState({
             status: "ready",
             review,
@@ -2172,9 +1908,9 @@ export default function DetailedGameReport({
       } catch (error) {
         if (!active) return;
 
-        const message = axios.isAxiosError(error)
-          ? error.response?.data?.message ??
-          "Unable to load the detailed game report."
+        const message = api.isAxiosError(error)
+          ? (error.response?.data?.message ??
+            "Unable to load the detailed game report.")
           : error instanceof Error
             ? error.message
             : "Something went wrong while loading the report.";
@@ -2191,7 +1927,7 @@ export default function DetailedGameReport({
     return () => {
       active = false;
     };
-  }, [gameId]);
+  }, [gameId, latestCompletion, limited]);
 
   useEffect(() => {
     if (state.status !== "ready") return;
@@ -2206,13 +1942,12 @@ export default function DetailedGameReport({
       (entries) => {
         const visible = entries
           .filter((entry) => entry.isIntersecting)
-          .sort(
-            (a, b) =>
-              a.boundingClientRect.top - b.boundingClientRect.top,
-          );
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
 
-        if (visible.length > 0) {
-          setActiveSection(visible[0].target.id as ReportSectionId);
+        const visibleSectionId = visible[0]?.target.id;
+
+        if (visibleSectionId && isReportSectionId(visibleSectionId)) {
+          setActiveSection(visibleSectionId);
         }
       },
       {
@@ -2250,9 +1985,7 @@ export default function DetailedGameReport({
     if (moves.length === 0) return null;
 
     if (selectedGraphNodeId) {
-      const match = moves.find(
-        (move) => move.nodeId === selectedGraphNodeId,
-      );
+      const match = moves.find((move) => move.nodeId === selectedGraphNodeId);
       if (match) return match;
     }
 
@@ -2262,7 +1995,12 @@ export default function DetailedGameReport({
   const scrollToSection = (sectionId: ReportSectionId) => {
     setActiveSection(sectionId);
     const element = document.getElementById(sectionId);
-    element?.scrollIntoView({ behavior: "smooth", block: "start" });
+    element?.scrollIntoView({
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? "instant"
+        : "smooth",
+      block: "start",
+    });
   };
 
   // --------------------------------------------------
@@ -2271,9 +2009,7 @@ export default function DetailedGameReport({
 
   if (state.status === "loading") {
     return (
-      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4">
-        <LoaderCircle className="size-8 animate-spin text-gold" />
-
+      <div className="cb-loading" role="status">
         <div className="text-center">
           <p className="font-semibold text-foreground">
             Preparing your game report
@@ -2306,11 +2042,11 @@ export default function DetailedGameReport({
           </p>
 
           <Link
-            href={`/games/${gameId}`}
+            href={`/games/${gameId}?tab=review`}
             className="mt-6 flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground"
           >
             <ArrowLeft size={15} />
-            Return to game
+            Open review options
           </Link>
         </Panel>
       </div>
@@ -2322,16 +2058,15 @@ export default function DetailedGameReport({
   // --------------------------------------------------
 
   const review = state.review;
+  // Inspecting the other player's analysis never changes the saved account side.
+  const selectedColor = viewColor ?? (review.playerColor === "black" ? "black" : "white");
 
-  const playerCriticalMoments = review.criticalMoments.filter(
-    (moment) => moment.sideToMove === selectedColor,
+  const moments = visibleCriticalMoments(review, selectedColor);
+  const index = moments.findIndex(
+    (moment) => moment.nodeId === spotlightMove?.nodeId,
   );
+  const current = moments[index];
 
-  const phases: GamePhase[] = [
-    "opening",
-    "middlegame",
-    "endgame",
-  ];
 
   const totalReviewedMoves =
     getTotalClassifications(review.white.counts) +
@@ -2345,15 +2080,15 @@ export default function DetailedGameReport({
 
   const biggestSwingPawns = biggestSwingMove
     ? (
-        Math.abs(
-          biggestSwingMove.evaluationAfterWhiteCp -
-            biggestSwingMove.evaluationBeforeWhiteCp,
-        ) / 100
-      ).toFixed(2)
+      Math.abs(
+        biggestSwingMove.evaluationAfterWhiteCp -
+        biggestSwingMove.evaluationBeforeWhiteCp,
+      ) / 100
+    ).toFixed(2)
     : "0.00";
 
   return (
-    <div className="space-y-8 pb-16">
+    <div className="cb-report space-y-5">
       {/* HERO HEADER */}
       <header className="relative overflow-hidden rounded-2xl border border-border bg-surface p-5 sm:p-6">
         <div className="pointer-events-none absolute -top-20 -right-16 size-56 rounded-full bg-gold/10 blur-3xl" />
@@ -2369,14 +2104,22 @@ export default function DetailedGameReport({
               Back to workspace
             </Link>
 
-            <div className="flex items-center gap-2 rounded-lg border border-border bg-background/70 px-3 py-1.5">
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-background/70 px-3 py-1.5">
               <Sparkles size={13} className="text-gold" />
-              <span className="font-mono text-[11px] font-semibold text-gold">
-                Depth {review.depth}
+              <span className="font-mono text-xs font-semibold text-gold">
+                {reviewName(review.depth)} · Depth {review.depth}
               </span>
-              <span className="text-[11px] text-muted">
+              <span className="text-xs text-muted">
                 · {review.engineVersion}
               </span>
+              {canUpgrade && !review.breakdownLocked && review.depth !== ADVANCED_REVIEW_DEPTH && (
+                <Link
+                  href={`/games/${gameId}?tab=review`}
+                  className="text-xs font-semibold text-purple hover:underline"
+                >
+                  Upgrade to Advanced
+                </Link>
+              )}
             </div>
           </div>
 
@@ -2384,7 +2127,7 @@ export default function DetailedGameReport({
             <div>
               <div className="mb-1.5 flex items-center gap-2">
                 <ChartNoAxesCombined size={16} className="text-gold" />
-                <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-gold">
+                <span className="text-xs font-bold uppercase tracking-[0.2em] text-gold">
                   ChessBuddy Analysis Report
                 </span>
               </div>
@@ -2400,12 +2143,20 @@ export default function DetailedGameReport({
             </div>
           </div>
 
+          <div className="mt-4">
+            <ReviewPractice gameId={gameId} side={review.playerColor} count={review.puzzleCount}
+              onSaved={(playerColor, puzzleCount) => {
+                if (playerColor !== review.playerColor) setSelectedColor(undefined);
+                setState({ status: "ready", review: { ...review, playerColor, puzzleCount } });
+              }} />
+          </div>
+
           {/* Quick Curiosity Pulse Strip */}
           <div className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
             <div className="rounded-xl border border-border/80 bg-background/75 px-3.5 py-2.5">
               <div className="flex items-center gap-1.5 text-muted">
                 <Target size={13} className="text-purple" />
-                <span className="text-[11px]">Moves reviewed</span>
+                <span className="text-xs">Moves reviewed</span>
               </div>
               <p className="mt-1 text-lg font-bold tabular-nums text-foreground">
                 {totalReviewedMoves}
@@ -2414,11 +2165,18 @@ export default function DetailedGameReport({
 
             <div className="rounded-xl border border-border/80 bg-background/75 px-3.5 py-2.5">
               <div className="flex items-center gap-1.5 text-muted">
-                <Award size={13} className="text-gold" />
-                <span className="text-[11px]">Critical moments</span>
+                {review.breakdownLocked
+                  ? <LockKeyhole size={13} className="text-gold" aria-hidden />
+                  : <Award size={13} className="text-gold" aria-hidden />}
+                <span className="text-xs">Critical moments</span>
               </div>
               <p className="mt-1 text-lg font-bold tabular-nums text-foreground">
-                {review.criticalMoments.length}
+                {review.breakdownLocked ? "Locked" : (
+                  <>
+                    {moments.length}{" "}
+                    <span className="text-xs font-medium text-muted">for {getSideName(selectedColor)}</span>
+                  </>
+                )}
               </p>
             </div>
 
@@ -2434,7 +2192,7 @@ export default function DetailedGameReport({
             >
               <div className="flex items-center gap-1.5 text-muted">
                 <Zap size={13} className="text-gold" />
-                <span className="text-[11px]">Biggest swing</span>
+                <span className="text-xs">Biggest swing</span>
               </div>
               <p className="mt-1 text-lg font-bold tabular-nums text-foreground">
                 {biggestSwingMove
@@ -2446,10 +2204,11 @@ export default function DetailedGameReport({
             <div className="rounded-xl border border-border/80 bg-background/75 px-3.5 py-2.5">
               <div className="flex items-center gap-1.5 text-muted">
                 <Crown size={13} className="text-purple" />
-                <span className="text-[11px]">Accuracy lead</span>
+                <span className="text-xs">Accuracy lead</span>
               </div>
               <p className="mt-1 text-lg font-bold tabular-nums text-foreground">
-                {leadingSide === "Balanced"
+                {!getTotalClassifications(review.white.counts) || !getTotalClassifications(review.black.counts)
+                  ? "No comparison" : leadingSide === "Balanced"
                   ? "Balanced"
                   : `${leadingSide} +${accuracyGap.toFixed(1)}%`}
               </p>
@@ -2459,7 +2218,7 @@ export default function DetailedGameReport({
       </header>
 
       {/* STICKY NAVIGATION & PLAYER SWITCHER */}
-      <div className="sticky top-2 z-30 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-border/90 bg-surface/90 px-3 py-2.5 shadow-[0_12px_30px_rgba(0,0,0,0.4)] backdrop-blur-md">
+      <div className="sticky top-16 lg:top-2 z-30 flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-border/90 bg-surface/90 px-3 py-2.5 shadow-[0_12px_30px_rgba(0,0,0,0.4)] backdrop-blur-md">
         <nav
           aria-label="Report sections"
           className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto pb-0.5"
@@ -2471,12 +2230,12 @@ export default function DetailedGameReport({
               <button
                 key={section.id}
                 type="button"
+                aria-current={active ? "location" : undefined}
                 onClick={() => scrollToSection(section.id)}
-                className={`shrink-0 cursor-pointer rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${
-                  active
+                className={`shrink-0 cursor-pointer rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors ${active
                     ? "bg-gold/15 text-gold"
                     : "text-muted hover:bg-background/70 hover:text-foreground"
-                }`}
+                  }`}
               >
                 {section.label}
               </button>
@@ -2484,17 +2243,18 @@ export default function DetailedGameReport({
           })}
         </nav>
 
-        <div className="flex shrink-0 items-center gap-1 rounded-lg border border-border bg-background p-1">
+        <div className="hidden shrink-0 items-center gap-1 rounded-lg border border-border bg-background p-1 lg:flex">
           {(["white", "black"] as const).map((color) => (
             <button
               key={color}
               type="button"
+              aria-pressed={selectedColor === color}
               onClick={() => setSelectedColor(color)}
-              className={`cursor-pointer rounded-md px-3 py-1 text-[11px] font-semibold capitalize transition-colors ${
+              className={`cursor-pointer rounded-md px-3 py-1 text-xs font-semibold capitalize transition-colors ${
                 selectedColor === color
-                  ? "bg-purple text-white"
+                  ? "bg-purple text-primary-foreground"
                   : "text-muted hover:text-foreground"
-              }`}
+                }`}
             >
               {color}
             </button>
@@ -2503,18 +2263,72 @@ export default function DetailedGameReport({
       </div>
 
       {/* 01 / OVERVIEW + EVALUATION STORYLINE */}
-      <section id="overview" className="scroll-mt-24 space-y-4">
+      <section id="overview" className="scroll-mt-44 lg:scroll-mt-24 space-y-4">
         <SectionHeading
           eyebrow="01 / Performance & Momentum"
           title="Overall performance"
-          description="Compare accuracy across both sides and click any turning point along the graph to inspect what shifted the game."
+          description={review.breakdownLocked
+            ? "Select White or Black to explore that player’s pawn structure and AI coaching."
+            : "Select White or Black to explore that player’s pieces, key moments and AI coaching."}
         />
 
         <div className="grid gap-4 sm:grid-cols-2">
-          <AccuracyCard color="white" player={review.white} />
-          <AccuracyCard color="black" player={review.black} />
+          {(["white", "black"] as const).map(color => (
+            <AccuracyCard
+              key={color}
+              color={color}
+              player={review[color]}
+              selected={selectedColor === color}
+              onSelect={setSelectedColor}
+            />
+          ))}
         </div>
 
+        {moments.length > 0 && (
+          <div className="rounded-xl border border-purple/25 bg-surface p-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h3 className="font-semibold">
+                Key decisions · {getSideName(selectedColor)}
+              </h3>
+              <div className="flex items-center gap-2 text-sm">
+                <button
+                  className="cb-tool"
+                  disabled={index <= 0}
+                  onClick={() =>
+                    setSelectedGraphNodeId(moments[index - 1].nodeId)
+                  }
+                >
+                  Back
+                </button>
+                <span className="tabular-nums">
+                  {index + 1} / {moments.length}
+                </span>
+                <button
+                  className="cb-tool"
+                  onClick={() =>
+                    setSelectedGraphNodeId(
+                      moments[(index + 1) % moments.length].nodeId,
+                    )
+                  }
+                >
+                  {index < 0
+                    ? "Start"
+                    : index === moments.length - 1
+                      ? "Restart"
+                      : "Next"}
+                </button>
+              </div>
+            </div>
+            <p
+              aria-live="polite"
+              className="mt-2 wrap-break-word text-sm text-muted"
+            >
+              {current
+                ? `Move ${getMoveNumber(current.ply)} · ${current.moveUci} — ${current.reason}`
+                : "Step through this side’s critical moves on the graph."}
+            </p>
+          </div>
+        )}
         {review.moves.length > 0 && (
           <div className="grid gap-4 lg:grid-cols-[1.45fr_0.95fr]">
             <EvaluationGraph
@@ -2527,7 +2341,7 @@ export default function DetailedGameReport({
               <Panel className="flex flex-col justify-between space-y-4">
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-purple">
+                    <span className="text-xs font-bold uppercase tracking-[0.16em] text-purple">
                       Move spotlight
                     </span>
 
@@ -2548,7 +2362,7 @@ export default function DetailedGameReport({
 
                   <div className="mt-3 grid grid-cols-2 gap-2.5">
                     <div className="rounded-xl border border-border/70 bg-background/75 p-2.5">
-                      <p className="text-[10px] uppercase tracking-wider text-muted">
+                      <p className="text-xs uppercase tracking-wider text-muted">
                         Before
                       </p>
                       <p className="mt-0.5 font-mono text-base font-bold text-foreground tabular-nums">
@@ -2559,13 +2373,11 @@ export default function DetailedGameReport({
                     </div>
 
                     <div className="rounded-xl border border-border/70 bg-background/75 p-2.5">
-                      <p className="text-[10px] uppercase tracking-wider text-muted">
+                      <p className="text-xs uppercase tracking-wider text-muted">
                         After
                       </p>
                       <p className="mt-0.5 font-mono text-base font-bold text-foreground tabular-nums">
-                        {formatEvaluation(
-                          spotlightMove.evaluationAfterWhiteCp,
-                        )}
+                        {formatEvaluation(spotlightMove.evaluationAfterWhiteCp)}
                       </p>
                     </div>
                   </div>
@@ -2598,7 +2410,7 @@ export default function DetailedGameReport({
       </section>
 
       {/* 02 / MOVE CLASSIFICATIONS */}
-      <section id="quality" className="scroll-mt-24">
+      <section id="quality" className="scroll-mt-44 lg:scroll-mt-24">
         <SectionHeading
           eyebrow="02 / Move quality"
           title="Move classifications"
@@ -2612,46 +2424,45 @@ export default function DetailedGameReport({
       </section>
 
       {/* 03 / PHASE ANALYSIS */}
-      <section id="phases" className="scroll-mt-24">
+      <section id="phases" className="scroll-mt-44 lg:scroll-mt-24">
         <SectionHeading
           eyebrow="03 / Game phases"
           title="Phase-by-phase performance"
-          description="Compare accuracy and momentum across the opening, middlegame, and endgame."
+          description="Accuracy measures estimated score lost per move. Each phase uses its own evaluation swings. Material, development and move number determine the boundaries."
         />
 
-        <div className="grid gap-4 lg:grid-cols-3">
-          {phases.map((phase) => (
-            <PhaseCard
-              key={phase}
-              phase={phase}
-              white={review.white}
-              black={review.black}
-            />
-          ))}
-        </div>
+        <PhasePerformance key={gameId} white={review.white} black={review.black} />
       </section>
 
       {/* PLAYER SELECTION CONTEXT BANNER */}
-      <PlayerColorSwitch
-        selectedColor={selectedColor}
-        onChange={setSelectedColor}
-      />
+      {!review.breakdownLocked && (
+        <PlayerColorSwitch selectedColor={selectedColor} onChange={setSelectedColor} />
+      )}
 
       {/* 04 / GAME ANALYSIS BREAKDOWN */}
-      <section id="breakdown" className="scroll-mt-24">
+      <section id="breakdown" className="scroll-mt-44 lg:scroll-mt-24">
         <SectionHeading
           eyebrow="04 / Game-wide performance"
           title="Game Analysis Breakdown"
-          description={`Inspecting ${getSideName(selectedColor)}'s piece activity, tactical precision, and positional factors.`}
+          description={review.breakdownLocked ? undefined : `Inspecting ${getSideName(selectedColor)}'s piece activity, tactical precision, and positional factors.`}
         />
 
-        <GameAnalysisBreakdownSection
-          player={review[selectedColor]}
-        />
+        {review.breakdownLocked ? (
+          <LockedReportSection />
+        ) : (
+          <GameAnalysisBreakdownSection
+            key={selectedColor}
+            moves={review.moves}
+            positions={review.positions}
+            player={review[selectedColor]}
+            selectedColor={selectedColor}
+            gameId={gameId}
+          />
+        )}
       </section>
 
       {/* 05 / PAWN STRUCTURES */}
-      <section id="pawns" className="scroll-mt-24">
+      <section id="pawns" className="scroll-mt-44 lg:scroll-mt-24">
         <SectionHeading
           eyebrow="05 / Positional understanding"
           title="Pawn structure analysis"
@@ -2666,16 +2477,18 @@ export default function DetailedGameReport({
       </section>
 
       {/* 06 / CRITICAL MOMENTS */}
-      <section id="moments" className="scroll-mt-24">
+      <section id="moments" className="scroll-mt-44 lg:scroll-mt-24">
         <SectionHeading
           eyebrow="06 / Key positions"
           title="Critical moments"
-          description={`Important decisions for ${getSideName(selectedColor)} where the evaluation shifted sharply.`}
+          description={review.breakdownLocked ? undefined : `Important decisions for ${getSideName(selectedColor)} where the evaluation shifted sharply.`}
         />
 
-        {playerCriticalMoments.length > 0 ? (
+        {review.breakdownLocked ? (
+          <LockedReportSection />
+        ) : moments.length > 0 ? (
           <div className="grid gap-4 lg:grid-cols-2">
-            {playerCriticalMoments.map((moment, index) => (
+            {moments.map((moment, index) => (
               <CriticalMomentCard
                 key={`${moment.nodeId}-${index}`}
                 gameId={gameId}
@@ -2686,36 +2499,49 @@ export default function DetailedGameReport({
         ) : (
           <Panel>
             <p className="py-6 text-center text-sm text-muted">
-              No critical moments were recorded for{" "}
-              {getSideName(selectedColor)}.
+              No critical moments were recorded for {getSideName(selectedColor)}
+              .
             </p>
           </Panel>
         )}
       </section>
 
       {/* 07 / AI REPORT */}
-      <section id="coaching" className="scroll-mt-24">
+      <section id="coaching" className="scroll-mt-44 lg:scroll-mt-24">
         <SectionHeading
           eyebrow="07 / Coaching"
           title="AI game report"
-          description="A summary of your strengths, weaknesses and practical next steps."
+          description={`Strengths, weaknesses and training ideas for ${getSideName(selectedColor)}.`}
         />
 
-        <AIReportSection report={review.aiReport} />
+        <AIReportSection
+          key={`${review._id}:${review.mainlineSignature}:${review.depth}`}
+          review={review}
+          color={selectedColor}
+        />
       </section>
 
       {/* FOOTER */}
-      <footer className="border-t border-border pt-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted">
+      <footer className="border-t border-border pt-3 pr-12">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
           <span>
-            {review.analyzedPositions} / {review.totalPositions}{" "}
-            positions analyzed · Analysis version {review.analysisVersion}
+            {review.analyzedPositions} / {review.totalPositions} positions
+            analyzed · Analysis version {review.analysisVersion}
           </span>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+              onClick={() =>
+                window.scrollTo({
+                  top: 0,
+                  behavior: window.matchMedia(
+                    "(prefers-reduced-motion: reduce)",
+                  ).matches
+                    ? "instant"
+                    : "smooth",
+                })
+              }
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-muted transition-colors hover:border-gold/40 hover:text-foreground"
             >
               <ArrowUp size={13} />

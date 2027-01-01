@@ -1,0 +1,7 @@
+Lichess board images by the lila authors and pirouetti
+GNU Affero General Public License version 3 or later. Distributed without warranty.
+License text in ../AGPL-3.0.txt
+Unmodified images and original source files:
+https://github.com/lichess-org/lila/tree/afb84c4aa5a4133f671e19d6849b166e9284bd32/public/images/board
+License and attribution:
+https://github.com/lichess-org/lila/blob/afb84c4aa5a4133f671e19d6849b166e9284bd32/COPYING.md

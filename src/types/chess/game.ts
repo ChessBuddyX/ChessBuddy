@@ -14,6 +14,7 @@ export interface ChessMoveData {
 
 export interface VariationNode {
     id: string;
+    comment?: string;
     parentId: string | null;
     move: ChessMoveData | null;
     fen: string;
@@ -29,18 +30,23 @@ export interface VariationTree {
 }
 
 export interface GameMetadata {
+    /** Seconds remaining after the move, keyed by imported node ID. */
+    clocks?: Record<string, number>;
     event?: string;
     site?: string;
     date?: string;
     round?: string;
     white?: string;
     black?: string;
+    whiteRating?: number;
+    blackRating?: number;
     result?: string;
+    termination?: string;
     eco?: string;
     opening?: string;
 }
 
-export type GameSource = "manual" | "pgn";
+export type GameSource = "manual" | "pgn" | "chesscom" | "bot";
 
 export interface ChessGame {
     _id?: string;
@@ -53,6 +59,11 @@ export interface ChessGame {
     forwardNodeIds: string[];
 
     source: GameSource;
+    externalGameId?: string;
+    playerColor?: "white" | "black";
+    playedAt?: Date;
+    timeClass?: string;
+    timeControl?: string;
     metadata?: GameMetadata;
 
     schemaVersion: number;

@@ -1,8 +1,12 @@
 "use client";
 
 import { useMemo } from "react";
+import { useMoveSound } from "@/app/hooks/chess/useMoveSound";
 import { Chess } from "chess.js";
 import { defaultPieces } from "react-chessboard";
+import { useTheme } from "../../useTheme";
+import { useAdaptivePieces } from "../chess/AdaptivePieces";
+import { piecesFor } from "../chess/ChapterPieces";
 
 interface OpeningMiniBoardProps {
   pgn: string;
@@ -17,7 +21,16 @@ export default function OpeningMiniBoard({
   orientation = "white",
   className = "",
 }: OpeningMiniBoardProps) {
-  const { squares, lastMove } = useMemo(() => {
+  const { boardColors, boardState, boardSurface, matchBoard, boardTheme: chapterTheme, pieceTheme } = useTheme();
+  const lightSquareColor = matchBoard
+    ? boardColors[0]
+    : "var(--board-light, #F0D9B5)";
+  const darkSquareColor = matchBoard
+    ? boardColors[1]
+    : "var(--board-dark, #B58863)";
+
+  const pieces = useAdaptivePieces(pieceTheme ? piecesFor(pieceTheme, orientation) : defaultPieces, [lightSquareColor, darkSquareColor]);
+  const { squares, lastMove, fen } = useMemo(() => {
     const chess = new Chess();
     let last: { from: string; to: string } | null = null;
 
@@ -64,23 +77,26 @@ export default function OpeningMiniBoard({
       }
     }
 
-    return { squares: cells, lastMove: last };
+    return { squares: cells, lastMove: last, fen: chess.fen() };
   }, [pgn, orientation]);
+  useMoveSound(fen);
 
   return (
     <div
+      data-board-state={boardState} style={boardSurface}
       aria-label={`Chessboard preview after ${pgn}${lastMove ? ` (last move ${lastMove.from} to ${lastMove.to})` : ""}`}
       className={`grid aspect-square grid-cols-8 grid-rows-8 overflow-hidden rounded-xl border border-border shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] ${className}`}
     >
       {squares.map((cell) => {
-        const PieceGraphic = cell.pieceKey ? defaultPieces[cell.pieceKey] : null;
+        const PieceGraphic = cell.pieceKey ? pieces[cell.pieceKey] : null;
 
         return (
           <div
             key={cell.square}
             className="relative flex items-center justify-center"
             style={{
-              backgroundColor: cell.isLight ? "#F0D9B5" : "#B58863",
+              backgroundColor: boardSurface ? "transparent" : cell.isLight ? lightSquareColor : darkSquareColor,
+              backgroundImage: chapterTheme?.texture,
             }}
           >
             {cell.isHighlighted && (
@@ -88,7 +104,7 @@ export default function OpeningMiniBoard({
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-0"
                 style={{
-                  backgroundColor: "rgba(250, 204, 21, 0.42)",
+                  backgroundColor: "color-mix(in srgb, var(--gold) 42%, transparent)",
                 }}
               />
             )}

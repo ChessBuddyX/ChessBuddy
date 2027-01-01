@@ -16,6 +16,7 @@ interface EngineLinesProps {
   depth?: number;
   isAnalyzing?: boolean;
   onSelectMove?: (line: EngineLine) => void;
+  onPlayLine?: (moves: string[]) => boolean;
   className?: string;
   collapsible?: boolean;
 }
@@ -110,10 +111,12 @@ export default function EngineLines({
   depth,
   isAnalyzing = false,
   onSelectMove,
+  onPlayLine,
   className = "rounded-2xl border border-border bg-surface",
   collapsible = true,
 }: EngineLinesProps) {
   const [collapsed, setCollapsed] = useState(false);
+  const [failedLine, setFailedLine] = useState("");
 
   const sortedLines = (lines ?? [])
     .filter(isValidEngineLine)
@@ -170,10 +173,18 @@ export default function EngineLines({
 
       {/* Candidate lines list */}
       {!collapsed && (
-        <div className="divide-y divide-border/50">
+        <div data-engine-lines className="divide-y divide-border/50">
           {sortedLines.length === 0 ? (
             <div className="px-4 py-5 text-center text-xs text-muted">
-              No engine lines available for this position.
+              {isAnalyzing ? (
+                <div role="status" className="space-y-2 text-left">
+                  <span>Analysing the position…</span>
+                  <div className="h-3 animate-pulse rounded bg-surface-elevated" />
+                  <div className="h-3 w-2/3 animate-pulse rounded bg-surface-elevated" />
+                </div>
+              ) : (
+                "No engine lines available for this position."
+              )}
             </div>
           ) : (
             sortedLines.map((line) => {
@@ -198,13 +209,25 @@ export default function EngineLines({
 
                   {/* Evaluation pill */}
                   <span
+                    data-evaluation={isBest ? "best" : "alternative"}
                     className="inline-flex h-5 min-w-13 shrink-0 items-center justify-center rounded border px-1.5 font-mono text-[11px] font-bold tabular-nums"
                     style={getEvalBadgeStyle(line.evaluation, line.mate)}
                   >
                     {evalText}
                   </span>
 
-                  {/* Best candidate move */}
+                  {onPlayLine ? (
+                    <div className="flex min-w-0 flex-1 overflow-x-auto font-mono text-xs [scrollbar-width:thin]">
+                      {line.pv.trim().split(/\s+/).map((uci, index, moves) => (
+                        <button type="button" key={index}
+                          title={`Play through ${uci}`}
+                          className={`min-h-8 shrink-0 cursor-pointer rounded px-1 hover:bg-purple/15 hover:text-purple focus-visible:outline-offset-[-2px] ${index ? "text-muted" : "font-bold text-cream"}`}
+                          onClick={() => setFailedLine(onPlayLine(moves.slice(0, index + 1)) ? "" : line.pv)}>
+                          {uci}
+                        </button>
+                      ))}
+                    </div>
+                  ) : <>
                   <span
                     className={`shrink-0 font-mono text-xs font-bold ${
                       isBest ? "text-gold-soft" : "text-cream"
@@ -219,6 +242,7 @@ export default function EngineLines({
                       {continuation}
                     </span>
                   )}
+                  </>}
                 </>
               );
 
@@ -230,7 +254,7 @@ export default function EngineLines({
                   : "hover:bg-surface-elevated/60"
               }`;
 
-              if (onSelectMove) {
+              if (onSelectMove && !onPlayLine) {
                 return (
                   <button
                     key={`${line.multipv}-${line.move}`}
@@ -256,6 +280,9 @@ export default function EngineLines({
             })
           )}
         </div>
+      )}
+      {failedLine && sortedLines.some(line => line.pv === failedLine) && (
+        <p role="alert" className="p-2 text-xs text-muted">This continuation can’t be played from here.</p>
       )}
     </section>
   );

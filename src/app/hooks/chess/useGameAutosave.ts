@@ -2,7 +2,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import axios from "axios";
+import { api } from "@/app/apiClient";
 
 import type { VariationTree } from "@/app/hooks/chess/useChessGame";
 
@@ -28,7 +28,7 @@ interface ServerGame {
 }
 
 interface UseGameAutosaveOptions {
-    gameId: string;
+    gameId: string | null;
     initialVersion: number;
     nodes: VariationTree;
     currentNodeId: string;
@@ -72,7 +72,6 @@ export function useGameAutosave({
 
     const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const inFlightRef = useRef(false);
-    const queuedRef = useRef(false);
 
     const snapshot = useMemo<GameSnapshot>(
         () => ({
@@ -85,8 +84,8 @@ export function useGameAutosave({
     );
 
     const snapshotString = useMemo(
-        () => JSON.stringify(snapshot),
-        [snapshot]
+        () => gameId ? JSON.stringify(snapshot) : "",
+        [gameId, snapshot]
     );
 
     const latestSnapshotRef = useRef(snapshot);
@@ -122,10 +121,8 @@ export function useGameAutosave({
     );
 
     const flush = useCallback(async () => {
-        if (inFlightRef.current) {
-            queuedRef.current = true;
-            return;
-        }
+        if (!gameId) return;
+        if (inFlightRef.current) return;
 
         const serializedSnapshot =
             latestSnapshotStringRef.current;
@@ -137,12 +134,11 @@ export function useGameAutosave({
         const currentSnapshot = latestSnapshotRef.current;
 
         inFlightRef.current = true;
-        queuedRef.current = false;
 
         setStatus("saving");
 
         try {
-            const response = await axios.patch(
+            const response = await api.patch(
                 `/api/games/${gameId}`,
                 {
                     ...currentSnapshot,
@@ -167,27 +163,17 @@ export function useGameAutosave({
             setStatus(hasNewerChanges ? "unsaved" : "saved");
         } catch (error) {
             const isConflict =
-                axios.isAxiosError(error) &&
+                api.isAxiosError(error) &&
                 error.response?.status === 409;
 
             setStatus(isConflict ? "conflict" : "error");
         } finally {
             inFlightRef.current = false;
 
-            // Only autosave mode automatically saves changes
-            // that were made while another request was running.
-            if (
-                autoSave &&
-                (
-                    queuedRef.current ||
-                    latestSnapshotStringRef.current !==
-                        lastSavedSnapshotRef.current
-                )
-            ) {
-                queuedRef.current = false;
+            // Only queue new edits. Retrying the same failed snapshot here
+            // would continuously send requests until the server recovered.
+            if (autoSave && latestSnapshotStringRef.current !== serializedSnapshot) {
                 scheduleSave(0);
-            } else {
-                queuedRef.current = false;
             }
         }
     }, [gameId, autoSave, scheduleSave]);

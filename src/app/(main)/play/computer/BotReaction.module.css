@@ -1,0 +1,37 @@
+.panel {
+  --glow: var(--bot);
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  padding: .4rem .6rem;
+  min-height: 5.75rem;
+  border-radius: .85rem;
+  border: 1px solid color-mix(in srgb, var(--glow) 28%, transparent);
+  background: radial-gradient(circle at 12% 70%, color-mix(in srgb, var(--glow) 18%, transparent), transparent 55%), var(--background);
+  transition: background-color .25s, border-color .25s;
+}
+
+.panel[data-mood="angry"] { --glow: #ff755b; }
+.panel[data-mood="startled"] { --glow: #ffcc43; }
+.panel[data-mood="haunted"] { --glow: #b788ff; }
+.panel[data-mood="defeated"] { --glow: #9fb6e0; }
+
+.panel[data-mood="victory"] { --glow: #ffcf56; }
+.portrait { width: 26%; max-width: 4.8rem; height: auto; flex-shrink: 0; filter:drop-shadow(0 0 1px #c4fcff8c); }
+.line { font-size: .85rem; line-height: 1.32; text-wrap: pretty; }
+.controls { display: flex; margin-left: auto; color: var(--muted); }
+.controls button {
+  display: grid;
+  place-items: center;
+  min-width: 1.8rem;
+  min-height: 2rem;
+  font-size: 10px;
+  color: var(--bot);
+  border-radius: .4rem;
+}
+.controls button:hover { background: #ffffff15; }
+@media (width < 640px) {
+  .portrait { max-width: 4rem; }
+  .panel { min-height: 5rem; padding: .3rem .5rem; }
+  .line { font-size: .8rem; }
+}

@@ -1,6 +1,9 @@
 export interface UseChessEngineProps {
   fen: string;
   turn: "w" | "b";
+  multiPV?: 1 | 3 | 5;
+  enabled?: boolean;
+  maxDepth?: number;
 }
 
 export interface EngineLine {

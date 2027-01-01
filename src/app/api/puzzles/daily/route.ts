@@ -4,10 +4,7 @@ import { NextResponse } from "next/server";
 import { connectDB } from "@/backend/lib/mongodb";
 import { withAuth } from "@/backend/lib/auth/withAuth";
 
-import {
-  parseLichessPuzzle,
-  type LichessPuzzleResponse,
-} from "@/backend/lib/puzzles/parseLichessPuzzle";
+import { dailyPuzzle } from "@/backend/lib/puzzles/daily";
 
 import {
   getPuzzleDateKey,
@@ -17,32 +14,12 @@ import {
 import Puzzle from "@/backend/models/Puzzle";
 import UserPuzzleProgress from "@/backend/models/UserPuzzleProgress";
 
-async function fetchDailyPuzzle() {
-  const response = await fetch(
-    "https://lichess.org/api/puzzle/daily",
-    {
-      headers: {
-        Accept: "application/json",
-      },
-      cache: "no-store",
-    },
-  );
-
-  if (!response.ok) {
-    throw new Error("Failed to fetch daily puzzle from Lichess");
-  }
-
-  const data = (await response.json()) as LichessPuzzleResponse;
-
-  return parseLichessPuzzle(data);
-}
-
 export const GET = withAuth(async (_request, user) => {
   try {
     await connectDB();
 
     const dateKey = getPuzzleDateKey();
-    const parsed = await fetchDailyPuzzle();
+    const parsed = await dailyPuzzle(dateKey);
 
     // Create the puzzle if it doesn't already exist.
     const puzzle = await Puzzle.findOneAndUpdate(
@@ -50,6 +27,7 @@ export const GET = withAuth(async (_request, user) => {
         externalId: parsed.id,
       },
       {
+        $set: { plays: parsed.plays, dailyKey: dateKey },
         $setOnInsert: {
           title: `Daily Puzzle - ${dateKey}`,
           fen: parsed.fen,
@@ -107,7 +85,7 @@ export const GET = withAuth(async (_request, user) => {
 
       rating: puzzle.rating,
       themes: puzzle.themes,
-      plays: 0,
+      plays: parsed.plays,
 
       solution: puzzle.solutionMoves,
       initialPly: 0,

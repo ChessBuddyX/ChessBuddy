@@ -1,5 +1,6 @@
 "use client";
 
+import { apiFetch } from "@/app/clientRequests";
 import { useEffect, useState } from "react";
 
 import type {
@@ -60,7 +61,7 @@ export function useOpeningExplorer(
             moves: String(moves),
           });
 
-          const response = await fetch(
+          const response = await apiFetch(
             `/api/openings/explorer?${params.toString()}`,
             {
               method: "GET",

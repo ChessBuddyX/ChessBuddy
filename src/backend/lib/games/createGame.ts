@@ -3,22 +3,21 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { connectDB } from "@/backend/lib/mongodb";
 import Game from "@/backend/models/Game";
+import { analysisSchema, validateVariationTree } from "@/backend/lib/validations/game-validation";
+import { botGame } from "./botGame";
+import { ownedBot } from "./customBots";
+import type { Player } from "../developer/scope";
+import { loadMastery } from "./loadMastery";
 
 import type { VariationNode } from "@/types/chess/game";
-
-type AuthUser = {
-    userId: string;
-};
 
 const INITIAL_FEN =
     "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
 export async function createGame(
     request: NextRequest,
-    user: AuthUser
+    user: Player
 ) {
-    await connectDB();
-
     let body: unknown;
 
     try {
@@ -47,7 +46,26 @@ export async function createGame(
         );
     }
 
-    const { title } = body as Record<string, unknown>;
+    if ("botGame" in body) {
+        const input = body.botGame;
+        const custom = input && typeof input === "object" && "customId" in input
+            ? await ownedBot(user, input.customId) : undefined;
+        const completed = botGame(input, custom);
+        if (!completed) {
+            return NextResponse.json({ success: false, message: "Invalid computer game" }, { status: 400 });
+        }
+        await connectDB();
+        const game = await Game.findOneAndUpdate(
+            { userId: user.userId, source: "bot", externalGameId: completed.externalGameId },
+            { $setOnInsert: { ...completed, createdAt: completed.playedAt, updatedAt: completed.playedAt } },
+            { upsert: true, returnDocument: "after", timestamps: false }
+        ).select("_id");
+        const won = completed.metadata?.result === (completed.playerColor === "white" ? "1-0" : "0-1");
+        const mastery = won && !custom ? await loadMastery(user.userId, completed.externalGameId) : undefined;
+        return NextResponse.json({ success: true, id: game!._id.toString(), mastery }, { status: 201 });
+    }
+
+    const { title, analysis } = body as Record<string, unknown>;
 
     let gameTitle = "Untitled game";
 
@@ -85,14 +103,26 @@ export async function createGame(
         lastVisitedChildId: null,
     };
 
+    const parsed = analysisSchema.safeParse(analysis === undefined ? {
+        nodes: { root: rootNode },
+        currentNodeId: "root",
+        forwardNodeIds: [],
+    } : analysis);
+
+    if (!parsed.success || !validateVariationTree(
+        parsed.data.nodes, parsed.data.currentNodeId, parsed.data.forwardNodeIds
+    )) {
+        return NextResponse.json(
+            { success: false, message: "Invalid analysis or variation tree" },
+            { status: 400 }
+        );
+    }
+
+    await connectDB();
     const game = await Game.create({
         userId: user.userId,
         title: gameTitle,
-        nodes: {
-            root: rootNode,
-        },
-        currentNodeId: "root",
-        forwardNodeIds: [],
+        ...parsed.data,
         schemaVersion: 1,
     });
 

@@ -1,0 +1,141 @@
+/* A shared light source for all palettes. Keep accents and board colors intact. */
+:root {
+  --neo-base: color-mix(in srgb, var(--background) 48%, var(--surface-elevated));
+  --neo-light: light-dark(#ffffffed, #ffffff0e);
+  --neo-dark: light-dark(color-mix(in srgb, var(--foreground) 18%, transparent), #0008);
+  --neo-edge: light-dark(#ffffff91, #ffffff12);
+  --neo-raised:
+    -6px -6px 14px var(--neo-light),
+    7px 8px 16px var(--neo-dark),
+    inset 1px 1px 1px var(--neo-edge);
+  --neo-small:
+    -3px -3px 7px var(--neo-light),
+    3px 4px 7px var(--neo-dark),
+    inset 1px 1px 1px var(--neo-edge);
+  --neo-inset:
+    inset 3px 3px 7px var(--neo-dark),
+    inset -3px -3px 7px var(--neo-light);
+}
+
+/* Apply a common material to the canvas and cards without changing palette
+   swatches, translucent overlays, status colors or the style gallery demos. */
+body,
+:where(main, body > div, .cb-work, .dashboard, .review-panel).bg-background,
+.chessmind-page {
+  background-color: var(--neo-base);
+}
+
+.neo-form {
+  padding: clamp(1.125rem, 3vw, 2.25rem);
+  border-radius: 1.75rem;
+}
+
+.neo-form, .neo-tile,
+:where(div, section, article, aside, details, a, form, dialog):is(.rounded-xl, .rounded-2xl, .rounded-3xl):is(.bg-surface, .bg-surface\/65, .bg-surface-elevated\/45),
+.chessmind-page .feature-item {
+  background-color: var(--neo-base);
+  box-shadow: var(--neo-raised);
+}
+
+:where(div, section, article, aside, details).bg-surface.border-border:is(.rounded-xl, .rounded-2xl, .rounded-3xl),
+.neo-tile, .chessmind-page .feature-item {
+  border-color: var(--neo-edge);
+}
+
+.neo-board, .chessmind-page .chess-screen-shell {
+  box-shadow: 0 0 0 3px var(--surface-elevated), var(--neo-raised);
+}
+
+/* Navigation and the landing page retain their existing positioning and animation. */
+.chess-nav, .cb-nav, .dashboard-nav, .dashboard-mobile,
+.cb-report > .sticky, .review-panel > .sticky {
+  background-color: var(--neo-base);
+  box-shadow: var(--neo-small);
+}
+
+.chessmind-page .feature-item {
+  background-image: radial-gradient(
+    circle at var(--mouse-x, 50%) var(--mouse-y, 50%),
+    color-mix(in srgb, var(--purple) 9%, transparent), transparent 55%
+  );
+}
+
+.chessmind-page .feature-item:hover {
+  box-shadow: var(--neo-small);
+}
+
+.chessmind-page .feature-icon,
+.chessmind-page .analysis-pill,
+.chessmind-page .nav-button,
+.chessmind-page .final-cta-button,
+.neo-tile {
+  box-shadow: var(--neo-small);
+}
+
+/* Inset wells for secondary information and editable values. */
+:where(div, section, article, aside):is(.rounded-lg, .rounded-xl, .rounded-2xl):is(
+  .bg-background, .bg-background\/50, .bg-background\/60, .bg-background\/70, .bg-background\/75
+),
+:where(div, nav)[role="group"].bg-surface,
+.cb-report section .rounded-2xl .rounded-2xl,
+:is(input, textarea, select):is(.rounded-lg, .rounded-xl, .rounded-2xl),
+:is(.dashboard, .review-panel) select,
+[role="switch"] {
+  box-shadow: var(--neo-inset);
+}
+
+:is(input, textarea, select).bg-background {
+  background-color: color-mix(in srgb, var(--neo-base) 94%, black);
+}
+
+.neo-form :is(input, textarea)::placeholder,
+.neo-form :is(.text-foreground\/40, .text-foreground\/55) {
+  color: var(--muted);
+}
+
+/* The component layer lets Tailwind focus rings and per-control shadows win.
+   Small inline notation, chart cells and chessboard targets stay flat. */
+@layer components {
+  :is(button, a, summary, label):is(.rounded-lg, .rounded-xl, .rounded-2xl, .rounded-full):is(
+    .border, .bg-primary, .bg-gold, .bg-purple, .bg-surface, .bg-surface-elevated
+  ):not(:disabled, .calendar-day, [role="switch"]),
+  .cb-nav nav a,
+  .cb-tool:enabled {
+    box-shadow: var(--neo-small);
+  }
+}
+
+.cb-tool:enabled:not(:hover, [aria-pressed="true"]) {
+  background-color: var(--neo-base);
+}
+
+:is(button, a, summary):is(.bg-primary, .bg-gold) {
+  background-image: linear-gradient(145deg, #ffffff19, #0000000b);
+}
+
+@media (hover: hover) {
+  :is(button:enabled, a, summary):is(.rounded-lg, .rounded-xl, .rounded-2xl, .rounded-full):is(.border, .bg-primary, .bg-gold):hover,
+  .cb-tool:enabled:hover, .cb-nav nav a:hover {
+    box-shadow: -2px -2px 4px var(--neo-light), 2px 2px 4px var(--neo-dark);
+  }
+}
+
+:is(button:enabled, a, summary):is(.rounded-lg, .rounded-xl, .rounded-2xl, .rounded-full, .cb-tool):is(
+  :active, [aria-pressed="true"], [aria-selected="true"], [aria-current="page"]
+),
+.cb-nav nav a[aria-current="page"],
+.chessmind-page :is(.nav-button, .final-cta-button):active {
+  box-shadow: var(--tw-ring-shadow, 0 0 #0000), var(--neo-inset);
+}
+
+:is(button, a, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+@media (width < 48rem) {
+  :root {
+    --neo-raised: -4px -4px 9px var(--neo-light), 4px 5px 10px var(--neo-dark),
+      inset 1px 1px 1px var(--neo-edge);
+  }
+}

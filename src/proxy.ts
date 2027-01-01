@@ -1,30 +1,67 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { jwtVerify } from "jose";
+import { developerRoles } from "@/types/user";
+
+import { guestCookie, guestDestination } from "@/lib/guest";
 
 const AUTH_ROUTES = ["/login", "/signup"];
 
+// Only offer login for existing protected pages. Unknown paths and restricted
+// console paths must produce the same response for signed-out visitors.
+const loginDestinations = [
+    /^\/(?:analysis|dashboard|puzzles|settings(?:\/appearance)?|testing)?$/,
+    /^\/games(?:\/[^/]+(?:\/review)?)?$/,
+    /^\/openings(?:\/[^/]+)?$/,
+    /^\/play(?:\/computer|\/local|\/custom)?$/,
+    /^\/test(?:\/dev(?:\/users)?|\/reef|\/forest|\/village)?$/,
+];
+
+function missingPage(request: NextRequest) {
+    return NextResponse.rewrite(new URL("/404", request.url), {
+        status: 404,
+        headers: { "Cache-Control": "private, no-store" },
+    });
+}
+
+async function developerPage(request: NextRequest, userId: string, sessionVersion: number) {
+    const { connectDB } = await import("@/backend/lib/mongodb");
+    const { default: User } = await import("@/backend/models/User");
+    await connectDB();
+    const allowed = await User.exists({
+        _id: userId, role: { $in: [...developerRoles] },
+        sessionVersion: sessionVersion === 0 ? { $in: [0, null] } : sessionVersion,
+    });
+    if (!allowed) return missingPage(request);
+
+    const response = NextResponse.next();
+    response.headers.set("Content-Security-Policy", "frame-ancestors 'none'");
+    response.headers.set("X-Frame-Options", "DENY");
+    return response;
+}
+
+function signedOut(request: NextRequest) {
+    const { pathname } = request.nextUrl;
+    if (AUTH_ROUTES.includes(pathname)) return NextResponse.next();
+    if (guestDestination(pathname) && request.cookies.get(guestCookie)?.value === "1") return NextResponse.next();
+    if (!loginDestinations.some(route => route.test(pathname))) {
+        return missingPage(request);
+    }
+    const loginUrl = new URL("/login", request.url);
+    loginUrl.searchParams.set("next", pathname + request.nextUrl.search);
+    return NextResponse.redirect(loginUrl);
+}
+
 export async function proxy(request: NextRequest) {
     const { pathname } = request.nextUrl;
-
+    // Recovery and re-authentication must work even with a revoked session cookie.
+    if (["/forgot-password", "/reset-password", "/login"].includes(pathname)) return NextResponse.next();
+    const isDeveloperPage = pathname === "/dev" || pathname.startsWith("/dev/");
     const token = request.cookies.get("token")?.value;
-
-    const isAuthRoute = AUTH_ROUTES.includes(pathname);
-
-    // No token: allow auth pages, redirect protected pages.
-    if (!token) {
-        if (isAuthRoute) {
-            return NextResponse.next();
-        }
-
-        const loginUrl = new URL("/login", request.url);
-
-        loginUrl.searchParams.set(
-            "next",
-            pathname + request.nextUrl.search
-        );
-
-        return NextResponse.redirect(loginUrl);
+    if (!token) return signedOut(request);
+    // A developer previewing Guest still has a signed-in owner cookie.
+    if (request.cookies.get(guestCookie)?.value === "1" && /^\/play\/(computer|custom)\/?$/.test(pathname)) {
+        return NextResponse.redirect(new URL("/play", request.url));
     }
 
     const secret = process.env.JWT_SECRET;
@@ -44,8 +81,14 @@ export async function proxy(request: NextRequest) {
             throw new Error("Invalid authentication token");
         }
 
-        // Already authenticated users should not visit login/signup.
-        if (isAuthRoute) {
+        if (isDeveloperPage) {
+            const version = payload.sessionVersion ?? 0;
+            if (typeof version !== "number") return missingPage(request);
+            return developerPage(request, payload.userId, version);
+        }
+
+        // Already authenticated users should not visit signup.
+        if (AUTH_ROUTES.includes(pathname)) {
             return NextResponse.redirect(
                 new URL("/", request.url)
             );
@@ -54,15 +97,7 @@ export async function proxy(request: NextRequest) {
         return NextResponse.next();
 
     } catch {
-        // Invalid or expired token.
-        const loginUrl = new URL("/login", request.url);
-
-        loginUrl.searchParams.set(
-            "next",
-            pathname + request.nextUrl.search
-        );
-
-        const response = NextResponse.redirect(loginUrl);
+        const response = signedOut(request);
 
         // Remove invalid cookie.
         response.cookies.delete("token");
@@ -73,6 +108,7 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
     matcher: [
+        "/dev/:path*",
         /*
          * Exclude:
          * - API routes (protected separately using withAuth)

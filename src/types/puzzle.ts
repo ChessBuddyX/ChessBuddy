@@ -26,6 +26,10 @@ export type DailyPuzzleStatus = "draft" | "published";
 // ─── Puzzle ──────────────────────────────────────────────────
 
 export interface Puzzle {
+  verified?: boolean;
+  dailyKey?: string;
+  personal?: PersonalPuzzle;
+  availableHouse?: number;
   _id: Types.ObjectId;
   title?: string;
   fen: string;
@@ -37,6 +41,7 @@ export interface Puzzle {
   } | null;
   solutionMoves: string[];
   rating: number;
+  plays?: number;
   difficulty: PuzzleDifficulty;
   themes: string[];
   source: PuzzleSource;
@@ -91,6 +96,7 @@ export interface JourneyProgress {
 // ─── Practice Queue ─────────────────────────────────────────
 
 export interface PracticeQueueProgress {
+  rated?: boolean;
   batchNumber: number;
   puzzleIds: Types.ObjectId[];
   completedPuzzleIds: Types.ObjectId[];
@@ -99,11 +105,26 @@ export interface PracticeQueueProgress {
 
 // ─── User Puzzle Progress ────────────────────────────────────
 
+export interface Repetition {
+  missedAt: Date;
+  dueAt: Date;
+  step: number;
+}
+
 export interface UserPuzzleProgress {
+  unreadRewards?: string[];
+  unreadLevels?: number[];
+  levelDates?: Record<string, Date>;
+  practiceDays?: Map<string, number> | Record<string, number>;
+  recallDays?: Map<string, number> | Record<string, number>;
+  repetitions?: Map<string, Repetition> | Record<string, Repetition>;
+  personalSolves?: PersonalSolve[];
+  personalActivity?: Map<string, { failed?: number; recalls?: Map<string, number> }>;
   _id: Types.ObjectId;
   userId: Types.ObjectId;
   dailyCompletions: DailyPuzzleCompletion[];
   journey: JourneyProgress[];
+  puzzleRating?: number;
   practiceQueue: PracticeQueueProgress;
   totalSolved: number;
   totalAttempted: number;
@@ -135,7 +156,30 @@ export interface PuzzleProgress {
   completedAt: string | null;
 }
 
+export interface PersonalSolve {
+  puzzleId: Types.ObjectId;
+  house: number;
+  solvedAt: Date;
+  attempts: number;
+  hints: number;
+}
+
+export interface PersonalPuzzle {
+  white: string;
+  black: string;
+  gameId: string;
+  nodeId: string;
+  moveNumber: number;
+  played: string;
+  best: string;
+  focus: string;
+  explanation: string;
+  depth: number;
+}
+
 export interface PuzzleData {
+  reviewDay?: number;
+  personal?: PersonalPuzzle;
   id: string;
   _id?: string;
   databaseId?: string;
@@ -143,6 +187,7 @@ export interface PuzzleData {
   fen: string;
   rating: number;
   themes: string[];
+  lichessRating?: number;
   plays: number;
   solution: string[];
   initialPly: number;
@@ -156,13 +201,24 @@ export interface PuzzleData {
 export interface PracticeBatchPuzzle
   extends Omit<PuzzleData, "progress"> {
   databaseId: string;
+  locked?: false;
   completed: boolean;
   completedAt: string | null;
 }
 
 export interface PracticeBatchResponse {
+  newLevel?: boolean;
+  due?: PracticeBatchPuzzle[];
+  unassigned?: { gameId: string; title?: string };
   batchNumber: number;
-  puzzles: PracticeBatchPuzzle[];
+  currentLevel: number;
+  levelCount: number;
+  puzzleRating: number;
+  lockedRatings: number[];
+  puzzles: (PracticeBatchPuzzle | (Pick<PracticeBatchPuzzle, "id" | "databaseId" | "rating" | "themes" | "completed"> & {
+    locked: true;
+    personal?: never;
+  }))[];
 }
 
 export interface DailyCompleteResponse {
@@ -177,6 +233,7 @@ export interface DailyCompleteResponse {
 }
 
 export interface PuzzleCompleteResponse {
+  milestone?: number;
   success: boolean;
   solved: boolean;
   message: string;
@@ -204,6 +261,8 @@ export type MainTab = "daily" | "practice";
 export type VillageStatus = "locked" | "unlocked" | "completed";
 
 export interface VillagePuzzle {
+  replayLocked?: boolean;
+  personal?: boolean;
   puzzleId: string;
   position: number;
   status: VillageStatus;

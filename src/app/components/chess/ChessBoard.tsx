@@ -1,20 +1,25 @@
 "use client";
+import { useAdaptivePieces } from "./AdaptivePieces";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useToTReaction } from "../useToTReaction";
+import { playIllegalMoveSound, useMoveSound } from "@/app/hooks/chess/useMoveSound";
+import { useMediaQuery } from "@/app/hooks/useMediaQuery";
+import CapturedPieces, { estimateCaptures, type CaptureMove } from "./CapturedPieces";
+
+import { palettes } from "../../themes";
+import { mobilePalettes, useBoardPreferences, type Preferences } from "./BoardSettings";
+import { useTheme } from "../../useTheme";
+import { piecesFor } from "./ChapterPieces";
+import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import { Chess, type Square } from "chess.js";
 import {
   Chessboard,
   defaultPieces,
+  type ChessboardOptions,
   type PieceDropHandlerArgs,
 } from "react-chessboard";
-import {
-  Crown,
-  TrendingUp,
-  AlertTriangle,
-  BookOpen,
-  X,
-} from "lucide-react";
+import { Crown, TrendingUp, AlertTriangle, BookOpen, X } from "lucide-react";
 
 export type MoveAccuracy =
   | "Wrong"
@@ -41,31 +46,86 @@ const PROMOTION_PIECES: {
   code: "Q" | "R" | "B" | "N";
   label: string;
 }[] = [
-    { piece: "q", code: "Q", label: "Queen" },
-    { piece: "r", code: "R", label: "Rook" },
-    { piece: "b", code: "B", label: "Bishop" },
-    { piece: "n", code: "N", label: "Knight" },
-  ];
+  { piece: "q", code: "Q", label: "Queen" },
+  { piece: "r", code: "R", label: "Rook" },
+  { piece: "b", code: "B", label: "Bishop" },
+  { piece: "n", code: "N", label: "Knight" },
+];
+
+const symbols = Object.fromEntries(
+  Object.entries({
+    wK: "♚",
+    wQ: "♛",
+    wR: "♜",
+    wB: "♝",
+    wN: "♞",
+    wP: "♟",
+    bK: "♚",
+    bQ: "♛",
+    bR: "♜",
+    bB: "♝",
+    bN: "♞",
+    bP: "♟",
+  }).map(([key, glyph]) => [
+    key,
+    () => (
+      <svg viewBox="0 0 100 100" width="100%" height="100%" aria-hidden>
+        <text
+          x="50"
+          y="80"
+          textAnchor="middle"
+          fontFamily="DejaVu Sans, Segoe UI Symbol, serif"
+          fontSize="88"
+          fill={key[0] === "w" ? "#fffaf2" : "#1a1524"}
+          stroke="#1a1524"
+          strokeWidth="1.6"
+        >
+          {glyph}
+        </text>
+      </svg>
+    ),
+  ]),
+);
 
 interface ChessBoardProps {
+  playerNames?: import("@/types/chess/game").GameMetadata;
+  onPlayerNameChange?: (side: "white" | "black", name: string) => void;
+  // Only alternate capture previews render their own rows.
+  captureHistory?: readonly CaptureMove[] | false;
+  prefs?: Preferences;
+  colors?: readonly string[];
   position?: string;
   bestMove?: string;
+  threatMove?: string;
   moveAccuracy?: MoveAccuracy;
   lastMove?: { from: string; to: string } | null;
   hintSquares?: { from?: string; to?: string } | null;
   boardOrientation?: "white" | "black";
   isDraggable?: boolean;
+  onInspectSquare?: (square: Square) => void;
   onPieceDrop?: (
     sourceSquare: string,
     targetSquare: string,
     promotion?: PromotionPiece,
   ) => boolean;
   showAccuracy?: boolean;
+  enableToT?: boolean;
+  solved?: boolean;
   className?: string;
+  highlightedSquares?: string[];
+  highlightColor?: string;
 }
 
 const INITIAL_POSITION =
   "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+
+function legalMovesFrom(position: string, square: Square) {
+  try {
+    return new Chess(position).moves({ square, verbose: true });
+  } catch {
+    return [];
+  }
+}
 
 const ACCURACY_STYLES: Record<
   MoveAccuracy,
@@ -139,28 +199,50 @@ const ACCURACY_STYLES: Record<
     color: "#EF4444",
     background: "rgba(239, 68, 68, 0.22)",
     symbol: (
-      <X
-        className="size-[62%] shrink-0"
-        strokeWidth={3}
-        aria-hidden="true"
-      />
+      <X className="size-[62%] shrink-0" strokeWidth={3} aria-hidden="true" />
     ),
   },
 };
 
-export default function ChessBoard({
+function ChessBoard({
+  playerNames,
+  onPlayerNameChange,
+  captureHistory,
   position = INITIAL_POSITION,
   bestMove,
+  threatMove,
   moveAccuracy,
   lastMove,
   hintSquares,
   boardOrientation = "white",
   isDraggable = true,
+  onInspectSquare,
   onPieceDrop,
   showAccuracy,
+  enableToT,
+  solved,
+  prefs: suppliedPrefs,
+  colors: suppliedColors,
   className = "",
+  highlightedSquares,
+  highlightColor = "#facc15",
 }: ChessBoardProps) {
-  const [selectedSquare, setSelectedSquare] = useState<Square | null>(null);
+  const mobile = useMediaQuery("(width < 64rem)");
+  const [savedPrefs] = useBoardPreferences(mobile);
+  const prefs = suppliedPrefs ?? savedPrefs;
+  const boardColors = suppliedColors ?? (mobile ? mobilePalettes : palettes)[prefs.palette];
+  useMoveSound(position, prefs.sound);
+  useToTReaction(enableToT && showAccuracy && lastMove ? moveAccuracy : undefined,
+    enableToT && lastMove ? position : undefined, enableToT && solved);
+  const { boardColors: themeColors, boardState, boardSurface: surface, matchBoard, boardTheme: chapterTheme, pieceTheme, preferences } = useTheme();
+  const colors = matchBoard ? themeColors : boardColors;
+  const pieces = useAdaptivePieces(pieceTheme ? piecesFor(pieceTheme, boardOrientation) : prefs.symbols ? symbols : defaultPieces, colors);
+  const touch = useMediaQuery("(pointer: coarse)");
+  const [selection, setSelection] = useState<{ position: string; square: Square } | null>(null);
+  const selectedSquare = selection?.position === position ? selection.square : null;
+  const setSelectedSquare = useCallback((square: Square | null) => {
+    setSelection(square ? { position, square } : null);
+  }, [position]);
   const [pendingPromotion, setPendingPromotion] =
     useState<PendingPromotion | null>(null);
 
@@ -168,27 +250,6 @@ export default function ChessBoard({
     pendingPromotion && pendingPromotion.position === position
       ? pendingPromotion
       : null;
-
-  const findPromotionMove = useCallback(
-    (sourceSquare: string, targetSquare: string): "w" | "b" | null => {
-      try {
-        const chess = new Chess(position);
-        const moves = chess.moves({
-          square: sourceSquare as Square,
-          verbose: true,
-        });
-
-        const promotionMove = moves.find(
-          (move) => move.to === targetSquare && Boolean(move.promotion),
-        );
-
-        return promotionMove ? chess.turn() : null;
-      } catch {
-        return null;
-      }
-    },
-    [position],
-  );
 
   const handleSelectPromotion = useCallback(
     (piece: PromotionPiece) => {
@@ -198,7 +259,7 @@ export default function ChessBoard({
       setPendingPromotion(null);
       setSelectedSquare(null);
     },
-    [activePromotion, onPieceDrop],
+    [activePromotion, onPieceDrop, setSelectedSquare],
   );
 
   useEffect(() => {
@@ -222,20 +283,32 @@ export default function ChessBoard({
   }, [activePromotion, handleSelectPromotion]);
 
   // Calculate legal moves for the selected piece.
-  const legalMoves = useMemo(() => {
-    if (!selectedSquare) return [];
+  const legalMoves = useMemo(
+    () => selectedSquare ? legalMovesFrom(position, selectedSquare) : [],
+    [position, selectedSquare],
+  );
 
-    try {
-      const chess = new Chess(position);
+  // Clicks and drags share the same legality check. A legal puzzle answer
+  // can still be rejected by the trainer without being an illegal move.
+  const attemptMove = useCallback(
+    (from: Square, to: Square) => {
+      setSelectedSquare(null);
+      if (!isDraggable || !onPieceDrop || from === to) return false;
 
-      return chess.moves({
-        square: selectedSquare,
-        verbose: true,
-      });
-    } catch {
-      return [];
-    }
-  }, [position, selectedSquare]);
+      const moves = from === selectedSquare ? legalMoves : legalMovesFrom(position, from);
+      const move = moves.find(candidate => candidate.to === to);
+      if (!move) {
+        if (prefs.sound) playIllegalMoveSound();
+        return false;
+      }
+      if (move.promotion) {
+        setPendingPromotion({ from, to, color: move.color, position });
+        return false;
+      }
+      return onPieceDrop(from, to);
+    },
+    [isDraggable, onPieceDrop, setSelectedSquare, selectedSquare, legalMoves, position, prefs.sound],
+  );
 
   // Generate highlighting styles.
   const squareStyles = useMemo(() => {
@@ -243,27 +316,27 @@ export default function ChessBoard({
 
     if (selectedSquare) {
       styles[selectedSquare] = {
-        backgroundColor: "color-mix(in srgb, var(--primary) 15%, transparent)",
-        boxShadow: "inset 0 0 0 3px var(--primary)",
+        boxShadow: touch ? "inset 0 0 0 100px color-mix(in srgb, var(--primary) 69%, transparent)" : "inset 0 0 0 3px var(--primary)",
+        ...(!touch && { backgroundColor: "color-mix(in srgb, var(--primary) 15%, transparent)" }),
       };
     }
 
-    for (const move of legalMoves) {
-      if (move.captured) {
-        styles[move.to] = {
-          background:
-            "radial-gradient(transparent 58%, rgba(0, 0, 0, 0.45) 90%)",
-        };
-      } else {
-        styles[move.to] = {
-          background:
-            "radial-gradient(rgba(0, 0, 0, 0.4) 20%, transparent 22%)",
-        };
-      }
+    for (const move of prefs.legal ? legalMoves : []) {
+      styles[move.to] = {
+        backgroundImage: move.captured
+          ? "radial-gradient(transparent 58%, rgba(0, 0, 0, 0.45) 90%)"
+          : "radial-gradient(rgba(0, 0, 0, 0.4) 20%, transparent 22%)",
+      };
     }
 
     if (lastMove) {
       for (const square of [lastMove.from, lastMove.to]) {
+        if (touch) {
+          if (square !== selectedSquare) {
+            styles[square] = { ...styles[square], boxShadow: "inset 0 0 0 100px #ffdb427a" };
+          }
+          continue;
+        }
         styles[square] = {
           ...styles[square],
           backgroundColor:
@@ -293,20 +366,39 @@ export default function ChessBoard({
       for (const square of [activePromotion.from, activePromotion.to]) {
         styles[square] = {
           ...styles[square],
-          backgroundColor:
-            "color-mix(in srgb, var(--purple) 30%, transparent)",
+          backgroundColor: "color-mix(in srgb, var(--purple) 30%, transparent)",
           boxShadow: "inset 0 0 0 3px var(--purple)",
         };
       }
     }
 
+    for (const square of highlightedSquares ?? []) {
+      styles[square] = {
+        ...styles[square],
+        backgroundColor: `color-mix(in srgb, ${highlightColor} 38%, transparent)`,
+        boxShadow: `inset 0 0 0 3px ${highlightColor}`,
+      };
+    }
     return styles;
-  }, [selectedSquare, lastMove, legalMoves, hintSquares, activePromotion]);
+  }, [
+    selectedSquare,
+    lastMove,
+    legalMoves,
+    prefs.legal,
+    highlightedSquares,
+    highlightColor,
+    hintSquares,
+    activePromotion,
+    touch,
+  ]);
 
   // Handle clicking a square.
   const handleSquareClick = useCallback(
     ({ square }: { square: string; piece: unknown }) => {
-      if (!isDraggable) return;
+      if (!isDraggable) {
+        onInspectSquare?.(square as Square);
+        return;
+      }
 
       if (activePromotion) {
         setPendingPromotion(null);
@@ -336,68 +428,30 @@ export default function ChessBoard({
         return;
       }
 
-      const isLegalMove = legalMoves.some((move) => move.to === clickedSquare);
-
-      if (isLegalMove) {
-        const promotionColor = findPromotionMove(selectedSquare, clickedSquare);
-
-        if (promotionColor) {
-          setPendingPromotion({
-            from: selectedSquare,
-            to: clickedSquare,
-            color: promotionColor,
-            position,
-          });
-          setSelectedSquare(null);
-          return;
-        }
-
-        const accepted = onPieceDrop?.(selectedSquare, clickedSquare) ?? false;
-
-        if (accepted) {
-          setSelectedSquare(null);
-        }
-
-        return;
-      }
-
-      setSelectedSquare(null);
+      attemptMove(selectedSquare, clickedSquare);
     },
     [
       isDraggable,
+      onInspectSquare,
       activePromotion,
       position,
       selectedSquare,
-      legalMoves,
-      findPromotionMove,
-      onPieceDrop,
+      setSelectedSquare,
+      attemptMove,
     ],
   );
 
   // Preserve drag-and-drop.
   const handlePieceDrop = useCallback(
     ({ sourceSquare, targetSquare }: PieceDropHandlerArgs) => {
-      setSelectedSquare(null);
-
-      if (!onPieceDrop || !targetSquare) {
+      if (!targetSquare) {
+        setSelectedSquare(null);
         return false;
       }
 
-      const promotionColor = findPromotionMove(sourceSquare, targetSquare);
-
-      if (promotionColor) {
-        setPendingPromotion({
-          from: sourceSquare as Square,
-          to: targetSquare as Square,
-          color: promotionColor,
-          position,
-        });
-        return false;
-      }
-
-      return onPieceDrop(sourceSquare, targetSquare);
+      return attemptMove(sourceSquare as Square, targetSquare as Square);
     },
-    [findPromotionMove, onPieceDrop, position],
+    [attemptMove, setSelectedSquare],
   );
 
   // Calculate accuracy overlay position.
@@ -420,55 +474,88 @@ export default function ChessBoard({
   }, [lastMove, moveAccuracy, boardOrientation]);
 
   // Chessboard configuration.
-  const chessboardOptions = useMemo(
+  const chessboardOptions = useMemo<ChessboardOptions>(
     () => ({
       dropSquareStyle: {
         boxShadow: "inset 0 0 0 3px var(--primary)",
       },
       position,
       boardOrientation,
-      allowDragging: isDraggable,
+      allowDragging: isDraggable && !activePromotion,
+      ...(touch && {
+        dragActivationDistance: 5,
+        draggingPieceStyle: {
+          transform: "translateY(-40%) scale(1.46)",
+          filter: "drop-shadow(0 6px 4px #0006)",
+        },
+        canDragPiece: ({ piece }) => piece.pieceType[0] === position.split(" ")[1],
+        onPieceDrag: ({ square }) => setSelectedSquare(square as Square),
+        onPieceDragCancel: () => setSelectedSquare(null),
+      }),
 
-      showNotation: true,
-      showAnimations: true,
-      animationDurationInMs: 200,
+      pieces,
+      showNotation: prefs.coordinates,
+      showAnimations:
+        prefs.motion &&
+        (typeof window === "undefined" ||
+          !window.matchMedia("(prefers-reduced-motion: reduce)").matches),
+      animationDurationInMs: preferences?.flags?.includes("Animated boards") ? 370 : touch ? 145 : 200,
 
       onPieceDrop: handlePieceDrop,
       onSquareClick: handleSquareClick,
 
-      arrows: bestMove
-        ? [
-          {
-            startSquare: bestMove.substring(0, 2) as Square,
-            endSquare: bestMove.substring(2, 4) as Square,
-            color: "var(--blue)",
-          },
-        ]
-        : undefined,
+      arrows: [
+        { move: bestMove, color: "var(--blue)" },
+        { move: threatMove, color: "#ef3038" },
+      ].flatMap(({ move, color }) => move ? [{
+        startSquare: move.slice(0, 2) as Square,
+        endSquare: move.slice(2, 4) as Square,
+        color,
+      }] : []),
 
       squareStyles,
 
       boardStyle: {
+        ...surface,
         borderRadius: "8px",
-        overflow: "hidden" as const,
+        overflow: pieceTheme && "staunton" in pieceTheme && pieceTheme.staunton ? "visible" : "hidden",
       },
 
       darkSquareStyle: {
-        backgroundColor: "#B58863",
+        backgroundColor: surface ? "transparent" : colors[1],
+        backgroundImage: chapterTheme?.texture,
       },
 
       lightSquareStyle: {
-        backgroundColor: "#F0D9B5",
+        backgroundColor: surface ? "transparent" : colors[0],
+        backgroundImage: chapterTheme?.texture,
       },
+      darkSquareNotationStyle: { color: colors[0] },
+      lightSquareNotationStyle: { color: colors[1] },
+      ...((chapterTheme || pieceTheme) && {
+        alphaNotationStyle: { fontSize: "clamp(8px, 2.5cqw, 12px)", right: 1, bottom: 0 },
+        numericNotationStyle: { fontSize: "clamp(8px, 2.5cqw, 12px)", left: 1, top: 0 },
+      }),
     }),
     [
       position,
       boardOrientation,
       isDraggable,
+      touch,
+      activePromotion,
+      setSelectedSquare,
       handlePieceDrop,
       handleSquareClick,
       squareStyles,
+      colors,
+      pieces,
+      pieceTheme,
+      chapterTheme,
+      surface,
+      preferences,
+      prefs,
       bestMove,
+      threatMove,
     ],
   );
 
@@ -488,9 +575,11 @@ export default function ChessBoard({
     };
   }, [activePromotion, boardOrientation]);
 
-  return (
+  const board = (
     <div
-      className={`relative @container mx-auto aspect-square w-full max-w-160 rounded-lg ${className}`}
+      data-playable={isDraggable}
+      data-board-state={boardState}
+      className={`neo-board relative @container mx-auto aspect-square w-full max-w-160 rounded-lg ${className}`}
     >
       <Chessboard options={chessboardOptions} />
 
@@ -530,15 +619,16 @@ export default function ChessBoard({
         >
           <div
             onClick={(event) => event.stopPropagation()}
-            className={`absolute flex h-[50%] w-[12.5%] gap-0.5 rounded-xl border border-gold/55 bg-surface-elevated/95 p-1 shadow-[0_14px_34px_rgba(0,0,0,0.7),0_0_24px_color-mix(in_srgb,var(--purple)_22%,transparent)] ${promotionLayout.isTopEdge
-              ? "top-0 flex-col"
-              : "bottom-0 flex-col-reverse"
-              }`}
+            className={`absolute flex h-[50%] w-[12.5%] max-lg:inset-0! max-lg:m-auto max-lg:h-16 max-lg:w-[96%] max-lg:flex-row! gap-0.5 rounded-xl border border-gold/55 bg-surface-elevated/95 p-1 shadow-[0_14px_34px_rgba(0,0,0,0.7),0_0_24px_color-mix(in_srgb,var(--purple)_22%,transparent)] ${
+              promotionLayout.isTopEdge
+                ? "top-0 flex-col"
+                : "bottom-0 flex-col-reverse"
+            }`}
             style={{ left: promotionLayout.left }}
           >
             {PROMOTION_PIECES.map((item) => {
               const PieceGraphic =
-                defaultPieces[`${promotionLayout.color}${item.code}`];
+                pieces[`${promotionLayout.color}${item.code}`];
 
               return (
                 <button
@@ -550,9 +640,7 @@ export default function ChessBoard({
                   className="flex min-h-0 flex-1 cursor-pointer items-center justify-center rounded-lg transition-all hover:bg-gold/20 hover:ring-1 hover:ring-gold/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
                 >
                   {PieceGraphic ? (
-                    <PieceGraphic
-                      svgStyle={{ width: "86%", height: "86%" }}
-                    />
+                    <PieceGraphic svgStyle={{ width: "86%", height: "86%" }} />
                   ) : (
                     <span className="text-sm font-bold text-cream">
                       {item.code}
@@ -566,4 +654,20 @@ export default function ChessBoard({
       )}
     </div>
   );
+  if (captureHistory === false) return board;
+
+  const captures = captureHistory ?? estimateCaptures(position);
+  const estimated = captureHistory === undefined;
+  const turn = position.split(" ")[1];
+  const top = boardOrientation === "white" ? "b" : "w";
+  const bottom = top === "b" ? "w" : "b";
+  return (
+    <>
+      <CapturedPieces pieces={pieces} playerNames={playerNames} onPlayerNameChange={onPlayerNameChange} moves={captures} estimated={estimated} side={top} active={isDraggable && turn === top} />
+      {board}
+      <CapturedPieces pieces={pieces} playerNames={playerNames} onPlayerNameChange={onPlayerNameChange} moves={captures} estimated={estimated} side={bottom} active={isDraggable && turn === bottom} />
+    </>
+  );
 }
+
+export default memo(ChessBoard);

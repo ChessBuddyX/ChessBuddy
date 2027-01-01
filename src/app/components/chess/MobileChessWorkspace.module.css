@@ -1,0 +1,298 @@
+/* The class lives on html only while this mobile workspace is mounted. */
+@media (width < 64rem) {
+  .mobileGame {
+    --game-top: env(safe-area-inset-top);
+    --game-bottom: env(safe-area-inset-bottom);
+    --nav-height: 4rem;
+    --toolbar-height: 68px;
+    --controls-height: 64px;
+    --tools-height: 56px;
+    --buddy-size: clamp(36px, 44px * var(--tot-scale, 1), 48px);
+    --nav-start: max(1rem, env(safe-area-inset-left));
+    --nav-end: max(1rem, env(safe-area-inset-right));
+  }
+  /* Use the same fixed brand and menu as My Games. Only focus mode hides it. */
+  .mobileGame main:has(.viewport) { padding-top: var(--nav-height); }
+  .mobileGame:has(.viewport[data-focus=true]) { --nav-height: 0px; }
+  .mobileGame header:global(.cb-nav) {
+    top: var(--game-top);
+    height: var(--nav-height);
+    padding-inline: var(--nav-start) var(--nav-end);
+  }
+  /* Dock beside the menu and keep even a dragged buddy clear of the tabs. */
+  .mobileGame button:global(.fixed)[popovertarget="tot-chat"] {
+    width: var(--buddy-size);
+    height: var(--buddy-size);
+    z-index: 62;
+  }
+  .mobileGame button[popovertarget="tot-chat"]:not([style*="--tot-x"]) {
+    inset: calc(var(--game-top) + (var(--nav-height) - var(--buddy-size)) / 2)
+      calc(var(--nav-end) + 50px) auto auto;
+  }
+  .mobileGame:has(.viewport[data-focus=true]) button[popovertarget="tot-chat"]:not([style*="--tot-x"]) {
+    inset: calc(var(--game-top) + (var(--toolbar-height) - var(--buddy-size)) / 2) auto auto
+      calc(env(safe-area-inset-left) + 4px);
+  }
+  .mobileGame button[popovertarget="tot-chat"][style*="--tot-y"] {
+    top: min(var(--edge-y) + (100% - 2 * var(--edge-y)) * var(--tot-y),
+      100% - var(--tools-height) - var(--game-bottom) - var(--buddy-size) * (1 - var(--tot-y)));
+  }
+}
+.viewport {
+  width: 100%;
+  height: calc(100dvh - var(--nav-height));
+  padding: var(--game-top) env(safe-area-inset-right) var(--game-bottom) env(safe-area-inset-left);
+  display: flex;
+  flex-direction: column;
+  color: var(--foreground);
+  background: var(--surface);
+  font-variant-numeric: tabular-nums;
+}
+.viewport button { cursor: pointer; touch-action: manipulation; }
+.viewport button:disabled { cursor: default; opacity: .4; }
+.viewport :is(button,[role=slider]):focus-visible { outline: 2px solid var(--purple); outline-offset: -3px; }
+.viewport > .header {
+  flex: none;
+  height: var(--toolbar-height);
+  display: flex;
+  align-items: center;
+  padding: 6px 10px 2px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.viewport[data-focus=true] > .header { padding-left: calc(var(--buddy-size) + 10px); }
+.header > button {
+  flex: none;
+  min-width: 42px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+}
+.header > button[aria-label="Save to My Games"] {
+  position: relative;
+  height: 38px;
+  padding: 4px 6px;
+  font-size: 11px;
+  line-height: 14px;
+  border-radius: 10px;
+}
+/* Keep the full 44px tap target around the smaller button. */
+.header > button[aria-label="Save to My Games"]::after {
+  content: "";
+  position: absolute;
+  inset: -3px 0;
+}
+.header > button:global(.cb-tool) { background: transparent; border: none; box-shadow: none; }
+.header > button[aria-pressed=true] { color: var(--primary); }
+.title { flex: 1; min-width: 0; line-height: 1.35; }
+.title h1,.title p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.title h1 { font-size: 15px; font-weight: 680; }
+.title p { font-size: 12px; color: var(--muted); }
+.title i { display: inline-block; margin-right: 5px; height: 9px; width: 9px; background: #fff; border-radius: 50%; border: 1px solid var(--muted); }
+.title i[data-turn=b] { background: #18121d; }
+.error {
+  padding: 5px 10px;
+  text-align: center;
+  color: var(--negative);
+  background: #ef444415;
+  font-size: 12px;
+  max-height: 48px;
+  overflow: auto;
+}
+
+.space {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto;
+  grid-template-rows: clamp(min(208px, 50%), var(--split,72%), 100% - 154px) 40px minmax(0,1fr);
+  grid-template-areas: "play play" "handle bar" "panel panel";
+}
+.play {
+  grid-area: play;
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  grid-template-rows: minmax(0,1fr) var(--controls-height);
+  background: var(--background);
+}
+.stage {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  container-type: size;
+  place-items: center;
+}
+.frame {
+  --meter: 0px;
+  --capture-height: 28px;
+  width: min(100cqw - 8px, 100cqh - 2 * var(--capture-height) + var(--meter), 640px + var(--meter));
+  display: flex;
+}
+.frame[data-meter=true] { --meter: 36px; }
+.board { flex: 1; min-width: 0; touch-action: none; }
+.frame > [role=meter] { width: var(--meter); margin-block: var(--capture-height); }
+.frame > [role=meter] > span { min-width: 0; padding-inline: 2px; font-size: 10px; }
+.viewport[data-open=false] .frame { --capture-height: clamp(38px, 11cqh, 64px); }
+
+/* Keep the player, grouped captures and total in a single row while studying. */
+.viewport[data-open=true] .board > section > div {
+  padding-inline: 3px;
+  gap: 4px;
+  box-shadow: none;
+  background: transparent;
+}
+.viewport[data-open=true] .board section output { display: block; white-space: nowrap; }
+.viewport[data-open=true] .board section div:has(> span[role=img]) { display: flex; }
+.viewport[data-open=true] .board section span[role=img] svg { width: 15px; }
+@container (width < 355px) {
+  .board section strong + small { display: none; }
+}
+.controls {
+  display: grid;
+  align-items: center;
+  justify-content: center;
+  grid-template-columns: repeat(2,minmax(0,62px)) minmax(72px,120px) repeat(2,minmax(0,62px));
+  gap: 3px;
+  padding: 0 5px 6px;
+}
+.controls button {
+  display: grid;
+  place-items: center;
+  height: 42px;
+  border-radius: 10px;
+  color: var(--muted);
+}
+.controls svg { width: 18px; }
+.controls button:nth-child(even) { background: var(--surface-elevated); color: var(--foreground); }
+.controls .current { font-size: 13px; font-weight: 650; color: var(--primary); white-space: nowrap; }
+
+.handle {
+  grid-area: handle;
+  display: grid;
+  place-items: center;
+  cursor: row-resize;
+  touch-action: none;
+  user-select: none;
+  background: linear-gradient(var(--border),var(--border)) center / 100% 1px no-repeat;
+}
+.handle svg {
+  width: 50px;
+  height: 22px;
+  background: var(--surface-elevated);
+  border-radius: 7px;
+  color: var(--purple);
+}
+.handle:active svg { color: var(--primary-foreground); background: var(--primary); }
+.bar {
+  grid-area: bar;
+  display: flex;
+  align-items: center;
+  padding-inline: 6px;
+  color: var(--purple);
+  font-size: 13px;
+}
+.bar b { display: none; margin-right: auto; color: var(--foreground); }
+.bar button { display: grid; place-items: center; min-width: 40px; height: 100%; padding-inline: 6px; }
+.panel {
+  grid-area: panel;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  overflow-wrap: anywhere;
+}
+.panel[data-tool=moves] { overflow: hidden; }
+.hint { color: var(--muted); padding: 12px; font-size: 13px; line-height: 1.55; max-width: 56ch; }
+.avatar { padding: 6px 12px 0; }
+.avatar > button { min-height: 40px; }
+.avatar > section { margin-top: 6px; }
+.panel[data-tool=coach] > div:last-child { padding: 8px 12px; gap: 10px; }
+.panel[data-tool=analysis] > div:last-child > div:first-child { padding: 6px 12px; }
+
+.tools {
+  flex: none;
+  width: 100%;
+  height: var(--tools-height);
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0,1fr);
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+.tools button {
+  display: flex;
+  min-width: 0;
+  padding: 0;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 3px;
+  color: var(--muted);
+  font-size: clamp(10px,3.1vw,13px);
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.tools button[aria-expanded=true] {
+  color: var(--primary);
+  box-shadow: inset 0 2px var(--primary);
+  background: color-mix(in srgb,var(--primary) 6%,transparent);
+}
+@media (width < 360px) {
+  .viewport > .header { padding-inline: 8px; }
+  .header:has([aria-label="Edit board"]) > button:not([aria-label="Save to My Games"]) {
+    min-width: 35px;
+    width: 35px;
+  }
+  .header:has([aria-label="Edit board"]) .title h1 { font-size: 13px; }
+  .header:has([aria-label="Edit board"]) > button[aria-label="Save to My Games"] { padding-inline: 5px; font-size: 11px; }
+  .title p { font-size: 11px; }
+  .header > button:last-child { padding-inline: 5px; }
+  .header > button { min-width: 40px; }
+}
+@media (height < 700px) {
+  .mobileGame { --nav-height: 52px; --toolbar-height: 60px; --controls-height: 58px; --tools-height: 48px; }
+  .space { grid-template-rows: clamp(min(208px,50%),var(--split,72%),100% - 128px) 36px minmax(0,1fr); }
+}
+@media (orientation: landscape) {
+  .space {
+    grid-template-columns: clamp(min(245px,40%),var(--split,55%),100% - 295px) 28px minmax(0,1fr);
+    grid-template-rows: 38px minmax(0,1fr);
+    grid-template-areas: "play handle bar" "play handle panel";
+  }
+  .handle { cursor: col-resize; background-size: 1px 100%; }
+  .handle svg { rotate: 90deg; }
+  .bar b { display: block; }
+  .viewport[data-open=false] .frame { --capture-height: 26px; }
+}
+/* Share one row on short, wide screens, between the brand and menu. */
+@media (orientation: landscape) and (width >= 640px) and (height <= 500px) {
+  .viewport[data-focus=false] > .header {
+    position: fixed;
+    z-index: 61;
+    top: var(--game-top);
+    left: calc(var(--nav-start) + 9rem);
+    right: calc(var(--nav-end) + 50px + var(--buddy-size));
+    height: var(--nav-height);
+    padding-block: 0;
+    border: none;
+  }
+}
+/* A vertical move pad frees the full height for the board on wide phones. */
+@media (orientation: landscape) and (width >= 540px) and (height <= 500px) {
+  .play { grid-template-columns: minmax(0,1fr) clamp(56px, 9vw, 72px); grid-template-rows: minmax(0,1fr); }
+  .controls { grid-template-columns: minmax(0,1fr); grid-template-rows: repeat(5,minmax(0,1fr)); padding: 4px 4px 10px; }
+  .controls button { height: 100%; }
+  .controls .current { font-size: 12px; white-space: normal; }
+}
+/* Hide the player rows only when the board would otherwise fall below 160px.
+   Cap its size here so dragging the handle never makes the board jump. */
+@container (height < 216px) {
+  .viewport .stage .frame { --capture-height: 0px; width: min(100cqw - 8px, min(160px,100cqh) + var(--meter)); }
+  .stage .board > section { display: none; }
+}
+.viewport[data-open=false] .space { grid-template: "play" minmax(0,1fr) / minmax(0,1fr); }
+.viewport[data-open=false] :is(.bar,.handle) { display: none; }
+.viewport[data-expanded=true] .space { grid-template: "bar" 40px "panel" minmax(0,1fr) / minmax(0,1fr); }
+.viewport[data-expanded=true] :is(.play,.handle) { display: none; }
+.viewport[data-expanded=true] .bar { padding-left: 14px; }
+.viewport[data-expanded=true] .bar b { display: block; }

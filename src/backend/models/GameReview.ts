@@ -19,10 +19,17 @@ import type {
 import type {
   TacticalPlayEvent,
   TacticalEventType,
+  SpaceControlAnalysis,
+  DevelopmentAnalysis,
+  SpaceControlEvidence,
+SpaceControlPiecePair,
+  SpaceControlSnapshot,
+  DevelopmentSnapshot,
 } from "@/types/game-review";
 import {
   CLASSIFICATIONS,
   PHASES,
+  MOTIF_LABELS,
   PAWN_STRUCTURE_FEATURES,
 } from "@/types/game-review";
 
@@ -178,6 +185,25 @@ const pieceActivityAnalysisSchema = new Schema<PieceActivityAnalysis>(
 
 const tacticalPlayEventSchema = new Schema<TacticalPlayEvent>(
   {
+    motifs: {
+      type: [new Schema({
+        kind: { type: String, required: true, enum: Object.keys(MOTIF_LABELS) },
+        line: { type: String, required: true, enum: ["best", "played", "reply"] },
+        squares: [{ type: String, match: /^[a-h][1-8]$/ }],
+        explanation: { type: String, required: true, maxlength: 500 },
+      }, { _id: false })],
+      default: undefined,
+    },
+    nodeId: {
+      type: String,
+      required: true,
+    },
+
+    fen: {
+      type: String,
+      required: true,
+    },
+
     ply: {
       type: Number,
       required: true,
@@ -208,12 +234,6 @@ const tacticalPlayEventSchema = new Schema<TacticalPlayEvent>(
       max: 100,
     },
 
-    weight: {
-      type: Number,
-      required: true,
-      min: 0,
-    },
-
     bestMoveUci: {
       type: String,
       required: true,
@@ -224,10 +244,41 @@ const tacticalPlayEventSchema = new Schema<TacticalPlayEvent>(
       required: true,
     },
 
+    bestLineUci: {
+      type: [String],
+      default: [],
+    },
+
+    playedLineUci: {
+      type: [String],
+      default: [],
+    },
+
+    bestExpectedPoints: {
+      type: Number,
+      required: true,
+      min: 0,
+      max: 1,
+    },
+
+    playedExpectedPoints: {
+      type: Number,
+      required: true,
+      min: 0,
+      max: 1,
+    },
+
     evaluationLoss: {
       type: Number,
       required: true,
       min: 0,
+      max: 1,
+    },
+
+    missedOpportunity: { type: Boolean, required: true },
+    playedBestMove: {
+      type: Boolean,
+      required: true,
     },
 
     description: {
@@ -238,7 +289,7 @@ const tacticalPlayEventSchema = new Schema<TacticalPlayEvent>(
   },
   {
     _id: false,
-  }
+  },
 );
 
 const tacticalPlayAnalysisSchema =
@@ -437,6 +488,267 @@ const gameMetricAnalysisSchema = new Schema<GameMetricAnalysis>(
   }
 );
 
+
+
+
+const spaceControlPiecePairSchema =
+  new Schema<SpaceControlPiecePair>(
+    {
+      firstSquare: {
+        type: String,
+        required: true,
+      },
+      secondSquare: {
+        type: String,
+        required: true,
+      },
+    },
+    { _id: false },
+  );
+
+const spaceControlEvidenceSchema =
+  new Schema<SpaceControlEvidence>(
+    {
+      controlledSquares: {
+        type: [String],
+        default: [],
+      },
+      stableSquares: {
+        type: [String],
+        default: [],
+      },
+      contestedSquares: {
+        type: [String],
+        default: [],
+      },
+      unstableFriendlyPieces: {
+        type: [String],
+        default: [],
+      },
+      defendedFriendlyPieces: {
+        type: [String],
+        default: [],
+      },
+      attackedFriendlyPieces: {
+        type: [String],
+        default: [],
+      },
+      connectedPiecePairs: {
+        type: [spaceControlPiecePairSchema],
+        default: [],
+      },
+      isolatedPieces: {
+        type: [String],
+        default: [],
+      },
+      advancedPawns: {
+        type: [String],
+        default: [],
+      },
+      supportedAdvancedPawns: {
+        type: [String],
+        default: [],
+      },
+      unsupportedAdvancedPawns: {
+        type: [String],
+        default: [],
+      },
+      passedPawns: {
+        type: [String],
+        default: [],
+      },
+      pressuredOpponentPieces: {
+        type: [String],
+        default: [],
+      },
+    },
+    { _id: false },
+  );
+
+const spaceControlSnapshotSchema =
+  new Schema<SpaceControlSnapshot>(
+    {
+      nodeId: {
+        type: String,
+        required: true,
+      },
+      ply: {
+        type: Number,
+        required: true,
+        min: 0,
+      },
+      fen: {
+        type: String,
+        required: true,
+      },
+      score: {
+        type: Number,
+        required: true,
+        min: 0,
+        max: 100,
+      },
+      centralControl: {
+        type: Number,
+        required: true,
+        min: 0,
+        max: 100,
+      },
+      territoryControl: {
+        type: Number,
+        required: true,
+        min: 0,
+        max: 100,
+      },
+      pawnSpace: {
+        type: Number,
+        required: true,
+        min: 0,
+        max: 100,
+      },
+      opponentRestriction: {
+        type: Number,
+        required: true,
+        min: 0,
+        max: 100,
+      },
+      evidence: {
+        type: spaceControlEvidenceSchema,
+        required: true,
+      },
+    },
+    { _id: false },
+  );
+
+const spaceControlAnalysisSchema =
+  new Schema<SpaceControlAnalysis>(
+    {
+      score: {
+        type: Number,
+        required: true,
+        min: 0,
+        max: 100,
+      },
+      centralControl: {
+        type: Number,
+        required: true,
+        min: 0,
+        max: 100,
+      },
+      territoryControl: {
+        type: Number,
+        required: true,
+        min: 0,
+        max: 100,
+      },
+      pawnSpace: {
+        type: Number,
+        required: true,
+        min: 0,
+        max: 100,
+      },
+      opponentRestriction: {
+        type: Number,
+        required: true,
+        min: 0,
+        max: 100,
+      },
+      sampledPositions: {
+        type: Number,
+        required: true,
+        min: 0,
+      },
+      timeline: {
+        type: [spaceControlSnapshotSchema],
+        default: [],
+      },
+    },
+    { _id: false },
+  );
+const developmentHighlightedSquaresSchema = new Schema(
+  {
+    minorDevelopment: {
+      type: [String],
+      default: [],
+    },
+    kingSafety: {
+      type: [String],
+      default: [],
+    },
+    rookActivity: {
+      type: [String],
+      default: [],
+    },
+    queenActivity: {
+      type: [String],
+      default: [],
+    },
+    moveEfficiency: {
+      type: [String],
+      default: [],
+    },
+  },
+  { _id: false },
+);
+
+
+const developmentSnapshotSchema = new Schema<DevelopmentSnapshot>(
+  {
+    nodeId: { type: String, required: true },
+    ply: { type: Number, required: true, min: 0 },
+    fen: { type: String, required: true },
+
+    score: { type: Number, required: true, min: 0, max: 100 },
+
+    minorDevelopment: { type: Number, required: true, min: 0, max: 100 },
+    kingSafety: { type: Number, required: true, min: 0, max: 100 },
+    rookActivity: { type: Number, required: true, min: 0, max: 100 },
+    queenActivity: { type: Number, required: true, min: 0, max: 100 },
+    moveEfficiency: { type: Number, required: true, min: 0, max: 100 },
+
+    minorPiecesDeveloped: { type: Number, required: true, min: 0 },
+    minorPiecesAvailable: { type: Number, required: true, min: 0 },
+
+    castled: { type: Boolean, required: true },
+    rooksConnected: { type: Boolean, required: true },
+    queenDeveloped: { type: Boolean, required: true },
+    repeatedPieceMoves: { type: Number, required: true, min: 0 },
+
+    highlightedSquares: { type: [String], default: [] },
+    highlightedSquaresByMetric: {
+  type: developmentHighlightedSquaresSchema,
+  required: true,
+  default: () => ({}),
+},
+    explanation: { type: String, required: true },
+  },
+  { _id: false },
+);
+
+const developmentAnalysisSchema = new Schema<DevelopmentAnalysis>(
+  {
+    score: { type: Number, required: true, min: 0, max: 100 },
+    sampledPositions: { type: Number, required: true, min: 0 },
+    completed: { type: Boolean, required: true },
+    completionPly: { type: Number, default: null, min: 0 },
+
+    minorDevelopment: { type: Number, required: true, min: 0, max: 100 },
+    kingSafety: { type: Number, required: true, min: 0, max: 100 },
+    rookActivity: { type: Number, required: true, min: 0, max: 100 },
+    queenActivity: { type: Number, required: true, min: 0, max: 100 },
+    moveEfficiency: { type: Number, required: true, min: 0, max: 100 },
+
+    minorPiecesDeveloped: { type: Number, required: true, min: 0 },
+    minorPiecesAvailable: { type: Number, required: true, min: 0 },
+
+    castled: { type: Boolean, required: true },
+    rooksConnected: { type: Boolean, required: true },
+    queenDeveloped: { type: Boolean, required: true },
+    repeatedPieceMoves: { type: Number, required: true, min: 0 },
+
+    timeline: { type: [developmentSnapshotSchema], default: [] },
+  },
+  { _id: false },
+);
 // Complete analysis breakdown for one player
 
 const gameAnalysisBreakdownSchema = new Schema(
@@ -472,13 +784,50 @@ const gameAnalysisBreakdownSchema = new Schema(
     },
 
     spaceControl: {
-      type: gameMetricAnalysisSchema,
+      type: spaceControlAnalysisSchema,
       default: () => ({}),
     },
 
     development: {
-      type: gameMetricAnalysisSchema,
+      type: developmentAnalysisSchema,
       default: () => ({}),
+    },
+  },
+  {
+    _id: false,
+  }
+);
+
+// --------------------------------------------------
+// FINAL AI REPORT
+// --------------------------------------------------
+
+const aiReportSchema = new Schema<GameAIReport>(
+  {
+    summary: {
+      type: String,
+      required: true,
+      maxlength: 2000,
+    },
+
+    strengths: {
+      type: [String],
+      default: [],
+    },
+
+    weaknesses: {
+      type: [String],
+      default: [],
+    },
+
+    recommendations: {
+      type: [String],
+      default: [],
+    },
+
+    generatedAt: {
+      type: Date,
+      required: true,
     },
   },
   {
@@ -492,6 +841,7 @@ const gameAnalysisBreakdownSchema = new Schema(
 
 const playerReviewSchema = new Schema<PlayerReview>(
   {
+    aiReport: { type: aiReportSchema, default: undefined },
     accuracy: {
       type: Number,
       default: 0,
@@ -548,6 +898,11 @@ const moveReviewSchema = new Schema<GameReviewMove>(
       required: true,
     },
 
+    alternativeLoss: { type: Number, min: 0, max: 1 },
+    puzzleChecks: {
+      type: [new Schema({ move: String, score: Number, alternative: String, second: Number }, { _id: false })],
+      default: undefined,
+    },
     mistakeExplanation: {
       type: String,
       maxlength: 1000,
@@ -707,48 +1062,15 @@ const criticalMomentSchema = new Schema<CriticalMoment>(
 );
 
 // --------------------------------------------------
-// FINAL AI REPORT
-// --------------------------------------------------
-
-const aiReportSchema = new Schema<GameAIReport>(
-  {
-    summary: {
-      type: String,
-      required: true,
-      maxlength: 2000,
-    },
-
-    strengths: {
-      type: [String],
-      default: [],
-    },
-
-    weaknesses: {
-      type: [String],
-      default: [],
-    },
-
-    recommendations: {
-      type: [String],
-      default: [],
-    },
-
-    generatedAt: {
-      type: Date,
-      required: true,
-    },
-  },
-  {
-    _id: false,
-  }
-);
-
-// --------------------------------------------------
 // MAIN GAME REVIEW
 // --------------------------------------------------
 
 const gameReviewSchema = new Schema<GameReview>(
   {
+    playerColor: { type: String, enum: ["white", "black", "study"] },
+    reviewedAt: Date,
+    breakdownLocked: Boolean,
+    openingName: String,
     gameId: {
       type: Schema.Types.ObjectId,
       ref: "Game",
@@ -867,10 +1189,19 @@ gameReviewSchema.index({
   userId: 1,
   updatedAt: -1,
 });
+gameReviewSchema.index({ userId: 1, reviewedAt: -1 });
 
 // --------------------------------------------------
 // MODEL
 // --------------------------------------------------
+
+// Dev reloads can leave an earlier compiled schema in Mongoose. Strict
+// updates through that model silently discard the new training fields.
+const cachedReview = models.GameReview?.schema;
+if (cachedReview && ["playerColor", "reviewedAt", "breakdownLocked", "openingName", "moves.puzzleChecks", "white.analysis.tacticalPlay.events.motifs"]
+  .some((path) => !cachedReview.path(path))) {
+  mongoose.deleteModel("GameReview");
+}
 
 const GameReview =
   (models.GameReview as mongoose.Model<GameReview>) ||

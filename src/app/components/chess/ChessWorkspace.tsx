@@ -1,14 +1,31 @@
 "use client";
 
+import { detectSide, useChessComName } from "@/app/chessProfiles";
+import { Allowance, useAccess } from "@/app/AccessSession";
 import AIAvatar from "@/app/components/ai/AIAvatar";
 import ChessBoard from "@/app/components/chess/ChessBoard";
+import CoachNotes from "./CoachNotes";
+import CopyFen from "./CopyFen";
+import { Locked, SampleRows, useGuest } from "../guest/GuestProvider";
+import { downloadPgn } from "./downloadPgn";
+import SaveAnalysis from "./SaveAnalysis";
+import PositionEditor from "./PositionEditor";
+import { palettes } from "../../themes";
+import { DEFAULT_POSITION } from "chess.js";
 import MoveHistory from "@/app/components/chess/MoveHistory";
-import axios from "axios";
+import sidebar from "./WorkspaceSidebar.module.css";
+import frame from "./BoardFrame.module.css";
+import MobileChessWorkspace, { type SidebarTab } from "./MobileChessWorkspace";
+import { useMediaQuery } from "@/app/hooks/useMediaQuery";
+import { api } from "@/app/apiClient";
 import Link from "next/link";
+import ReviewResults from "../review/ReviewResults";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
+  appendLine,
+  createInitialState,
   useChessGame,
   type SavedGameData,
 } from "@/app/hooks/chess/useChessGame";
@@ -16,18 +33,20 @@ import {
 import type { AvatarCommentary } from "@/backend/ai/validation/avatarCommentary-validation";
 
 import useChessEngine from "@/app/hooks/chess/useChessEngine";
+import { useThreatMove } from "@/app/hooks/chess/useThreatMove";
 import { useGameAutosave } from "@/app/hooks/chess/useGameAutosave";
 import { useGameReview } from "@/app/hooks/review/useGameReview";
 import { useGameReviewAnalysis } from "@/app/hooks/review/useGameReviewAnalysis";
+import { reviewName } from "@/backend/lib/game-review/config";
+import ReviewOptions from "@/app/components/review/ReviewOptions";
+import ReviewPractice from "@/app/components/review/ReviewPractice";
 
 import {
   useMoveClassification,
   type Classification,
 } from "@/app/hooks/chess/useMoveClassification";
 
-import EvaluationGraph, {
-  REVIEW_CLASSIFICATION_COLORS,
-} from "@/app/components/review/EvaluationGraph";
+
 import EngineLines from "../Engine/EngineLines";
 import EvalBar from "../Engine/EvalBar";
 import OpeningExplorer from "../opening/OpeningExplorer";
@@ -37,20 +56,18 @@ import type { MoveExplanationResult } from "@/backend/ai/validation/moveExplanat
 import requestMoveExplanation from "@/backend/ai/requestMoveExplanation";
 
 import {
-  AlertCircle,
-  ArrowRight,
-  BookOpen,
-  Brain,
+  ClipboardCheck,
+  ArrowUpDown,
+  Speech,
+  Maximize2,
+  Minimize2,
   ChartNoAxesCombined,
-  ChevronDown,
   Compass,
   Cpu,
-  Lightbulb,
   LoaderCircle,
-  RefreshCw,
-  Sparkles,
   X,
 } from "lucide-react";
+import { BoardSettings, mobilePalettes, useBoardPreferences } from "./BoardSettings";
 import { useSearchParams } from "next/navigation";
 // --------------------------------------------------
 // TYPES
@@ -61,16 +78,22 @@ interface ChessWorkspaceProps {
 }
 
 interface LoadedGame extends SavedGameData {
+  source?: import("@/types/chess/game").GameSource;
+  metadata?: import("@/types/chess/game").GameMetadata;
+  playerColor?: "white" | "black";
   _id: string;
   title: string;
   __v: number;
 }
 
-interface WorkspaceGameProps {
-  game: LoadedGame;
-}
+const unnamedPlayers: NonNullable<LoadedGame["metadata"]> = {};
 
-type SidebarTab = "analysis" | "coach" | "explore" | "review";
+interface WorkspaceGameProps {
+  game?: LoadedGame;
+  initialFen?: string;
+  setupMove?: string;
+  orientation?: "white" | "black";
+}
 
 const ACCURACY_LABELS: Record<
   Classification,
@@ -112,16 +135,18 @@ function AnalysisToggle({
       aria-label="Toggle engine analysis"
       title={enabled ? "Turn analysis off" : "Turn analysis on"}
       onClick={onChange}
-      className={`inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border transition-all duration-200 ${enabled
+      className={`relative inline-flex h-5 w-9 shrink-0 max-lg:after:absolute max-lg:after:-inset-y-3 max-lg:after:-inset-x-1 cursor-pointer items-center rounded-full border transition-all duration-200 ${
+        enabled
           ? "border-gold/60 bg-gold/20 shadow-[0_0_10px_rgba(250,204,21,0.2)]"
           : "border-border bg-background hover:border-purple/50"
-        }`}
+      }`}
     >
       <span
-        className={`size-3.5 rounded-full transition-transform duration-200 ${enabled
+        className={`size-3.5 rounded-full transition-transform duration-200 ${
+          enabled
             ? "translate-x-4 bg-gold shadow-[0_0_8px_var(--gold)]"
             : "translate-x-0.5 bg-muted"
-          }`}
+        }`}
       />
     </button>
   );
@@ -147,13 +172,10 @@ function SidebarTabButton({
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`flex min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-1 border-b-2 px-1.5 py-2.5 text-[11px] font-semibold transition-colors ${active
-          ? "border-gold bg-background/60 text-gold"
-          : "border-transparent text-muted hover:bg-background/40 hover:text-foreground"
-        }`}
+      className={sidebar.tab}
     >
       <span className="text-lg">{icon}</span>
-      <span className="truncate">{label}</span>
+      <span className="max-w-full">{label}</span>
     </button>
   );
 }
@@ -162,20 +184,64 @@ function SidebarTabButton({
 // WORKSPACE GAME
 // ==================================================
 
-function WorkspaceGame({ game }: WorkspaceGameProps) {
-  const [boardOrientation, setBoardOrientation] = useState<"white" | "black">(
-    "white",
-  );
+export function WorkspaceGame({ game, initialFen, setupMove, orientation }: WorkspaceGameProps) {
+  const { guest, prompt } = useGuest();
+  const isAnalysis = !game;
+  const title = game?.title ?? "Analysis";
+  const [names, setNames] = useState({ white: "", black: "" });
+  const renamePlayer = useCallback((side: "white" | "black", name: string) => {
+    setNames(previous => previous[side] === name ? previous : { ...previous, [side]: name });
+  }, []);
+  const profileName = useChessComName();
+  const detectedSide = detectSide(game, profileName);
+  const [manualOrientation, setBoardOrientation] = useState<"white" | "black">();
+  const boardOrientation = manualOrientation ?? detectedSide ?? orientation ?? "white";
 
-  const [activeTab, setActiveTab] = useState<SidebarTab>("analysis");
-  const [showAnalysis, setShowAnalysis] = useState(false);
+  const searchParams = useSearchParams();
+  const tab = searchParams.get("tab");
+  const activeTab: SidebarTab = (game && tab === "review") || tab === "coach" || tab === "explore" ? tab : "analysis";
+  const panelRef = useRef<HTMLDivElement>(null);
+  function setActiveTab(value: SidebarTab) {
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", value);
+    window.history.replaceState(null, "", url);
+    if (panelRef.current) panelRef.current.scrollTop = 0;
+  }
+  const [showAnalysis, setShowAnalysis] = useState(isAnalysis);
+  const mobile = useMediaQuery("(width < 64rem)");
+  const [prefs, changePrefs] = useBoardPreferences(mobile);
+  const [focus, setFocus] = useState(false);
+  useEffect(() => {
+    if (!focus) return;
+    const exit = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !document.querySelector("dialog[open]"))
+        setFocus(false);
+    };
+    document.addEventListener("keydown", exit);
+    return () => document.removeEventListener("keydown", exit);
+  }, [focus]);
   const [showAvatar, setShowAvatar] = useState(false);
-  const [isHistoryCollapsed, setIsHistoryCollapsed] = useState(false);
+  const normalHistory = useState(false);
+  const reviewHistory = useState(true);
+  const [isHistoryCollapsed, setIsHistoryCollapsed] = activeTab === "review" ? reviewHistory : normalHistory;
 
   // --------------------------------------------------
   // CHESS GAME
   // --------------------------------------------------
 
+  const [initialAnalysis] = useState(() => {
+    if (!initialFen) return;
+    const root = createInitialState(initialFen);
+    if (!setupMove) return root;
+    try {
+      const line = appendLine(root, [setupMove], 1);
+      if (line) return { ...line.state, currentNodeId: "root" };
+    } catch {
+      // A malformed move in a shared URL should not discard a valid position.
+    }
+    return root;
+  });
+  const chess = useChessGame(game ?? initialAnalysis);
   const {
     fen,
     turn,
@@ -188,14 +254,13 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
     goToNode,
     goToFirstMove,
     goToPreviousMove,
-    goToNextMove,
     goToLastMove,
     canGoBack,
     canGoForward,
-  } = useChessGame(game);
+  } = chess;
 
-  const searchParams = useSearchParams();
-  const requestedNodeId = searchParams.get("nodeId");
+  const requestedNodeId = game ? searchParams.get("nodeId") : null;
+  const openingLabel = opening?.name ?? (nodes.root.fen === DEFAULT_POSITION ? "Starting Position" : "Custom position");
 
   const handledNodeRequestRef = useRef<string | null>(null);
 
@@ -213,29 +278,33 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
     goToNode(requestedNodeId);
   }, [requestedNodeId, nodes, goToNode]);
 
-  // Keep the latest selected node available to async callbacks.
-  const currentNodeIdRef = useRef(currentNodeId);
+  // Imported games can reuse node IDs from the previous analysis.
+  const explanationKey = JSON.stringify([currentNodeId, currentNode.move?.before, fen]);
+  const explanationKeyRef = useRef(explanationKey);
 
   useEffect(() => {
-    currentNodeIdRef.current = currentNodeId;
-  }, [currentNodeId]);
+    explanationKeyRef.current = explanationKey;
+  }, [explanationKey]);
 
   // --------------------------------------------------
   // GAME REVIEW
   // --------------------------------------------------
 
   const gameReview = useGameReview({
-    gameId: game._id,
+    gameId: game?._id ?? null,
     nodes,
   });
 
+  const access = useAccess();
+  const remainingReviews = access?.remaining?.reviews;
   const reviewAnalysis = useGameReviewAnalysis({
-    gameId: game._id,
+    gameId: game?._id ?? null,
     nodes,
-    enabled: gameReview.needsAnalysis,
+    enabled: gameReview.needsAnalysis || gameReview.isReady,
   });
 
   const { refreshReview } = gameReview;
+  const [practiceFeedback, setPracticeFeedback] = useState("");
 
   const reviewGraphMoves = useMemo(() => {
     if (!gameReview.review) return [];
@@ -251,13 +320,16 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
       cursor = nodes[cursor.mainChildId];
     }
 
-    return gameReview.review.moves.map((move) => ({
-      ...move,
-      nodeId:
-        move.nodeId && nodes[move.nodeId]
-          ? move.nodeId
-          : (mainlineNodeIds[move.ply - 1] ?? ""),
-    }));
+    return gameReview.review.moves.map(move => {
+      const nodeId = move.nodeId && nodes[move.nodeId] ? move.nodeId : mainlineNodeIds[move.ply - 1] ?? "";
+      const played = nodes[nodeId]?.move;
+      const white = played ? played.color === "w" : move.ply % 2 === 1;
+      const number = played?.before?.split(" ")[5] || Math.ceil(move.ply / 2);
+      return { ...move, nodeId, before: played?.before,
+        side: white ? "white" as const : "black" as const,
+        notation: number + (white ? ". " : "… ") + (played?.san ?? ""),
+      };
+    });
   }, [gameReview.review, nodes]);
 
   useEffect(() => {
@@ -273,12 +345,12 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
   // --------------------------------------------------
 
   const { status, saveNow, retrySave, canRetry } = useGameAutosave({
-    gameId: game._id,
-    initialVersion: game.__v,
+    gameId: game?._id ?? null,
+    initialVersion: game?.__v ?? 0,
     nodes,
     currentNodeId,
     forwardNodeIds,
-    title: game.title,
+    title,
     autoSave: false,
   });
 
@@ -296,9 +368,11 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
   } = useChessEngine({
     fen,
     turn,
+    multiPV: isAnalysis ? prefs.lineCount : 5,
   });
 
   const bestMove = topMoves[0]?.move;
+  const threatMove = useThreatMove(fen, isAnalysis && showAnalysis && prefs.threatArrow);
 
   const engineAnalysis = useMemo(
     () => ({
@@ -334,6 +408,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
   const classificationEngine = useChessEngine({
     fen: previousFen ?? fen,
     turn: moverColor ?? turn,
+    enabled: !!previousFen,
   });
 
   const classificationMoves = classificationEngine.topMoves.map((move) => ({
@@ -343,7 +418,16 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
     pv: move.pv.split(" "),
   }));
 
+  const isAfterEngineReady =
+    depth >= 10 || isAfterEngineComplete || Boolean(possibleMate);
+
+  const isBeforeEngineReady =
+    classificationEngine.depth >= 10 ||
+    classificationEngine.isComplete ||
+    Boolean(classificationEngine.possibleMate);
+
   const moveAccuracy = useMoveClassification({
+    isEngineComplete: isBeforeEngineReady && isAfterEngineReady,
     fen: previousFen ?? fen,
     playedMove,
     color: moverColor ?? turn,
@@ -356,14 +440,6 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
     afterMate: possibleMate ? Number(possibleMate) : null,
     scorePerspective: "white",
   });
-
-  const isAfterEngineReady =
-    depth >= 10 || isAfterEngineComplete || Boolean(possibleMate);
-
-  const isBeforeEngineReady =
-    classificationEngine.depth >= 10 ||
-    classificationEngine.isComplete ||
-    Boolean(classificationEngine.possibleMate);
 
   const chessMoveAccuracy = moveAccuracy
     ? ACCURACY_LABELS[moveAccuracy]
@@ -403,14 +479,14 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
   // First look in the cache.
   // If the move has not been cached, use the current state.
   const explanation =
-    explanationState?.nodeId === currentNodeId
+    explanationState?.nodeId === explanationKey
       ? explanationState.explanation
       : null;
 
   const explanationError =
-    explanationState?.nodeId === currentNodeId ? explanationState.error : null;
+    explanationState?.nodeId === explanationKey ? explanationState.error : null;
 
-  const explaining = explainingNodeId === currentNodeId;
+  const explaining = explainingNodeId === explanationKey;
 
   // --------------------------------------------------
   // AVATAR COMMENTARY
@@ -431,7 +507,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
         return;
       }
 
-      const requestedNodeId = currentNodeId;
+      const requestedNodeId = explanationKey;
 
       // Don't generate another request while one is running.
       if (explanationRequests.current.has(requestedNodeId)) {
@@ -481,7 +557,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
 
         // Only update the visible state if this is still
         // the currently selected move.
-        if (currentNodeIdRef.current === requestedNodeId) {
+        if (explanationKeyRef.current === requestedNodeId) {
           setExplanationState({
             nodeId: requestedNodeId,
             explanation: result,
@@ -489,7 +565,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
           });
         }
       } catch (error) {
-        if (currentNodeIdRef.current === requestedNodeId) {
+        if (explanationKeyRef.current === requestedNodeId) {
           setExplanationState({
             nodeId: requestedNodeId,
             explanation: null,
@@ -507,7 +583,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
         );
       }
     },
-    [currentNodeId, currentNode, parentNode, engineAnalysis, moveAccuracy],
+    [explanationKey, currentNode, parentNode, engineAnalysis, moveAccuracy],
   );
 
   // Manual button handler.
@@ -525,7 +601,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
   // --------------------------------------------------
 
   useEffect(() => {
-    if (!showAnalysis && !showAvatar) return;
+    if (isAnalysis || (!showAvatar && !showAnalysis)) return;
 
     if (!currentNode.move || !parentNode) return;
 
@@ -536,16 +612,17 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
     if (!isBeforeEngineReady) return;
 
     // Don't request if this move already has a cached result.
-    if (explanationCache.current.has(currentNodeId)) return;
+    if (explanationCache.current.has(explanationKey)) return;
 
     // Don't request if the move already has an active request.
-    if (explanationRequests.current.has(currentNodeId)) return;
+    if (explanationRequests.current.has(explanationKey)) return;
 
     void loadMoveExplanation();
   }, [
+    isAnalysis,
     showAnalysis,
     showAvatar,
-    currentNodeId,
+    explanationKey,
     currentNode.move,
     parentNode,
     previousFen,
@@ -559,7 +636,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
   // SAVE STATUS
   // --------------------------------------------------
 
-  const saveStatus = {
+  const saveStatus = isAnalysis ? "" : {
     initializing: "Loading game...",
     unsaved: "Unsaved changes",
     saving: "Saving...",
@@ -574,139 +651,474 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
   // RENDER
   // --------------------------------------------------
 
+  const retry = status === "error" && canRetry;
+  const mobileSaveLabel = {
+    initializing: "Loading",
+    saved: "Saved",
+    unsaved: "Save",
+    saving: "Saving...",
+    error: retry ? "Retry" : "Save",
+    conflict: "Conflict",
+  }[status];
+  const saveButton = isAnalysis ? (
+    <SaveAnalysis analysis={{ nodes, currentNodeId, forwardNodeIds, metadata: names }} />
+  ) : (
+    <button
+      type="button"
+      aria-label={mobile ? `Save game. ${saveStatus}` : undefined}
+      disabled={!canSave}
+      onClick={retry ? retrySave : () => void saveNow()}
+      className="cursor-pointer whitespace-nowrap rounded-lg bg-primary px-2.5 text-xs font-semibold text-primary-foreground transition-opacity enabled:hover:opacity-90 disabled:cursor-not-allowed max-lg:disabled:bg-surface-elevated max-lg:disabled:text-muted lg:rounded-xl lg:px-3.5 lg:py-1.5 lg:disabled:opacity-50"
+    >
+      {mobile ? mobileSaveLabel : retry ? "Retry Save" : status === "saving" ? "Saving..." : "Save Game"}
+    </button>
+  );
+  const flipBoard = () => setBoardOrientation(boardOrientation === "white" ? "black" : "white");
+  const boardActions = (
+    <>
+      {isAnalysis && (
+        <PositionEditor fen={fen} orientation={boardOrientation}
+          colors={(mobile ? mobilePalettes : palettes)[prefs.palette]}
+          hasMoves={!!nodes.root.childrenIds.length}
+          load={(state, players) => {
+            chess.loadGame(state);
+            if (players) setNames(players);
+            setIsHistoryCollapsed(false);
+          }} />
+      )}
+      <BoardSettings value={prefs} update={changePrefs} mobile={mobile} analysis={isAnalysis} />
+
+      <button
+        className="cb-tool"
+        type="button"
+        title={focus ? "Exit focus mode" : "Focus mode"}
+        aria-label="Focus mode"
+        aria-pressed={focus}
+        onClick={() => setFocus(!focus)}
+      >
+        {focus ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
+      </button>
+    </>
+  );
+  const board = (
+    <ChessBoard
+      playerNames={game ? game.metadata ?? unnamedPlayers : names}
+      onPlayerNameChange={isAnalysis ? renamePlayer : undefined}
+      captureHistory={chess.history}
+      prefs={prefs}
+      colors={mobile ? mobilePalettes[prefs.palette] : undefined}
+      position={fen}
+      bestMove={showAnalysis && (!isAnalysis || prefs.bestArrow) ? bestMove : undefined}
+      threatMove={threatMove}
+      enableToT
+      moveAccuracy={chessMoveAccuracy}
+      lastMove={currentNode.move}
+      onPieceDrop={handlePieceDrop}
+      boardOrientation={boardOrientation}
+      showAccuracy={showAnalysis}
+    />
+  );
+  const meter = showAnalysis && (!isAnalysis || prefs.evalBar) && (
+    <EvalBar
+      evaluation={positionEvaluation}
+      mate={possibleMate ? Number(possibleMate) : null}
+      height="auto"
+      orientation={boardOrientation}
+    />
+  );
+  const avatar = !isAnalysis && showAvatar && (
+    <AIAvatar
+      docked={!mobile && prefs.dock}
+      moveId={explanationKey}
+      classification={moveAccuracy}
+      commentary={avatarCommentary as AvatarCommentary | null}
+      loading={avatarLoading}
+      enabled={showAvatar}
+      onClose={() => setShowAvatar(false)}
+    />
+  );
+  const avatarToggle = !isAnalysis && (
+    <button
+      type="button"
+      onClick={() => setShowAvatar((previous) => !previous)}
+      aria-pressed={showAvatar}
+      title={
+        showAvatar
+          ? "Disable ChessBuddy AI Avatar"
+          : "Enable ChessBuddy AI Avatar"
+      }
+      className={!mobile ? frame.toggle : `inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors ${
+        showAvatar
+          ? "border-gold/50 bg-gold/15 text-gold"
+          : "border-border bg-background text-muted hover:border-purple/40 hover:text-foreground"
+      }`}
+    >
+      {!mobile && <Speech size={17} aria-hidden />}
+      <span>Coach avatar</span>
+    </button>
+  );
+  const history = (
+    <MoveHistory
+      nodes={nodes}
+      actions={isAnalysis ? chess : undefined}
+      currentNodeId={currentNodeId}
+      goToNode={goToNode}
+      goToFirstMove={goToFirstMove}
+      goToPreviousMove={goToPreviousMove}
+      currentPath={chess.currentPath}
+      goToNextMove={chess.goToNextMove}
+      goToLastMove={goToLastMove}
+      canGoBack={canGoBack}
+      canGoForward={canGoForward}
+      isCollapsed={!mobile && isHistoryCollapsed}
+      onToggleCollapse={() =>
+        setIsHistoryCollapsed((previous) => !previous)
+      }
+    />
+  );
+
+  const panel = (
+    <>
+      {/* ANALYSIS TAB */}
+      {activeTab === "analysis" && (
+        <div className="flex flex-col">
+          <div
+            className={`${sidebar.analysisHeader} flex shrink-0 items-center justify-between gap-3 px-4 py-3 ${
+              showAnalysis ? "border-b border-border" : ""
+            }`}
+          >
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+              <AnalysisToggle
+                enabled={showAnalysis}
+                onChange={() => setShowAnalysis((previous) => !previous)}
+              />
+
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold leading-tight text-foreground">
+                  Analysis
+                </p>
+
+                <p
+                  className="mt-0.5 truncate text-xs font-medium text-purple"
+                  title={openingLabel}
+                >
+                  {openingLabel}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex shrink-0 flex-col items-end gap-0.5">
+              <span className="whitespace-nowrap text-xs text-muted">
+                Stockfish 19 Lite
+              </span>
+              <span className="rounded-md border border-gold/25 bg-gold/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-gold tabular-nums">
+                Depth {depth}
+              </span>
+            </div>
+          </div>
+
+          {isAnalysis && <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-2 text-xs font-semibold text-primary">
+            <button onClick={() => downloadPgn(chess.pgn)}>Download PGN</button>
+            <CopyFen fen={fen} />
+            {guest && <button onClick={() => prompt("review")}>Unlock review</button>}
+          </div>}
+          {showAnalysis && (!isAnalysis || prefs.engineLines) && (
+            <EngineLines
+              onPlayLine={isAnalysis ? chess.playLine : undefined}
+              isAnalyzing={!isAfterEngineComplete}
+              lines={isAnalysis ? topMoves.slice(0, prefs.lineCount) : topMoves}
+              className={`${sidebar.engine} bg-transparent max-lg:[&>header]:hidden`}
+            />
+          )}
+        </div>
+      )}
+
+      {guest && (activeTab === "coach" || activeTab === "explore") && <div className="p-3">
+        <Locked feature={activeTab === "coach" ? "coach" : "explorer"}>
+          <SampleRows rows={activeTab === "coach" ? ["Move explanation", "What to watch for", "Another candidate"] : ["1. e4 · 45%", "1. d4 · 36%", "1. Nf3 · 12%"]}/>
+        </Locked>
+      </div>}
+      {/* AI COACH TAB */}
+      {!guest && activeTab === "coach" && (
+        <CoachNotes
+          move={lastMove}
+          opening={opening?.name}
+          classification={chessMoveAccuracy}
+          explanation={explanation}
+          error={explanationError}
+          explaining={explaining}
+          ready={Boolean(
+            parentNode && lastMove && moveAccuracy &&
+            isAfterEngineReady && isBeforeEngineReady &&
+            (isAfterEngineComplete || topMoves.some(line => line.multipv === 1))
+          )}
+          onExplain={handleExplainMove}
+          onRegenerate={handleRegenerateExplanation}
+        />
+      )}
+
+      {/* EXPLORE TAB */}
+      {!guest && activeTab === "explore" && (
+        <div className="min-h-full min-w-0">
+          <OpeningExplorer
+            moveList={isAnalysis}
+            fen={fen}
+            className={`${sidebar.explorer} min-h-full`}
+            onPlayMove={(uci) => {
+              const from = uci.slice(0, 2);
+              const to = uci.slice(2, 4);
+
+              const promotion = uci[4] as
+                | "q"
+                | "r"
+                | "b"
+                | "n"
+                | undefined;
+
+              handlePieceDrop(from, to, promotion ?? "q");
+            }}
+          />
+        </div>
+      )}
+
+      {/* GAME REVIEW TAB */}
+      {game && activeTab === "review" && (
+        <div className="review-panel flex min-h-full flex-col gap-4 px-3.5 pb-5">
+          <Allowance feature="reviews" />
+          {gameReview.isLoading && <div className="space-y-4 pt-3">
+            <div role="status" className="flex items-center gap-3 rounded-xl border border-border/80 bg-background/75 p-3.5">
+              <LoaderCircle
+                size={18}
+                className="shrink-0 motion-safe:animate-spin text-gold"
+              />
+
+              <div>
+                <p className="text-xs font-semibold text-foreground">
+                  Checking saved review
+                </p>
+                <p className="mt-0.5 text-xs text-muted">
+                  Loading accuracy and move analysis…
+                </p>
+              </div>
+            </div>
+            <div aria-hidden className="grid grid-cols-2 gap-3 motion-safe:animate-pulse">
+              <div className="h-20 rounded-lg bg-surface-elevated"/>
+              <div className="h-20 rounded-lg bg-surface-elevated"/>
+              <div className="col-span-2 h-36 rounded-lg bg-surface-elevated"/>
+            </div>
+          </div>}
+
+          {(gameReview.error || reviewAnalysis.error) && (
+            <div role="alert" className="rounded-xl border border-red-400/20 bg-red-400/5 p-3">
+              <p className="text-xs text-red-400">
+                {reviewAnalysis.error || gameReview.error}
+                {gameReview.error && <button className="ml-3 underline" onClick={() => void refreshReview()}>Retry</button>}
+              </p>
+            </div>
+          )}
+
+          {reviewAnalysis.job && (reviewAnalysis.isAnalyzing || reviewAnalysis.isQueued) && (
+            <div className="rounded-xl border border-border/80 bg-background/75 p-3.5">
+              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <LoaderCircle
+                    size={16}
+                    className="shrink-0 motion-safe:animate-spin text-gold"
+                  />
+
+                  <p className="text-sm font-semibold text-foreground">
+                    {reviewAnalysis.isQueued
+                      ? "Review queued..."
+                      : reviewAnalysis.progress.phase === "saving"
+                        ? "Saving · Cannot cancel now"
+                        : "Analyzing your game..."}
+                  </p>
+                </div>
+
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <span className="rounded-md border border-gold/25 bg-gold/10 px-2 py-0.5 font-mono text-xs font-semibold text-gold tabular-nums">
+                    {reviewName(reviewAnalysis.job.depth)} · Depth {reviewAnalysis.job.depth}
+                  </span>
+
+                  <button
+                    type="button"
+                    onClick={reviewAnalysis.cancelAnalysis}
+                    disabled={reviewAnalysis.progress.phase === "saving"}
+                    className="cursor-pointer rounded-md p-3 text-muted transition-colors hover:bg-red-400/10 hover:text-red-400 disabled:invisible"
+                    aria-label="Cancel game review"
+                    title="Cancel review"
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+              </div>
+
+              {reviewAnalysis.isQueued ? (
+                <p className="text-xs text-muted">
+                  Waiting for Stockfish · Queue position {reviewAnalysis.queuePosition}
+                </p>
+              ) : (
+                <>
+                  <div className="mb-1.5 flex items-center justify-between text-xs text-muted tabular-nums">
+                    <span>
+                      Half-move {reviewAnalysis.progress.currentMove} of{" "}
+                      {reviewAnalysis.progress.totalMoves}
+                    </span>
+
+                    <span className="font-semibold text-foreground">
+                      {reviewAnalysis.progress.percent}%
+                    </span>
+                  </div>
+
+                  <div role="progressbar" aria-label="Game review" aria-valuenow={reviewAnalysis.progress.percent} className="h-2.5 overflow-hidden rounded-full bg-surface-elevated">
+                    <div
+                      className="h-full rounded-full bg-gold transition-all duration-300"
+                      style={{
+                        width: `${reviewAnalysis.progress.percent}%`,
+                      }}
+                    />
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
+          {gameReview.isReady && gameReview.review && <>
+            {(reviewAnalysis.isAnalyzing || reviewAnalysis.isQueued) &&
+              <p className="text-muted">Previous results · These will update when analysis finishes.</p>}
+            <ReviewResults review={gameReview.review} gameId={game._id} names={game.metadata}
+              moves={reviewGraphMoves} current={currentNodeId} jump={goToNode}/>
+            {!reviewAnalysis.isAnalyzing && !reviewAnalysis.isQueued &&
+              <ReviewPractice gameId={game._id} side={gameReview.review.playerColor} allowSideChange
+                count={gameReview.review.puzzleCount} onSaved={(side, count) => {
+                  setPracticeFeedback(!count && side !== "study" ? "No qualifying missed moves found." : "");
+                  void refreshReview();
+                }} />}
+            {practiceFeedback && !gameReview.review.puzzleCount && <p role="status">{practiceFeedback}</p>}
+            <Link className="text-purple underline" href="/dashboard?days=90#reviews">Recent reviews · Last 90 days →</Link>
+          </>}
+          {(gameReview.needsAnalysis || gameReview.isReady) &&
+            !reviewAnalysis.isAnalyzing && !reviewAnalysis.isQueued && (
+              !nodes.root?.mainChildId ? <p className="py-5 text-muted">Play or import moves to start a review.</p> :
+              <ReviewOptions key={game._id + (gameReview.review?.playerColor ?? "")}
+                detectedSide={detectedSide}
+                quotaReached={remainingReviews === 0}
+                advancedLocked={access?.limited}
+                savedSide={gameReview.review?.playerColor}
+                savedDepth={gameReview.review?.depth}
+                failedDepth={reviewAnalysis.job?.status === "failed" ? reviewAnalysis.job.depth : undefined}
+                onStart={reviewAnalysis.startAnalysis} />
+            )}
+        </div>
+      )}
+    </>
+  );
+
+  if (mobile) {
+    return (
+      <MobileChessWorkspace
+        game={chess}
+        allowReview={!!game}
+        showAnalysis={showAnalysis}
+        title={title}
+        focus={focus}
+        onFlip={flipBoard}
+        headerActions={
+          <>
+            {boardActions}
+            {saveButton}
+          </>
+        }
+        saveStatus={saveStatus}
+        saveError={status === "error" || status === "conflict"}
+        board={board}
+        meter={meter}
+        avatar={avatar}
+        avatarToggle={avatarToggle}
+        history={history}
+        activeTab={activeTab}
+        selectTab={setActiveTab}
+      >
+        {panel}
+      </MobileChessWorkspace>
+    );
+  }
+
   return (
-    <section className="flex w-full flex-col gap-3 xl:min-h-0 xl:flex-1">
+    <section
+      data-focus={focus}
+      className="cb-work flex w-full flex-col gap-3 xl:min-h-0 xl:flex-1"
+    >
       {/* Compact single-row page header */}
       <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-surface px-4 py-2.5">
         <div className="flex min-w-0 flex-1 items-center gap-3">
           <h1 className="truncate text-base font-bold tracking-tight text-foreground sm:text-lg">
-            {game.title}
+            {title}
           </h1>
-
-          <span className="hidden truncate text-xs text-muted md:inline">
-            Play chess and review your moves
-          </span>
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2 text-xs">
-            <span
-              className={`size-2 rounded-full ${status === "saved"
-                  ? "bg-green-500"
-                  : status === "error" || status === "conflict"
-                    ? "bg-red-500"
-                    : "bg-yellow-500"
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          {game && boardActions}
+          {game && (
+            <div className="flex items-center gap-2 text-xs">
+              <span
+                className={`size-2 rounded-full ${
+                  status === "saved"
+                    ? "bg-green-500"
+                    : status === "error" || status === "conflict"
+                      ? "bg-red-500"
+                      : "bg-yellow-500"
                 }`}
-            />
-
-            <span className="whitespace-nowrap text-muted">{saveStatus}</span>
-          </div>
-
-          {status === "error" && canRetry ? (
-            <button
-              type="button"
-              onClick={retrySave}
-              className="cursor-pointer rounded-xl bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
-            >
-              Retry Save
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => void saveNow()}
-              disabled={!canSave}
-              className="cursor-pointer whitespace-nowrap rounded-xl bg-primary px-3.5 py-1.5 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {status === "saving" ? "Saving..." : "Save Game"}
-            </button>
+              />
+              <span className="text-muted" role="status">
+                {saveStatus}
+              </span>
+            </div>
           )}
+          {saveButton}
         </div>
       </header>
 
       {/* Main workspace */}
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_420px] xl:grid-rows-1 xl:items-stretch">
-        <div className="flex min-w-0 flex-col gap-2.5 rounded-2xl border border-border bg-surface p-3.5 sm:p-4 xl:h-full xl:min-h-0 xl:justify-between">
-          <div className="flex shrink-0 items-center justify-between gap-3">
-            <span className="rounded-md border border-border bg-background px-3 py-1 text-xs font-medium text-muted">
+      <div
+        data-left={prefs.left}
+        style={{ "--panel-width": prefs.width + "px" } as React.CSSProperties}
+        className="cb-grid grid min-h-0 flex-1 grid-cols-1 gap-4 xl:grid-rows-1 xl:items-stretch"
+      >
+        <div className={frame.panel} data-analysis={isAnalysis}>
+          <div className={frame.toolbar}>
+            <span className={frame.turn}>
+              <i data-side={turn} aria-hidden />
               {turn === "w" ? "White to move" : "Black to move"}
             </span>
 
-            <div className="flex items-center gap-2">
+            <div className={frame.controls}>
+              {avatarToggle}
               <button
                 type="button"
-                onClick={() => setShowAvatar((previous) => !previous)}
-                aria-pressed={showAvatar}
-                title={
-                  showAvatar
-                    ? "Disable ChessBuddy AI Avatar"
-                    : "Enable ChessBuddy AI Avatar"
-                }
-                className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition-colors ${showAvatar
-                    ? "border-gold/50 bg-gold/15 text-gold shadow-[0_0_12px_rgba(250,204,21,0.12)]"
-                    : "border-border bg-background text-muted hover:border-purple/40 hover:text-foreground"
-                  }`}
-              >
-                <span>Buddy?</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  setBoardOrientation((current) =>
-                    current === "white" ? "black" : "white",
-                  )
-                }
-                className="flex size-8 cursor-pointer items-center justify-center rounded-lg border border-border bg-background text-gold transition-colors hover:border-gold/50 hover:bg-gold hover:text-primary-foreground"
+                onClick={flipBoard}
                 title="Flip board"
                 aria-label="Flip board"
               >
-                ⇅
+                <ArrowUpDown size={17} />
               </button>
+              {isAnalysis && boardActions}
             </div>
           </div>
 
-          <div className="flex min-h-0 flex-1 items-center justify-center">
-            <div className="mx-auto flex w-full max-w-2xl items-stretch gap-2.5 sm:gap-3.5 xl:max-w-[min(42rem,max(18rem,calc(100dvh-13.5rem)))]">
-              <div className="min-w-0 flex-1">
-                <ChessBoard
-                  position={fen}
-                  bestMove={showAnalysis ? bestMove : undefined}
-                  moveAccuracy={chessMoveAccuracy}
-                  lastMove={currentNode.move}
-                  onPieceDrop={handlePieceDrop}
-                  boardOrientation={boardOrientation}
-                  showAccuracy={showAnalysis}
-                />
-              </div>
-
-              {showAnalysis && (
-                <EvalBar
-                  evaluation={positionEvaluation}
-                  mate={possibleMate ? Number(possibleMate) : null}
-                  height="auto"
-                  orientation={boardOrientation}
-                />
-              )}
+          <div className={frame.stage}>
+            <div className={frame.layout}>
+              <div className={frame.board}>{board}</div>
+              {meter}
             </div>
           </div>
-
-          {/* Floating draggable & resizable AI Avatar window */}
-          {showAvatar && (
-            <AIAvatar
-              moveId={currentNodeId}
-              classification={moveAccuracy}
-              commentary={avatarCommentary as AvatarCommentary | null}
-              loading={avatarLoading}
-              enabled={showAvatar}
-              onClose={() => setShowAvatar(false)}
-            />
-          )}
+          {avatar}
         </div>
 
         {/* Right sidebar */}
-        <aside className="flex h-[min(82dvh,52rem)] min-h-0 min-w-0 w-full flex-col overflow-hidden rounded-2xl border border-border bg-surface xl:h-full">
+        <aside aria-label="Chess workspace tools" className={`${sidebar.console} flex h-[min(82dvh,52rem)] min-h-0 min-w-0 w-full flex-col overflow-hidden xl:h-full`}>
           {/* Tabs */}
-          <div className="flex shrink-0 border-b border-border">
+          <div className={sidebar.tabs} role="group" aria-label="Workspace tools">
             <SidebarTabButton
               active={activeTab === "analysis"}
               label="Analysis"
@@ -716,7 +1128,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
 
             <SidebarTabButton
               active={activeTab === "coach"}
-              label="AI Coach"
+              label="Coach"
               icon={<Cpu size={17} strokeWidth={1.8} />}
               onClick={() => setActiveTab("coach")}
             />
@@ -728,571 +1140,38 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
               onClick={() => setActiveTab("explore")}
             />
 
-            <SidebarTabButton
-              active={activeTab === "review"}
-              label="Game Review"
-              icon={<ChartNoAxesCombined size={17} strokeWidth={1.8} />}
-              onClick={() => setActiveTab("review")}
-            />
+            {game && (
+              <SidebarTabButton
+                active={activeTab === "review"}
+                label="Review"
+                icon={<ClipboardCheck size={17} strokeWidth={1.8} />}
+                onClick={() => setActiveTab("review")}
+              />
+            )}
           </div>
 
           {/* Active tab content */}
-          <div
-            className={`min-h-0 min-w-0 overflow-x-hidden overflow-y-auto overscroll-contain ${isHistoryCollapsed
+          <div ref={panelRef}
+            className={`${sidebar.panel} min-h-0 min-w-0 overflow-x-hidden overflow-y-auto ${
+              isHistoryCollapsed
                 ? "flex-1"
                 : activeTab === "analysis"
-                  ? "max-h-[58%] shrink-0"
+                  ? "max-h-[58%]"
                   : "flex-1"
-              }`}
+            }`}
           >
-            {/* ANALYSIS TAB */}
-            {activeTab === "analysis" && (
-              <div className="flex flex-col">
-                <div
-                  className={`flex shrink-0 items-center justify-between gap-3 px-4 py-3 ${showAnalysis ? "border-b border-border" : ""
-                    }`}
-                >
-                  <div className="flex min-w-0 flex-1 items-center gap-3">
-                    <AnalysisToggle
-                      enabled={showAnalysis}
-                      onChange={() => setShowAnalysis((previous) => !previous)}
-                    />
-
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold leading-tight text-foreground">
-                        Analysis
-                      </p>
-
-                      <p
-                        className="mt-0.5 truncate text-xs font-medium text-purple opacity-60"
-                        title={opening?.name ?? "Starting Position"}
-                      >
-                        {opening?.name ?? "Starting Position"}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex shrink-0 flex-col items-end gap-0.5">
-                    <span className="whitespace-nowrap text-xs text-muted">
-                      Stockfish 19 Lite
-                    </span>
-                    <span className="rounded-md border border-gold/25 bg-gold/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-gold tabular-nums">
-                      Depth {depth}
-                    </span>
-                  </div>
-                </div>
-
-                {showAnalysis && (
-                  <EngineLines lines={topMoves} className="bg-transparent" />
-                )}
-              </div>
-            )}
-
-            {/* AI COACH TAB */}
-            {activeTab === "coach" && (
-              <div className="flex min-h-full flex-col gap-5 p-4">
-                <div className="relative overflow-hidden rounded-xl border-b border-gold bg-linear-to-br from-surface-elevated/90 to-surface/90 p-4">
-                  <div className="pointer-events-none absolute -right-8 -top-10 size-32 rounded-full bg-purple/30 blur-3xl" />
-
-                  <div className="relative flex items-center gap-3">
-                    <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-gold/10 text-gold">
-                      <Brain size={17} />
-                    </div>
-
-                    <div className="min-w-0">
-                      <h3 className="text-sm font-semibold tracking-tight text-foreground">
-                        AI Move Coach
-                      </h3>
-
-                      <p className="mt-0.5 text-[11px] text-muted">
-                        Understand the ideas behind every move.
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <button
-                    type="button"
-                    onClick={handleExplainMove}
-                    disabled={
-                      !parentNode ||
-                      !currentNode.move ||
-                      !moveAccuracy ||
-                      explaining ||
-                      !isAfterEngineReady ||
-                      !isBeforeEngineReady ||
-                      (!isAfterEngineComplete &&
-                        !topMoves.some((line) => line.multipv === 1))
-                    }
-                    className="group flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-gold/30 bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground shadow-[0_4px_20px_rgba(250,204,21,0.08)] transition-all duration-200 hover:border-gold/60 hover:shadow-[0_4px_24px_rgba(250,204,21,0.16)] disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
-                  >
-                    {explaining ? (
-                      <>
-                        <LoaderCircle size={16} className="animate-spin" />
-                        Analyzing position...
-                      </>
-                    ) : (
-                      <>
-                        Explain Selected Move
-                        <ArrowRight
-                          size={14}
-                          className="ml-auto opacity-60 transition-transform group-hover:translate-x-1"
-                        />
-                      </>
-                    )}
-                  </button>
-
-                  {!currentNode.move && (
-                    <p className="text-center text-[11px] text-muted">
-                      Select a move from Game History first.
-                    </p>
-                  )}
-                </div>
-
-                {explanationError && (
-                  <div className="flex gap-2.5 rounded-lg border border-red-400/20 bg-red-400/5 p-3">
-                    <AlertCircle
-                      size={15}
-                      className="mt-0.5 shrink-0 text-red-400"
-                    />
-
-                    <p className="text-xs leading-relaxed text-red-300">
-                      {explanationError}
-                    </p>
-                  </div>
-                )}
-
-                {explanation && (
-                  <div className="space-y-5 border-t border-border pt-5">
-                    <section className="relative overflow-hidden rounded-xl border border-gold bg-linear-to-br from-gold/10 via-surface to-surface p-3.5">
-                      <div className="mb-2 flex items-center gap-2">
-                        <Sparkles size={13} className="text-gold" />
-
-                        <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-gold">
-                          Move insight
-                        </p>
-                      </div>
-
-                      <p className="text-[13px] font-medium leading-relaxed text-foreground">
-                        {explanation.verdict}
-                      </p>
-                    </section>
-
-                    <section>
-                      <div className="mb-3 flex items-center justify-between">
-                        <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-purple">
-                          Key learning points
-                        </p>
-
-                        <span className="text-[10px] text-muted">
-                          {explanation.points.length} insights
-                        </span>
-                      </div>
-
-                      <ol className="space-y-2.5">
-                        {explanation.points.map((point, index) => (
-                          <li
-                            key={`${point.category}-${index}`}
-                            className="group flex gap-3 rounded-lg border border-border/70 bg-surface/70 p-3 transition-colors hover:border-purple/25 hover:bg-surface-elevated/70"
-                          >
-                            <span className="flex size-6 shrink-0 items-center justify-center rounded-md border border-gold/20 bg-gold/10 text-[11px] font-bold text-gold">
-                              0{index + 1}
-                            </span>
-
-                            <div className="min-w-0 flex-1">
-                              <p className="text-xs font-semibold text-foreground">
-                                {point.title}
-                              </p>
-
-                              <p className="mt-1.5 text-xs leading-[1.7] text-muted">
-                                {point.explanation}
-                              </p>
-                            </div>
-                          </li>
-                        ))}
-                      </ol>
-                    </section>
-
-                    <details className="group overflow-hidden rounded-xl border border-border bg-surface/60">
-                      <summary className="flex cursor-pointer list-none items-center justify-between p-3.5 text-xs font-semibold text-muted transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
-                        <span className="flex items-center gap-2">
-                          <BookOpen size={14} className="text-purple" />
-                          More position details
-                        </span>
-
-                        <ChevronDown
-                          size={15}
-                          className="transition-transform duration-200 group-open:rotate-180"
-                        />
-                      </summary>
-
-                      <div className="space-y-4 border-t border-border/70 px-3.5 py-4">
-                        <div>
-                          <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-purple">
-                            Long-term impact
-                          </p>
-
-                          <p className="text-xs leading-[1.7] text-muted">
-                            {explanation.longTermImpact}
-                          </p>
-                        </div>
-
-                        <div>
-                          <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-blue">
-                            Opponent&apos;s response
-                          </p>
-
-                          <p className="text-xs leading-[1.7] text-muted">
-                            {explanation.opponentResponse}
-                          </p>
-                        </div>
-
-                        <div className="rounded-lg border border-gold/15 bg-gold/5 p-3">
-                          <p className="mb-1 flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-gold">
-                            <Lightbulb size={13} />
-                            Learning takeaway
-                          </p>
-
-                          <p className="text-xs leading-[1.7] text-foreground/90">
-                            {explanation.takeaway}
-                          </p>
-                        </div>
-                      </div>
-                    </details>
-
-                    <button
-                      type="button"
-                      onClick={handleRegenerateExplanation}
-                      disabled={explaining}
-                      className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-border bg-surface/50 px-3 py-2.5 text-xs font-medium text-muted transition-all hover:border-purple/30 hover:bg-surface-elevated hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                      <RefreshCw
-                        size={13}
-                        className={explaining ? "animate-spin" : ""}
-                      />
-                      Regenerate explanation
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* EXPLORE TAB */}
-            {activeTab === "explore" && (
-              <div className="min-h-full min-w-0">
-                <OpeningExplorer
-                  fen={fen}
-                  className="min-h-full"
-                  onPlayMove={(uci) => {
-                    const from = uci.slice(0, 2);
-                    const to = uci.slice(2, 4);
-
-                    const promotion = uci[4] as
-                      | "q"
-                      | "r"
-                      | "b"
-                      | "n"
-                      | undefined;
-
-                    handlePieceDrop(from, to, promotion ?? "q");
-                  }}
-                />
-              </div>
-            )}
-
-            {/* GAME REVIEW TAB */}
-            {activeTab === "review" && (
-              <div className="flex min-h-full flex-col gap-3 p-3.5">
-
-                {gameReview.isLoading && (
-                  <div className="flex items-center gap-3 rounded-xl border border-border/80 bg-background/75 p-3.5">
-                    <LoaderCircle
-                      size={18}
-                      className="shrink-0 animate-spin text-gold"
-                    />
-
-                    <div>
-                      <p className="text-xs font-semibold text-foreground">
-                        Checking saved review
-                      </p>
-                      <p className="mt-0.5 text-[11px] text-muted">
-                        Looking for an existing analysis...
-                      </p>
-                    </div>
-                  </div>
-                )}
-
-                {(reviewAnalysis.isAnalyzing || reviewAnalysis.isQueued) && (
-                  <div className="rounded-xl border border-border/80 bg-background/75 p-3.5">
-                    <div className="mb-2.5 flex items-center justify-between gap-3">
-                      <div className="flex min-w-0 items-center gap-2">
-                        <LoaderCircle
-                          size={16}
-                          className="shrink-0 animate-spin text-gold"
-                        />
-
-                        <p className="truncate text-xs font-semibold text-foreground">
-                          {reviewAnalysis.isQueued
-                            ? "Review queued..."
-                            : reviewAnalysis.progress.phase === "saving"
-                              ? "Saving game review..."
-                              : "Analyzing your game..."}
-                        </p>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={reviewAnalysis.cancelAnalysis}
-                        className="cursor-pointer rounded-md p-1 text-muted transition-colors hover:bg-red-400/10 hover:text-red-400"
-                        aria-label="Cancel game review"
-                        title="Cancel review"
-                      >
-                        <X size={15} />
-                      </button>
-                    </div>
-
-                    {reviewAnalysis.isQueued ? (
-                      <p className="text-[11px] text-muted">
-                        Waiting for an available Stockfish worker.
-                      </p>
-                    ) : (
-                      <>
-                        <div className="mb-1.5 flex items-center justify-between text-[11px] text-muted tabular-nums">
-                          <span>
-                            Move {reviewAnalysis.progress.currentMove} of{" "}
-                            {reviewAnalysis.progress.totalMoves}
-                          </span>
-
-                          <span className="font-semibold text-foreground">
-                            {reviewAnalysis.progress.percent}%
-                          </span>
-                        </div>
-
-                        <div className="h-1.5 overflow-hidden rounded-full bg-surface-elevated">
-                          <div
-                            className="h-full rounded-full bg-gold transition-all duration-300"
-                            style={{
-                              width: `${reviewAnalysis.progress.percent}%`,
-                            }}
-                          />
-                        </div>
-                      </>
-                    )}
-                  </div>
-                )}
-
-                {gameReview.isReady && gameReview.review && (
-                  <div className="space-y-3">
-                    {/* Player Accuracy */}
-                    <div className="grid grid-cols-2 gap-2.5">
-                      <div className="rounded-xl border border-border/80 bg-background/75 px-3.5 py-2.5">
-                        <div className="flex items-center gap-1.5">
-                          <span
-                            className="size-2.5 rounded-xs border border-white/40 bg-white"
-                            aria-hidden="true"
-                          />
-                          <span className="text-[11px] font-medium text-muted">
-                            White accuracy
-                          </span>
-                        </div>
-
-                        <p className="mt-1 text-xl font-bold tracking-tight text-foreground tabular-nums">
-                          {gameReview.review.white.accuracy.toFixed(1)}%
-                        </p>
-                      </div>
-
-                      <div className="rounded-xl border border-border/80 bg-background/75 px-3.5 py-2.5">
-                        <div className="flex items-center gap-1.5">
-                          <span
-                            className="size-2.5 rounded-xs border border-white/25 bg-[#1b1b1f]"
-                            aria-hidden="true"
-                          />
-                          <span className="text-[11px] font-medium text-muted">
-                            Black accuracy
-                          </span>
-                        </div>
-
-                        <p className="mt-1 text-xl font-bold tracking-tight text-foreground tabular-nums">
-                          {gameReview.review.black.accuracy.toFixed(1)}%
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Evaluation Graph */}
-                    <EvaluationGraph
-                      moves={reviewGraphMoves}
-                      currentNodeId={currentNodeId}
-                      onSelectMove={(nodeId) => {
-                        if (nodeId) goToNode(nodeId);
-                      }}
-                    />
-
-                    {/* Move Classifications */}
-                    <div className="rounded-xl border border-border/80 bg-background/75 p-3">
-                      <div className="mb-2 grid grid-cols-[1fr_48px_48px] items-center gap-2 border-b border-border/70 pb-2">
-                        <span className="text-xs font-semibold uppercase tracking-[0.08em] text-foreground">
-                          Move classifications
-                        </span>
-
-                        <span className="text-center text-[11px] font-semibold text-muted">
-                          White
-                        </span>
-
-                        <span className="text-center text-[11px] font-semibold text-muted">
-                          Black
-                        </span>
-                      </div>
-
-                      <div className="divide-y divide-border/35">
-                        {(
-                          [
-                            "brilliant",
-                            "great",
-                            "best",
-                            "book",
-                            "good",
-                            "inaccuracy",
-                            "mistake",
-                            "blunder",
-                          ] as const
-                        ).map((classification) => {
-                          const whiteCount =
-                            gameReview.review!.white.counts[classification];
-                          const blackCount =
-                            gameReview.review!.black.counts[classification];
-                          const palette =
-                            REVIEW_CLASSIFICATION_COLORS[classification];
-
-                          return (
-                            <div
-                              key={classification}
-                              className="grid grid-cols-[1fr_48px_48px] items-center gap-2 py-1.5"
-                            >
-                              <div className="flex min-w-0 items-center gap-2.5">
-                                <span
-                                  className="size-2.5 shrink-0 rounded-full"
-                                  style={{
-                                    backgroundColor: palette.color,
-                                    boxShadow: `0 0 0 3px ${palette.tint}`,
-                                  }}
-                                  aria-hidden="true"
-                                />
-
-                                <span
-                                  className="truncate text-xs font-medium capitalize"
-                                  style={{ color: palette.color }}
-                                >
-                                  {classification}
-                                </span>
-                              </div>
-
-                              <span
-                                className={`text-center text-xs font-semibold tabular-nums ${whiteCount > 0
-                                    ? "text-foreground"
-                                    : "text-muted/45"
-                                  }`}
-                              >
-                                {whiteCount}
-                              </span>
-
-                              <span
-                                className={`text-center text-xs font-semibold tabular-nums ${blackCount > 0
-                                    ? "text-foreground"
-                                    : "text-muted/45"
-                                  }`}
-                              >
-                                {blackCount}
-                              </span>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-
-                    {/* Detailed Report CTA */}
-                    <Link
-                      href={`/games/${game._id}/review`}
-                      className="group flex w-full items-center justify-between gap-3 rounded-xl border border-gold/30 bg-gold/5 px-3.5 py-2.5 transition-all hover:border-gold/60 hover:bg-gold/10"
-                    >
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-gold/15 text-gold">
-                          <ChartNoAxesCombined size={16} />
-                        </div>
-
-                        <div className="min-w-0">
-                          <p className="truncate text-xs font-semibold text-foreground">
-                            Detailed Game Report
-                          </p>
-                          <p className="mt-0.5 truncate text-[11px] text-muted">
-                            Phases, mistakes & critical moments
-                          </p>
-                        </div>
-                      </div>
-
-                      <ArrowRight
-                        size={15}
-                        className="shrink-0 text-gold transition-transform group-hover:translate-x-0.5"
-                      />
-                    </Link>
-                  </div>
-                )}
-
-                {gameReview.needsAnalysis &&
-                  !reviewAnalysis.isAnalyzing &&
-                  !reviewAnalysis.isQueued && (
-                    <div className="rounded-xl border border-border/80 bg-background/75 p-3.5">
-                      <p className="text-xs font-semibold text-foreground">
-                        {gameReview.review
-                          ? "This game has changed."
-                          : "Your game has not been reviewed yet."}
-                      </p>
-
-                      <p className="mt-1 text-[11px] leading-relaxed text-muted">
-                        Start Stockfish analysis to review your moves and
-                        calculate accuracy for both players.
-                      </p>
-
-                      <button
-                        type="button"
-                        onClick={() => void reviewAnalysis.startAnalysis()}
-                        className="mt-3 flex w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground transition-opacity hover:opacity-90"
-                      >
-                        <ChartNoAxesCombined size={15} />
-                        Start Review
-                      </button>
-                    </div>
-                  )}
-
-                {(gameReview.error || reviewAnalysis.error) && (
-                  <div className="rounded-xl border border-red-400/20 bg-red-400/5 p-3">
-                    <p className="text-xs text-red-400">
-                      {reviewAnalysis.error || gameReview.error}
-                    </p>
-                  </div>
-                )}
-
-                {reviewAnalysis.job?.status === "failed" && (
-                  <button
-                    type="button"
-                    onClick={() => void reviewAnalysis.startAnalysis()}
-                    className="cursor-pointer rounded-lg border border-border bg-background px-4 py-2 text-xs font-semibold text-foreground transition-colors hover:border-gold/50"
-                  >
-                    Retry analysis
-                  </button>
-                )}
-              </div>
-            )}
+            {panel}
           </div>
 
           {/* GAME HISTORY */}
           <div
-            className={`flex min-h-0 flex-col ${isHistoryCollapsed
+            className={`${sidebar.history} flex flex-col ${
+              isHistoryCollapsed
                 ? "shrink-0"
                 : activeTab === "analysis"
-                  ? "min-h-0 flex-1"
+                  ? "min-h-40 flex-1"
                   : "h-[35%] min-h-40 shrink-0"
-              }`}
+            }`}
           >
             <div
               className={
@@ -1301,21 +1180,7 @@ function WorkspaceGame({ game }: WorkspaceGameProps) {
                   : "min-h-0 flex-1 overflow-hidden"
               }
             >
-              <MoveHistory
-                nodes={nodes}
-                currentNodeId={currentNodeId}
-                goToNode={goToNode}
-                goToFirstMove={goToFirstMove}
-                goToPreviousMove={goToPreviousMove}
-                goToNextMove={goToNextMove}
-                goToLastMove={goToLastMove}
-                canGoBack={canGoBack}
-                canGoForward={canGoForward}
-                isCollapsed={isHistoryCollapsed}
-                onToggleCollapse={() =>
-                  setIsHistoryCollapsed((previous) => !previous)
-                }
-              />
+              {history}
             </div>
           </div>
         </aside>
@@ -1341,7 +1206,7 @@ export default function ChessWorkspace({ gameId }: ChessWorkspaceProps) {
         setLoading(true);
         setError(null);
 
-        const response = await axios.get(`/api/games/${gameId}`);
+        const response = await api.get(`/api/games/${gameId}`);
         const responseData = response.data;
 
         const savedGame =
@@ -1367,7 +1232,7 @@ export default function ChessWorkspace({ gameId }: ChessWorkspaceProps) {
       } catch (err) {
         if (!active) return;
 
-        if (axios.isAxiosError(err)) {
+        if (api.isAxiosError(err)) {
           setError(err.response?.data?.message ?? "Unable to load this game.");
         } else {
           setError(
@@ -1390,8 +1255,8 @@ export default function ChessWorkspace({ gameId }: ChessWorkspaceProps) {
 
   if (loading) {
     return (
-      <div className="py-20 text-center text-muted">
-        Loading your chess game...
+      <div role="status" className="cb-loading">
+        Loading your chess game…
       </div>
     );
   }

@@ -1,0 +1,306 @@
+.switches {
+  display: grid;
+  grid-template-columns: repeat(8,minmax(0,1fr));
+  padding: 6px;
+  border-radius: 22px;
+  box-shadow: var(--well);
+  margin-bottom: 26px;
+}
+.switches button { min-height: 42px; border-radius: 18px; font-size: 13px; color: var(--sub); }
+.switches button[aria-pressed=true] { background: var(--base); color: var(--accent); box-shadow: var(--key); }
+.warriors { display: grid; grid-template-columns: repeat(6, minmax(0,1fr)); gap: 20px; }
+.warriors figure {
+  min-width: 0;
+  text-align: center;
+  padding: 12px 10px 18px;
+  box-shadow: var(--raised);
+  border-radius: 24px;
+  background: radial-gradient(circle at 50% 27%, color-mix(in srgb, var(--accent-metal) 13%, transparent), transparent 49%);
+}
+.warriors figcaption { padding-inline: 4px; }
+
+.warriors b { font: 650 13px monospace; color: var(--accent); }
+.warriors strong { display: block; font-size: 17px; letter-spacing: -.03em; }
+.warriors span { font-size: 12px; font-weight: 600; }
+.warriors p { color: var(--sub); font-size: 13px; margin-top: 9px; line-height: 1.5; }
+.warriors .art {
+  width: min(100%, 258px);
+  margin: 6px auto 12px;
+}
+.art {
+  width: 100%;
+  display: block;
+  overflow: visible;
+  --ease: cubic-bezier(.22,.78,.28,1);
+}
+.stance, .motion { transform-origin: 104px 206px; }
+.grip { transform: translateX(43px); }
+.head { transform-origin: 100px 129px; }
+.plume { transform-origin: 100px 46px; }
+.offhand { transform-origin: 70px 149px; }
+.owlWing, .feathers { transform-origin: 60px 143px; }
+.owlWing { transform: rotate(-14deg); }
+.art[data-mood=thinking] .owlWing { transform: rotate(-98deg) scale(.46); opacity: 0; }
+.art[data-mood=good] .owlWing { transform: rotate(4deg); }
+.art[data-mood=great] .owlWing, .art[data-mood=celebration] .owlWing { transform: rotate(16deg); }
+.art[data-mood=brilliant] .owlWing { transform: rotate(10deg) scale(1.19); }
+.art[data-mood=alert] .owlWing { transform: rotate(-3deg) scaleX(1.15); }
+.art[data-mood=checkmate] .owlWing { transform: rotate(2deg) scale(1.16,1.37); }
+.gaze, .blink { transform-box: fill-box; transform-origin: center; }
+.sign { filter: drop-shadow(0 0 4px #02ecff); }
+.crown, .aura, .confetti, .impact, .contact { opacity: 0; }
+.surprise { transform: scale(.4); }
+.impact { transform-origin: 175px 218px; }
+.crown { transform-origin: 78px 28px; transform: translateY(-16px) rotate(-24deg); }
+.aura { transform-origin: 111px 120px; transform: scale(.6); }
+.wing { transform: rotate(48deg); }
+.art[data-mood=thinking] .head { transform: rotate(10deg); }
+.art[data-mood=thinking] .gaze { transform: translateY(-2px) scale(.64, .85); }
+.art[data-mood=thinking] .brow { transform: translateY(-3px) rotate(18deg); }
+.art[data-mood=good] .head { transform: translateY(-2px) rotate(-6deg); }
+.art[data-mood=great] .stance { transform: translateY(-7px); }
+.art[data-mood=great] .sleeve { transform: scaleX(1.35); }
+.art[data-mood=great] .grip { transform: translateX(58px); }
+.art[data-mood=great] .offhand { transform: rotate(25deg); }
+.art[data-hero="The Eternal Pawn"][data-mood=brilliant] {
+  --ivory: #fffef5;
+  --gilt: #ffc233;
+  --bronze: #b46512;
+}
+.art[data-mood=brilliant] .aura { transform: scale(1); opacity: 1; }
+.art[data-mood=brilliant] .wing { transform: rotate(0deg); }
+.art[data-hero="The Eternal Pawn"][data-mood=brilliant] .stance { transform: translateY(-9px); filter: drop-shadow(0 0 7px #ffcb42); }
+.art[data-mood=brilliant]:not([data-hero="War Fan"],[data-hero="Jade Ronin"]) .brow { opacity: 0; }
+.art[data-mood=alert] .head { transform: translate(-3px,-5px) rotate(-4deg); }
+.art[data-mood=alert] .brow { transform: translateY(-10px) rotate(30deg); }
+.art[data-mood=alert] .offhand { transform: translate(-2px,-6px) rotate(18deg); }
+.surprise[opacity="1"] { transform: scale(1); }
+.art[data-mood=alert] .contact { opacity: .34; }
+.art[data-mood=alert] .weapon { filter: drop-shadow(0 3px 1.5px #1d122343); }
+.art[data-mood=celebration] .confetti { opacity: 1; }
+.art[data-mood=celebration] .offhand { transform: translate(-5px,-18px) rotate(24deg); }
+.art[data-mood=checkmate] .crown { transform: rotate(-13deg); opacity: 1; }
+.art[data-mood=checkmate] .plume { transform: rotate(-26deg) scale(.82); }
+.art[data-mood=checkmate] .head { transform: translate(2px,-4px) rotate(-8deg); }
+.art[data-mood=checkmate] .face { transform: translate(3px,-3px); }
+.art[data-mood=checkmate] .gaze { transform: scaleY(.57); }
+.art[data-mood=checkmate] .brow { transform: translateY(2px) rotate(-5deg); }
+.art[data-mood=checkmate] .offhand { transform: translate(6px,0) rotate(14deg); }
+
+/* Ember Fox */
+.art[data-hero="Ember Fox"]:is([data-mood=thinking],[data-mood=great],[data-mood=alert],[data-mood=checkmate]) :is(.armed,.offhand) {
+  opacity: 0;
+}
+.art[data-hero="Ember Fox"]:is([data-mood=thinking],[data-mood=great],[data-mood=alert],[data-mood=checkmate]) .center {
+  transform: translateX(20px);
+}
+.hackles { opacity: 0; transform-origin: 100px 100px; transform: scale(.72); }
+.art[data-mood=brilliant] .hackles { opacity: 1; transform: scale(1.06); }
+.art[data-hero="Ember Fox"][data-mood=thinking] .head { transform: translateY(3px); }
+.art[data-hero="Ember Fox"][data-mood=thinking] .brow { transform: rotate(-12deg); }
+.art[data-hero="Ember Fox"][data-mood=checkmate] .head { transform: translateY(-5px) rotate(-4deg); }
+.art[data-hero="Ember Fox"][data-mood=checkmate] .brow { transform: translateY(3px) rotate(-14deg); }
+.art[data-hero="Ember Fox"][data-mood=checkmate] .face { transform: translate(1px,-1px); }
+
+/* Frostwing */
+.monocle, .thumb, .folded { opacity: 0; transform: translateY(10px) scale(.7); }
+.monocle { transform-origin: 120px 99px; }
+.thumb { transform-origin: 39px 146px; }
+.folded { transform-origin: 67px 126px; }
+.art[data-mood=thinking] :is(.monocle,.folded), .art[data-mood=good] .thumb { opacity: 1; transform: none; }
+.art[data-hero=Frostwing][data-mood=thinking] .gaze { transform: translate(1px,-1px); }
+.art[data-hero=Frostwing][data-mood=brilliant] .stance { transform: translateY(-14px); }
+.art[data-hero=Frostwing][data-mood=alert] .owlWing { transform: rotate(-85deg) scale(.68); }
+.beak { transform-origin: 100px 111px; }
+.art[data-hero=Frostwing][data-mood=checkmate] .head { transform: translateY(-7px); }
+.art[data-hero=Frostwing][data-mood=checkmate] .face { transform: translateY(-3px); }
+.art[data-hero=Frostwing][data-mood=checkmate] .beak { transform: translateY(-5px) scaleY(.87); }
+.art[data-hero=Frostwing][data-mood=checkmate] .gaze { transform: translateY(1px) scale(1.04,.72); }
+.art[data-hero=Frostwing][data-mood=checkmate] .brow { transform: translateY(-1px) rotate(-4deg); }
+.art[data-hero=Frostwing][data-mood=checkmate] .stance { transform: translateY(-4px) scaleY(1.03); }
+.art:is([data-hero=Frostwing],[data-hero="Iron Rook"])[data-mood=alert] .brow { transform: translateY(-3px) rotate(38deg); }
+.art:is([data-hero=Frostwing],[data-hero="Iron Rook"])[data-mood=alert] .gaze { transform: translateY(2px) rotate(26deg); }
+
+/* Iron Rook */
+.rookArm { transform-origin: 37px 132px; }
+.art[data-hero="Iron Rook"][data-mood=thinking] .head { transform: rotate(-9deg); }
+.art[data-hero="Iron Rook"][data-mood=good] .brow { transform: translateY(-4px) rotate(16deg); }
+.flex { transform-origin: 33px 129px; opacity: 0; transform: rotate(-88deg) scale(.72); }
+.art[data-mood=great] .flex { opacity: 1; transform: none; }
+.art[data-mood=great] .rookArm { opacity: 0; transform: rotate(84deg); }
+.art[data-mood=celebration] .rookArm { transform: translate(-6px,0) rotate(152deg) scale(.86); }
+.art[data-mood=brilliant] .core { filter: drop-shadow(0 0 6px #ff1717) drop-shadow(0 0 3px #ff5731); }
+.tear { opacity: 0; transform: translateY(-8px); }
+.art[data-mood=alert] .tear { opacity: 1; transform: translateY(1px); }
+.art[data-hero="Iron Rook"][data-mood=alert] .head { transform: translateY(5px) rotate(4deg); }
+.art[data-mood=checkmate] .rookArm[data-side="-1"] { opacity: 0; }
+.smash { opacity: 0; }
+.art[data-mood=checkmate] .smash { opacity: 1; }
+.target { transform-origin: 106px 219px; transform: scale(1.22,.23); }
+.hammer { transform: translate(162px,155px) rotate(-114deg) scale(.81); }
+
+/* Jade Ronin */
+.ribbon { transform-origin: 94px 136px; }
+.robe { transform-origin: 105px 157px; }
+.roninArm { transform-origin: 81px 136px; }
+.art[data-hero="Jade Ronin"][data-mood=thinking] .head { transform: translateY(3px); }
+.art[data-hero="Jade Ronin"][data-mood=thinking] .gaze { transform: scaleY(.68); }
+.art[data-hero="Jade Ronin"][data-mood=thinking] .brow { transform: rotate(-12deg); }
+.art[data-hero="Jade Ronin"][data-mood=good] .head { transform: translateY(4px); }
+.art[data-hero="Jade Ronin"]:is([data-mood=great],[data-mood=celebration]) .roninArm { transform: translate(-4px,-3px) rotate(53deg); }
+.art[data-hero="Jade Ronin"]:is([data-mood=great],[data-mood=celebration]) .roninHand { transform: translate(-18px,9px); }
+.art[data-hero="Jade Ronin"][data-mood=brilliant] .stance { transform: scaleY(.96); }
+.art[data-hero="Jade Ronin"][data-mood=brilliant] .head { transform: translateY(14px) scaleY(.95); }
+.bowedHat { opacity: 0; transform: translateY(-22px) scaleY(.62); transform-origin: 0 -54px; }
+.art[data-mood=brilliant] .bowedHat { opacity: 1; transform: none; }
+.art[data-hero="Jade Ronin"][data-mood=brilliant] .roninHand { transform: translate(14px,9px); }
+.art[data-hero="Jade Ronin"][data-mood=alert] { filter: grayscale(1); }
+.art[data-hero="Jade Ronin"][data-mood=alert] .head { transform: translateY(14px) rotate(-8deg); }
+.art[data-hero="Jade Ronin"][data-mood=alert] .roninArm { transform: rotate(-35deg); }
+.art[data-hero="Jade Ronin"][data-mood=alert] .roninHand { transform: translate(-9px,16px); }
+.art[data-hero="Jade Ronin"][data-mood=alert] .brow { transform: translateY(-4px) rotate(30deg); }
+.art[data-hero="Jade Ronin"][data-mood=checkmate] .ribbon { transform: rotate(18deg); }
+.art[data-hero="Jade Ronin"][data-mood=checkmate] .robe { transform: skewX(-18deg); }
+
+/* War Fan */
+.art[data-hero="War Fan"]:not([data-mood=good],[data-mood=thinking],[data-mood=great]) .armed { opacity: 0; }
+.art[data-hero="War Fan"]:not([data-mood=good],[data-mood=thinking],[data-mood=great]) .center { transform: translateX(20px); }
+.snakeBody { transform-origin: 100px 208px; }
+.art[data-mood=brilliant] .snakeBody { transform: translateY(6px) scale(.77); }
+.openFan { opacity: 0; transform: translate(100px,154px) scale(.08,.45); }
+.fanHands, .fanArms, .fanGrip, .fanSign, .tailTip { opacity: 0; }
+.fanHands, .fanArms { transform: translateY(62px) scale(.65); transform-origin: 100px 60px; }
+.art[data-mood=brilliant] :is(.fanHands,.fanArms,.fanSign) { opacity: 1; transform: none; }
+.art[data-mood=brilliant] .openFan { opacity: 1; transform: translate(100px,79px); }
+.art[data-mood=checkmate] .openFan { opacity: 1; transform: translate(98px,156px) scale(.79,.63); }
+.art[data-mood=checkmate] .fanGrip { opacity: 1; }
+.serpentEye { opacity: 0; transform: scale(.75); }
+.spark { opacity: 0; transform-origin: 7px -6px; }
+.art[data-hero="War Fan"]:is([data-mood=alert],[data-mood=checkmate]) .brow { opacity: 0; }
+.art[data-hero="War Fan"][data-mood=checkmate] .head { transform: translateY(-4px) scale(1.05); }
+.art[data-hero="War Fan"][data-mood=checkmate] .face { transform: none; }
+.art[data-mood=alert] .serpentEye { opacity: 1; transform: rotate(-9deg); }
+.art[data-mood=checkmate] .serpentEye {
+  opacity: 1;
+  transform: scale(1.21,1.28);
+  filter: drop-shadow(0 0 3px #fff592) drop-shadow(0 0 6px #ff2d00);
+}
+.art[data-mood=checkmate] .spark { opacity: 1; }
+.art[data-hero="War Fan"][data-mood=alert] .head { transform: translateY(-4px) scale(1.05); }
+.rattle { transform-origin: 53px 169px; }
+.tailTip { transform-origin: 21px 132px; transform: scaleY(.12); }
+.art[data-mood=great] .tailTip { opacity: 1; transform: scaleY(1); }
+.coil { transform-origin: 156px 189px; transform: scale(.2); opacity: 0; }
+.art[data-mood=celebration] .coil { opacity: 1; transform: scale(1); }
+.bell { transform-origin: 183px 133px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .art, .armed, .center, .paw, .foxPaws, .hackles, .thumb, .folded, .monocle, .rookArm, .core, .tear, .flex, .bowedHat, .coil, .serpentEye, .spark,
+  .smash, .roninHand, .ribbon, .robe, .snakeBody, .openFan, .fanHands, .fanArms, .fanGrip, .fanSign, .tailTip {
+    transition: transform .42s var(--ease), opacity .22s ease, filter .4s ease;
+  }
+  .foxSleeve { transition: d .42s var(--ease); }
+  .head, .face, .stance, .owlWing, .beak, .plume, .offhand, .roninArm, .grip, .sleeve, .gaze, .brow, .crown, .aura, .wing, .confetti {
+    transition: transform .45s var(--ease), opacity .32s ease, filter .38s;
+  }
+  .art stop { transition: stop-color .4s ease; }
+  .art [fill^="var("], .art [stroke^="var("] { transition: fill .4s ease, stroke .4s ease; }
+  .surprise { transition: transform .22s cubic-bezier(.17,.84,.4,1.65), opacity .15s; }
+  .contact { transition: opacity .15s; }
+  .weapon { transition: filter .18s; }
+  .art[data-mood=alert] .weapon { transition-delay: .27s; }
+  .art[data-mood=alert] .contact { transition-delay: .31s; }
+  .art[data-mood=alert] .head, .art[data-mood=alert] .brow, .art[data-mood=alert] .offhand { transition-duration: .14s; }
+  .art[data-mood=alert] .impact { animation: clatter .36s .42s ease-out; }
+  .expression, .sign { transition: opacity .18s ease, d .25s ease; }
+  .art[data-mood=idle] .blink { animation: blink 4s ease-in-out infinite; }
+  .warriors figure:nth-child(even) .blink { animation-delay: -1.3s; }
+  .warriors figure:nth-child(3n) .blink { animation-delay: -2.6s; }
+  .art[data-mood=idle] .disc { transform-origin: 0 -34px; animation: spin 4.8s .44s infinite; }
+  .feathers { animation: flap 3.6s infinite ease-in-out; }
+  .art[data-mood=alert] .owlWing { transition-duration: .14s; }
+  .art[data-mood=celebration] .feathers, .art[data-mood=good] .feathers { animation-duration: .64s; }
+  .tail { transform-origin: 89px 166px; animation: wave 3s infinite ease-in-out; }
+  .art[data-mood=celebration] .confetti { transform-origin: 108px 104px; animation: burst 1s ease-out 3; }
+  .art[data-mood=brilliant] .hackles { animation: bristle .65s .2s ease-out; }
+  .art[data-mood=brilliant] .feathers { animation: soar 1.4s ease-in-out infinite; }
+  .art[data-hero=Frostwing][data-mood=brilliant] .stance { animation: lift 1.4s ease-in-out infinite; }
+  .art[data-hero="Iron Rook"][data-mood=thinking] .head { animation: consider 4.4s infinite ease-in-out; }
+  .art[data-mood=brilliant] .core { animation: pulse 1.1s ease-in-out infinite alternate; }
+  .art[data-mood=alert] .tear { animation: drip 2s .4s ease-in infinite; }
+  .art[data-mood=checkmate] .hammer { animation: strike 1.25s both; }
+  .art[data-mood=checkmate] .strikingArm { animation: reach 1.25s both; }
+  .art[data-mood=checkmate] .target { animation: crush 1.25s both; }
+  .art[data-mood=checkmate] .shards { transform-origin: 105px 215px; animation: scatter 1.25s both; }
+  .art[data-mood=idle] .ribbon { animation: flutter 3s ease-in-out infinite; }
+  .art[data-hero="Jade Ronin"][data-mood=good] .head { animation: nod .68s ease-in-out 2; }
+  .art[data-mood=checkmate] .ribbon { animation: gust 2.1s ease-in-out infinite; }
+  .art[data-mood=checkmate] .robe { animation: billow 2.1s ease-in-out infinite; }
+  .art[data-mood=checkmate] .spark { animation: glint 2.4s ease-in-out infinite; }
+  .art[data-mood=great] .rattle { animation: wave .7s ease-in-out infinite; }
+  .art[data-mood=celebration] .bell { animation: rattle .18s ease-in-out infinite; }
+}
+@keyframes glint { 0%,55%,100% { transform: scale(.5); } 24% { transform: scale(1.24); } }
+@keyframes bristle { 30%,70% { transform: scale(1.13); } 50% { transform: scale(.98); } }
+@keyframes soar {
+  18% { transform: rotate(9deg); }
+  45% { transform: rotate(-40deg) scale(.73); }
+  80% { transform: rotate(3deg); }
+}
+@keyframes lift { 18% { transform: translateY(-5px); } 52% { transform: translateY(-27px); } }
+@keyframes consider { 0%,35%,100% { transform: rotate(-9deg); } 50%,85% { transform: rotate(10deg); } }
+@keyframes pulse { to { filter: drop-shadow(0 0 11px #ff1726) drop-shadow(0 0 6px #ff4d36) brightness(1.44); } }
+@keyframes drip { 65% { transform: translateY(3px); } 91%,100% { transform: translateY(29px); opacity: 0; } }
+@keyframes strike {
+  0%,24% { transform: translate(177px,122px) rotate(4deg) scale(.81); }
+  48% { transform: translate(178px,91px) rotate(11deg) scale(.81); animation-timing-function: ease-in; }
+  63%,100% { transform: translate(162px,155px) rotate(-114deg) scale(.81); }
+  72% { transform: translate(166px,142px) rotate(-103deg) scale(.81); }
+}
+@keyframes reach {
+  0%,24% { d: path("M164 132 177 122"); }
+  48% { d: path("M164 132 178 91"); animation-timing-function: ease-in; }
+  63%,100% { d: path("M164 132 162 155"); }
+  72% { d: path("M164 132 166 142"); }
+}
+@keyframes crush { 0%,58% { transform: none; } 63%,100% { transform: scale(1.22,.23); } }
+@keyframes scatter {
+  0%,60% { opacity: 0; transform: scale(.1); }
+  68% { opacity: 1; transform: scale(1.25); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes flutter { 45% { transform: rotate(6deg) skewY(4deg); } 80% { transform: rotate(-4deg); } }
+@keyframes nod { 42% { transform: translateY(13px) scaleY(.87); } 86% { transform: translateY(-3px); } }
+@keyframes gust {
+  32% { transform: rotate(36deg) skewX(14deg); }
+  55% { transform: rotate(17deg) scaleX(1.08); }
+  75% { transform: rotate(28deg) skewX(-6deg); }
+}
+@keyframes billow {
+  32% { transform: rotate(12deg) skewX(-33deg); }
+  65% { transform: rotate(5deg) skewX(-12deg); }
+}
+@keyframes rattle { 25% { transform: rotate(13deg); } 75% { transform: rotate(-13deg); } }
+@keyframes flap { 50% { transform: rotate(8deg); } }
+@keyframes blink { 0%,43%,48%,100% { transform: scaleY(1); } 45% { transform: scaleY(.06); } }
+@keyframes spin { 0%,21% { transform: rotate(0); } 46%,100% { transform: rotate(720deg); } }
+@keyframes wave { 50% { transform: rotate(-8deg); } }
+@keyframes clatter {
+  from { opacity: 0; transform: scale(.74); }
+  22% { opacity: 1; }
+  to { opacity: 0; transform: scale(1.12); }
+}
+@keyframes burst { 0% { transform: scale(.4); opacity: 0; } 30% { opacity: 1; } 100% { transform: scale(1.16) rotate(12deg); opacity: .2; } }
+@media (max-width: 1199px) {
+  .warriors { grid-template-columns: repeat(3,minmax(0,1fr)); }
+}
+@media (max-width: 1019px) {
+  .switches { grid-template-columns: repeat(4,1fr); position: sticky; top: 6px; z-index: 2; background: var(--base); }
+  .switches button { font-size: clamp(10px, 2.85vw, 13px); }
+
+  .warriors strong { font-size: 14px; }
+  .warriors p, .warriors span { font-size: 12px; }
+}
+@media (max-width: 659px) {
+  .warriors { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; }
+}
