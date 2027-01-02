@@ -7,9 +7,11 @@ const { Chess } = require("chess.js");
 const { NextRequest } = require("next/server");
 const { practicePuzzle } = require("../src/lib/tactics.ts");
 const {
-  currentCycle, cycleHistory, cycleRecord, cycleStats, cycles, duration, makeSet, replayTurns, scoreAttempt, ratingBands,
+  currentCycle, cycleHistory, cycleRecord, cycleStats, cycles, duration, makeSet, pageSize, replayTurns, scoreAttempt, ratingBands,
 } = require("../src/lib/woodpecker.ts");
 const catalog = require("../src/backend/lib/puzzles/village.json");
+const rush = require("../src/backend/lib/puzzles/rush/puzzles.json");
+const retired = require("../src/backend/lib/puzzles/retired/woodpecker.json");
 const guest = require("../src/app/(main)/puzzles/guestPack.json");
 const { GET, POST } = require("../src/app/api/learn/woodpecker/route.ts");
 const Stored = require("../src/backend/models/WoodpeckerSet.ts").default;
@@ -27,15 +29,17 @@ const library = guest.map(row => ({
 const create = { action: "create", name: "  Mate sprint  ", ids: ["1aq1P", "0vTXD"], key: randomUUID() };
 const attempt = (offset, turns) => ({ action: "solve", key: create.key, offset, turns, ms: 2300 });
 
-test("5,000 playable puzzles across four bands exclude Practice IDs and both setup and solving boards", () => {
-  const practice = [...catalog, ...guest];
-  const ids = new Set(practice.map(item => item.id));
-  const boards = new Set(practice.flatMap(item => [item.initialFen, practicePuzzle(item).fen])
+test("25,500 playable puzzles exclude retired, Rush and Practice IDs, setup boards and solving boards", () => {
+  const excluded = [...catalog, ...guest, ...rush, ...retired];
+  const ids = new Set(excluded.map(item => item.id));
+  const boards = new Set(excluded.flatMap(item => [item.initialFen, practicePuzzle(item).fen])
     .map(fen => fen.split(" ")[0]));
-  assert.equal(bank.libraryById.size, 5000);
+  const sizes = { beginner: 1500, intermediate: 4000, advanced: 10000, expert: 10000 };
+  assert.equal(bank.library.length, 25500);
+  assert.equal(bank.libraryById.size, 25500);
   for (const band of ratingBands) {
     const rows = require("../src/backend/lib/puzzles/woodpecker/" + band.key + ".json");
-    assert.equal(rows.length, 1250);
+    assert.equal(rows.length, sizes[band.key]);
     for (const row of rows) {
       assert.ok(row.rating >= band.min && row.rating <= band.max, row.id);
       assert.equal(ids.has(row.id), false, row.id);
@@ -53,7 +57,41 @@ test("5,000 playable puzzles across four bands exclude Practice IDs and both set
     }
   }
   assert.equal(new Set(bank.guestPack().map(p => p.id)).size, 16);
+  assert.ok(bank.guestPack().every(p => bank.libraryById.has(p.id)));
   assert.deepEqual(bank.guestPack().slice(0, 8).map(p => p.id), bank.starter.ids);
+});
+
+test("retired beginner lines remain playable by ID without entering new sets", () => {
+  assert.equal(retired.length, 250);
+  for (const row of retired) {
+    assert.ok(!bank.libraryById.has(row.id));
+    const puzzle = bank.savedLibraryEntry(row.id).resolve();
+    assert.equal(puzzle.initialFen, row.initialFen);
+    assert.deepEqual(puzzle.solution, row.moves.split(" ").slice(1));
+    const played = replayTurns(puzzle, puzzle.solution.filter((_, i) => i % 2 === 0));
+    assert.equal(played.step, puzzle.solution.length, row.id);
+    assert.equal(played.mistakes, 0, row.id);
+  }
+});
+
+test("each Woodpecker expansion uses theme combinations absent from earlier batches", () => {
+  const first = { beginner: 1500, intermediate: 1750, advanced: 3250, expert: 3250 };
+  const second = { beginner: 1500, intermediate: 3750, advanced: 7250, expert: 7250 };
+  const batches = [[], [...retired], [], []];
+  for (const { key } of ratingBands) {
+    const rows = require("../src/backend/lib/puzzles/woodpecker/" + key + ".json");
+    batches[0].push(...rows.slice(0, 1250));
+    batches[1].push(...rows.slice(1250, first[key]));
+    batches[2].push(...rows.slice(first[key], second[key]));
+    batches[3].push(...rows.slice(second[key]));
+  }
+  assert.deepEqual(batches.map(rows => rows.length), [5000, 5000, 10000, 5750]);
+  const combination = row => row.themes.split(" ").sort().join(" ");
+  const prior = new Set();
+  for (const batch of batches) {
+    for (const row of batch) assert.ok(!prior.has(combination(row)), row.id);
+    for (const row of batch) prior.add(combination(row));
+  }
 });
 
 test("Woodpecker finishes use Great except for actual mate, with five lines per buddy", () => {
@@ -282,14 +320,21 @@ test("only the owner can train verified mistakes, replay a save or delete their 
   assert.equal((await post(custom, { cookie: "cb-guest=1" })).status, 401);
   assert.equal((await post(custom, { "sec-fetch-site": "cross-site" })).status, 400);
   const initial = await read();
-  assert.equal(initial.librarySize, 5000);
+  assert.equal(initial.librarySize, 25500);
   assert.ok(JSON.stringify(initial).length < 1024);
   const page = await read("?view=browse&seed=123");
-  assert.equal(page.matches, 5000);
+  assert.equal(page.matches, 25500);
   assert.equal(page.items.length, 20);
   assert.ok(page.items.every(p => !p.solution && !p.moves && p.fen));
   const next = await read("?view=browse&seed=123&page=1");
   assert.deepEqual(next.items.map(p => p.id), page.suggested.slice(20, 40));
+  for (const { key } of ratingBands) {
+    const rows = require("../src/backend/lib/puzzles/woodpecker/" + key + ".json");
+    const lastPage = Math.floor((rows.length - 1) / pageSize);
+    const result = await read(`?view=browse&band=${key}&page=${lastPage}`);
+    assert.equal(result.matches, rows.length);
+    assert.deepEqual(result.items.map(p => p.id), rows.slice(lastPage * pageSize).map(p => p.id));
+  }
   const pins = await read("?view=browse&theme=pin&band=advanced");
   assert.ok(pins.items.length && pins.items.every(p => p.themes.includes("pin") && p.rating >= 1500 && p.rating < 2000));
   const first100 = { ...create, ids: page.suggested.slice(0, 100), key: randomUUID() };
@@ -309,6 +354,11 @@ test("only the owner can train verified mistakes, replay a save or delete their 
   assert.deepEqual(dashboard.active.puzzles, snapshots);
   assert.ok(dashboard.sets.every(row => !row.puzzles && !row.results));
   assert.equal((await read("?set=" + first100.key)).active.puzzles.length, 100);
+  const oldSet = { key: randomUUID(), userId: original, name: "Old beginner set", puzzleIds: [retired[0].id], results: [] };
+  rows.set(id(oldSet), oldSet);
+  const saved = await read("?set=" + oldSet.key);
+  assert.equal(saved.active.puzzles[0].id, retired[0].id);
+  assert.equal((await post({ ...create, key: randomUUID(), ids: oldSet.puzzleIds })).status, 422);
   rows.clear();
   const available = (await read("?view=browse&source=mistake")).items;
   assert.equal(available.length, 1);

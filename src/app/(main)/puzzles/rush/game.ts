@@ -1,6 +1,6 @@
 import { Chess } from "chess.js";
 import type { BuddyName } from "@/app/buddyChat";
-import catalog from "@/backend/lib/puzzles/village.json";
+import catalog from "@/backend/lib/puzzles/rush/puzzles.json";
 import { practicePuzzle, type Tactic as GuestPuzzle } from "@/lib/tactics";
 
 export const bossSeconds = 15;

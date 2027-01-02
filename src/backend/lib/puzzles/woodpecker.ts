@@ -4,6 +4,7 @@ import beginner from "./woodpecker/beginner.json";
 import intermediate from "./woodpecker/intermediate.json";
 import advanced from "./woodpecker/advanced.json";
 import expert from "./woodpecker/expert.json";
+import retired from "./retired/woodpecker.json";
 import village from "./village.json";
 
 // Imported only by route handlers. Compute the post-setup board lazily for
@@ -21,6 +22,12 @@ export const library = [...beginner, ...intermediate, ...advanced, ...expert].ma
 export const practice = village.map(row => entry(row, "practice"));
 export const libraryById = new Map(library.map(item => [item.id, item]));
 export const practiceById = new Map(practice.map(item => [item.id, item]));
+
+// Older sets and scheduled reviews store IDs. Keep retired entries out of new selections.
+const retiredById = new Map(retired.map(row => [row.id, entry(row, "library")]));
+export function savedLibraryEntry(id: string) {
+  return libraryById.get(id) ?? retiredById.get(id);
+}
 
 // The guest sampler and first eight warm-up positions are from the new bank.
 const sample = [

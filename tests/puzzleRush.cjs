@@ -4,7 +4,9 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { Chess } = require("chess.js");
 const { startRun, updateRun, ratingRange } = require("../src/app/(main)/puzzles/rush/game.ts");
-const catalog = require("../src/backend/lib/puzzles/village.json");
+const catalog = require("../src/backend/lib/puzzles/rush/puzzles.json");
+const village = require("../src/backend/lib/puzzles/village.json");
+const { practicePuzzle } = require("../src/lib/tactics.ts");
 const { readRotation, rememberPuzzle } = require("../src/app/(main)/puzzles/rush/rotation.ts");
 const { summarize, keepReview, readReview, saveBest, readBest, parseBest } = require("../src/app/(main)/puzzles/rush/records.ts");
 
@@ -40,32 +42,35 @@ function reach(number, run = startRun(3, 0)) {
   return run;
 }
 
-test("the entire catalog contains distinct, playable positions covered by the rating ladder", () => {
+test("Rush draws all 5,000 distinct playable puzzles from its own catalog and excludes Village", () => {
   const { deck } = startRun(3, 0);
-  const ids = new Set();
-  const positions = new Set();
-  const additions = new Set(catalog.slice(260).map(row => row.id));
-  assert.ok(additions.size >= 2000);
+  assert.equal(deck.length, 5000);
+  assert.equal(catalog.length, deck.length);
+  const available = new Set(catalog);
+  const ids = new Set(village.map(row => row.id));
+  const positions = new Set(village.flatMap(row => [row.initialFen, practicePuzzle(row).fen])
+    .map(fen => fen.split(" ")[0]));
   const bands = [1, 6, 11, 16, 21, 26, 31, 36, 41, 51].map(n => ratingRange(n));
   for (const row of deck) {
+    assert.ok(available.delete(row), row.id);
     assert.ok(!ids.has(row.id));
     ids.add(row.id);
     const game = new Chess(row.initialFen);
     const moves = row.moves.split(" ");
     assert.equal(moves.length % 2, 0);
     assert.equal(game.move(moves[0]).lan, moves[0]);
-    const board = game.fen().split(" ")[0];
-    assert.ok(!positions.has(board), row.id);
-    positions.add(board);
+    for (const fen of [row.initialFen, game.fen()]) {
+      const board = fen.split(" ")[0];
+      assert.ok(!positions.has(board), row.id);
+      positions.add(board);
+    }
     for (const uci of moves.slice(1)) assert.equal(game.move(uci).lan, uci, row.id);
     assert.equal(bands.filter(({ min, max }) => row.rating >= min && row.rating <= max).length, 1);
-    if (additions.has(row.id)) {
-      if (row.rating < 600) assert.ok(moves.length <= 4);
-      if (row.rating >= 1400) assert.ok(moves.length >= 4);
-      if (row.rating >= 1800) assert.ok(moves.length >= 6);
-    }
+    if (row.rating < 600) assert.ok(moves.length <= 4);
+    if (row.rating >= 1400) assert.ok(moves.length >= 4);
+    if (row.rating >= 1800) assert.ok(moves.length >= 6);
   }
-  assert.equal(ids.size, catalog.length);
+  assert.equal(available.size, 0);
 });
 
 test("all timers use the same progression and bosses rise 200–400 over the previous position", () => {
@@ -120,8 +125,10 @@ test("replays rotate through the opening range across timers and honor earlier c
   const data = new Map();
   t.mock.method(storage, "getItem", key => data.get(key) ?? null);
   t.mock.method(storage, "setItem", (key, value) => data.set(key, value));
-  // Force the same shuffle on every replay so random luck cannot hide a repeat.
-  t.mock.method(Math, "random", () => 0.5);
+  // Keep the shuffle deterministic without recording millions of mock calls.
+  const random = Math.random;
+  t.after(() => { Math.random = random; });
+  Math.random = () => 0.5;
   const key = "rush.player";
   const played = new Set();
   const opening = catalog.filter(row => row.rating < 600);
@@ -219,7 +226,6 @@ test("time expiry wins races with moves and automatic replies, and results canno
 });
 
 test("a correct first move cannot bank points if a later move loses the puzzle", () => {
-  const { practicePuzzle } = require("../src/lib/tactics.ts");
   const pack = require("../src/app/(main)/puzzles/guestPack.json");
   const run = startRun(1, 0);
   Object.assign(run.round, practicePuzzle(pack.find(row => row.id === "0vTXD")), { side: "white" });

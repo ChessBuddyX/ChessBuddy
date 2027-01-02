@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { withAuth } from "@/backend/lib/auth/withAuth";
 import { connectDB } from "@/backend/lib/mongodb";
-import { library, libraryById, practice, practiceById, starter } from "@/backend/lib/puzzles/woodpecker";
+import { library, savedLibraryEntry, practice, practiceById, starter } from "@/backend/lib/puzzles/woodpecker";
 import { repetitionsOf } from "@/backend/lib/training/repetition";
 import Puzzle from "@/backend/models/Puzzle";
 import Progress from "@/backend/models/UserPuzzleProgress";
@@ -79,7 +79,7 @@ async function resolveSet(row: StoredSet, userId: string): Promise<TrainingSet |
   const records = new Map(personal.map(p => [p.id, p]));
   const puzzles: TrainingPuzzle[] = [];
   for (const [index, id] of ids.entries()) {
-    const puzzle = libraryById.get(id)?.resolve() ?? practiceById.get(id)?.resolve() ?? records.get(id);
+    const puzzle = savedLibraryEntry(id)?.resolve() ?? practiceById.get(id)?.resolve() ?? records.get(id);
     // Old sets stored a snapshot without the board before the opening move.
     const snapshot = row.puzzles?.[index];
     if (snapshot) {

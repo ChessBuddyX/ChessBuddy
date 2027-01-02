@@ -1,11 +1,11 @@
-import { library, libraryById } from "@/backend/lib/puzzles/woodpecker";
+import { library, savedLibraryEntry } from "@/backend/lib/puzzles/woodpecker";
 import { focuses, type PracticeData } from "@/lib/learnTraining";
 import { libraryId, matchesSkill, puzzleMotifs, reviewId } from "@/lib/learnPuzzles";
 
 const bySkill = new Map(focuses.map(focus => [focus, library.filter(p => matchesSkill(p, focus))]));
 
 // Send only a small set of candidates and enough scheduled puzzles to fill
-// the next session per skill. All 5,000 solutions stay in the server catalog.
+// the next session per skill. The full library stays on the server.
 export function sessionPuzzles(data: PracticeData) {
   const seen = new Set(data.rounds.flatMap(r => r.answers.map(a => a.id)));
   const chosen = new Set<string>();
@@ -33,5 +33,5 @@ export function sessionPuzzles(data: PracticeData) {
       if (best) chosen.add(best);
     }
   }
-  return Array.from(chosen).flatMap(id => libraryById.get(id)?.resolve() ?? []);
+  return Array.from(chosen).flatMap(id => savedLibraryEntry(id)?.resolve() ?? []);
 }

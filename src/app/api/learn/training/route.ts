@@ -6,7 +6,7 @@ import { saveTrainingRound, trainingData } from "@/backend/lib/training/skillPro
 import { focuses, sessionLengths, type Focus } from "@/lib/learnTraining";
 import { ratedExercise } from "@/lib/trainingCatalog";
 import { libraryId, matchesSkill } from "@/lib/learnPuzzles";
-import { libraryById } from "@/backend/lib/puzzles/woodpecker";
+import { libraryById, savedLibraryEntry } from "@/backend/lib/puzzles/woodpecker";
 import { sessionPuzzles } from "@/backend/lib/training/sessionPuzzles";
 
 const headers = { "Cache-Control": "private, no-store" };
@@ -18,8 +18,8 @@ export const GET = withAuth(async (_, { userId }) => {
 });
 
 const exerciseId = z.string().regex(/^[a-zA-Z0-9-]{1,80}$/);
-function eligiblePuzzle(id: string, focus: Focus) {
-  const puzzle = libraryId(id) && libraryById.get(id.slice(4));
+function eligiblePuzzle(id: string, focus: Focus, review = false) {
+  const puzzle = libraryId(id) && (review ? savedLibraryEntry(id.slice(4)) : libraryById.get(id.slice(4)));
   return puzzle && matchesSkill(puzzle, focus);
 }
 
@@ -46,7 +46,7 @@ const round = z.strictObject({
       const next = answers[i + 1];
       return next && (next.focus ?? focus) === skill && !next.reviewOf ? id : undefined;
     }
-    if (eligiblePuzzle(id, skill) && (!reviewOf || eligiblePuzzle(reviewOf, skill))) return id;
+    if (eligiblePuzzle(id, skill, !!reviewOf) && (!reviewOf || eligiblePuzzle(reviewOf, skill, true))) return id;
     return ratedExercise(skill, id, reviewOf)?.position;
   });
   return games <= 1 && !positions.includes(undefined) && new Set(positions).size === size &&

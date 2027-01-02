@@ -220,6 +220,7 @@ function NavigationTarget({
             onFocus={event => { if (event.currentTarget.matches(":focus-visible")) reveal(); }}
             onClick={event => {
               if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              if (options.href === "/learn") return select();
               event.preventDefault();
               reveal();
             }}

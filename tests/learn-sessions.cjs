@@ -136,6 +136,14 @@ test("library choices follow the player's rating and avoid current and recently 
   assert.ok(picks[1] > picks[0] + 600);
 });
 
+test("scheduled reviews can still resolve a retired beginner puzzle", () => {
+  const [row] = require("../src/backend/lib/puzzles/retired/woodpecker.json");
+  const review = { exerciseId: "lib-" + row.id, step: 0, focus: "offensive", lastRound: 1 };
+  assert.ok(!libraryById.has(row.id));
+  const puzzles = sessionPuzzles({ ...empty, revisions: [review] });
+  assert.equal(scheduledBoard(review, puzzles).puzzle.initialFen, row.initialFen);
+});
+
 test("missed library lines review the original puzzle and two distinct related lines before graduating", () => {
   const { round } = play(data, 5, "offensive", i => i !== 2);
   const id = round.answers[2].id;

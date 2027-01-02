@@ -33,7 +33,7 @@ export async function trainingStarts(rounds: TrainingRound[], previous?: Trainin
   }
   if (!rounds.length) return starts;
   const { ratedExercise } = await import("@/lib/trainingCatalog");
-  const { libraryById } = await import("../puzzles/woodpecker");
+  const { savedLibraryEntry } = await import("../puzzles/woodpecker");
   for (const { focus, answers, finishedAt } of rounds.flatMap(bySkill)) {
     if (!finishedAt || !answers.length) continue;
     const at = Date.parse(finishedAt);
@@ -45,7 +45,7 @@ export async function trainingStarts(rounds: TrainingRound[], previous?: Trainin
         const example = signal?.examples.find(item => item.id === answer.id);
         for (const kind of example?.motifs ?? []) remember(kind, focus, at);
       } else if (answer.id.startsWith("lib-")) {
-        const puzzle = libraryById.get(answer.id.slice(4));
+        const puzzle = savedLibraryEntry(answer.id.slice(4));
         if (puzzle) for (const kind of puzzleMotifs(puzzle)) remember(kind, focus, at);
       } else {
         const entry = ratedExercise(focus, answer.id, answer.reviewOf);
