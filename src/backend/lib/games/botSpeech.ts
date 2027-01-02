@@ -1,6 +1,7 @@
 import { ElevenLabsClient } from "@elevenlabs/elevenlabs-js";
 import { Schema, model, models, type Model } from "mongoose";
 import { bots } from "@/lib/bots";
+import { voicePacks } from "@/lib/customBots";
 import { connectDB } from "../mongodb";
 
 const voices: Record<string, string> = {
@@ -35,7 +36,14 @@ async function load(key: string, voice: string, text: string) {
 
 // Coalesce simultaneous requests for the same line, including across players.
 export function botSpeech(bot: number, text: string) {
-  const voice = voices[bots[bot].id];
+  return speech(voices[bots[bot].id], text);
+}
+
+export function customBotSpeech(index: number, text: string) {
+  return speech(voicePacks[index].id, text);
+}
+
+function speech(voice: string, text: string) {
   const key = [modelId, voice, text].join("/");
   const running = pending.get(key);
   if (running) return running;

@@ -165,12 +165,13 @@ export async function coachContext(userId: string, text: string, history: Messag
   if (thisGame) {
     const current = data.recent.find(g => g.id === gameId);
     if (!current) return { answer: "I couldn’t find a recent review for this game." };
+    if (current.side === "study") return { answer: "This game is marked Study only. It counts toward your Activity Map and streak. Your performance and weaknesses stay unchanged." };
     facts.currentReview = { day: current.day, side: current.side, opening: current.opening, accuracy: current.accuracy };
     if (focus.tactics || focus.errors) facts.missedExamples = missedExamples(data.windows[90], current.id);
   }
   if (recent) {
     const count = /\b(games|reviews)\b/.test(topic) ? 8 : 1;
-    facts.recentReviews = data.recent.slice(0, count).map(({ id, day, side, opening, accuracy }) => ({
+    facts.recentReviews = data.recent.filter(g => g.side !== "study").slice(0, count).map(({ id, day, side, opening, accuracy }) => ({
       day, side, opening, accuracy,
       ...((focus.tactics || focus.errors) && { missedExamples: missedExamples(data.windows[90], id) }),
     }));

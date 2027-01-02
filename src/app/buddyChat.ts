@@ -1,6 +1,26 @@
 export const buddyNames = ["ToT", "The Eternal Pawn", "Ember Fox", "Frostwing", "Iron Rook", "Jade Ronin", "War Fan"] as const;
 export type BuddyName = typeof buddyNames[number];
 
+export const milestonePraise: Record<BuddyName, string> = {
+  ToT: "You earned it! Let’s try that skill on a fresh board.",
+  "The Eternal Pawn": "One step at a time, my friend. Look how far you’ve come.",
+  "Ember Fox": "Now that’s a trophy worth showing off.",
+  Frostwing: "I’m proud of you. Take a moment to enjoy this one.",
+  "Iron Rook": "We did it! Can I hold the trophy?",
+  "Jade Ronin": "Practice rewarded. Well earned.",
+  "War Fan": "Ha! That’s how you earn a trophy.",
+};
+
+export const woodpeckerPraise = {
+  ToT: ["Nice!", "You know your stuff!", "That’s the move!", "Spot on!", "You got it!"],
+  "The Eternal Pawn": ["Well earned!", "You saw it through!", "A brave finish!", "Steady and sure.", "Onward, my friend!"],
+  "Ember Fox": ["Smooth…", "Sly move!", "Very sneaky.", "A little mischief!", "Caught ’em!"],
+  Frostwing: ["Beautifully done.", "You found it!", "So graceful!", "That was lovely.", "I’m proud of you!"],
+  "Iron Rook": ["WHOA!", "You did it!", "I saw that too!", "Can we do it again?!", "Oh, that was GOOD!"],
+  "Jade Ronin": ["Precise.", "Well read.", "Clean finish.", "Perfect timing.", "Sharp eyes."],
+  "War Fan": ["Ha! Nailed it.", "Now that’s a move!", "Ruthless!", "I like your style.", "Keep ’em coming!"],
+} as const satisfies Record<BuddyName, readonly [string, string, string, string, string]>;
+
 export const greetings: Record<BuddyName, string> = {
   ToT: "Hi, I’m ToT, your chess coach.",
   "The Eternal Pawn": "Even the toughest position can be understood. Let’s work through it one move at a time.",
@@ -46,6 +66,29 @@ export const buddyExamples = {
 };
 
 const sentences = new Intl.Segmenter(undefined, { granularity: "sentence" });
+
+// Keep the punctuation with its phrase. Dots in move numbers and separators
+// inside numbers are part of the notation, not pauses in the explanation.
+export function replyPhrases(text: string) {
+  const phrases: string[] = [];
+  let start = 0;
+  for (const { 0: mark, index } of text.matchAll(/[,!":;?.…“”。，！？：；]+|[\r\n]+/gu)) {
+    const after = index + mark.length;
+    if (/^[.,:]$/.test(mark) && /\d/.test(text[index - 1]) && /\d/.test(text[after])) continue;
+    if (/^\.{1,3}$/.test(mark) && /(?:^|\s)\d+$/.test(text.slice(start, index)) &&
+      /^\s*(?:[KQRBN]?[a-h]?[1-8]?x?[a-h][1-8]|O-O)/.test(text.slice(after))) continue;
+    const openingQuote = mark === "“" || (mark === '"' && (!index || /\s/.test(text[index - 1])));
+    const end = openingQuote ? index : after;
+    const phrase = text.slice(start, end);
+    if (!phrase.trim()) continue;
+    phrases.push(phrase);
+    start = end;
+  }
+  const tail = text.slice(start);
+  if (phrases.length && !tail.trim()) phrases[phrases.length - 1] += tail;
+  else if (tail) phrases.push(tail);
+  return phrases;
+}
 
 // Keep speech habits out of the history sent back to the model.
 export function chatVoice(name: BuddyName, text: string) {

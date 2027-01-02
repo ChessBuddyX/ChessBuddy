@@ -1,11 +1,14 @@
 "use client";
 
-import axios from "axios";
+import { api } from "@/app/apiClient";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
+import { useAccess } from "@/app/AccessSession";
+import { TRIAL_LOCK_LABEL } from "@/types/access";
 import { useReviewManager } from "@/app/providers/ReviewManagerProvider";
 import { ADVANCED_REVIEW_DEPTH, reviewName } from "@/backend/lib/game-review/config";
+import { visibleCriticalMoments } from "@/backend/lib/game-review/reportAccess";
 import ReviewPractice from "./ReviewPractice";
 import SpaceControlExplorer from "@/app/components/review/SpaceControlExplorer";
 import DevelopmentExplorer from "@/app/components/review/DevelopmentExplorer";
@@ -26,6 +29,7 @@ import {
   Crown,
   Lightbulb,
   LoaderCircle,
+  LockKeyhole,
   Shield,
   Sparkles,
   Target,
@@ -54,6 +58,7 @@ import type {
 // --------------------------------------------------
 
 interface DetailedReview {
+  breakdownLocked?: boolean;
   playerColor?: ReviewSide;
   puzzleCount?: number;
   _id: string;
@@ -616,6 +621,15 @@ function Panel({
   );
 }
 
+function LockedReportSection() {
+  return (
+    <Panel className="flex flex-col items-center gap-2 text-center">
+      <LockKeyhole size={24} className="text-gold" aria-hidden />
+      <strong className="text-sm">{TRIAL_LOCK_LABEL}</strong>
+    </Panel>
+  );
+}
+
 // --------------------------------------------------
 // ACCURACY CARD
 // --------------------------------------------------
@@ -920,6 +934,43 @@ function ClassificationTable({
 // --------------------------------------------------
 // PHASE ANALYSIS
 // --------------------------------------------------
+
+function PhasePerformance({ white, black }: { white: PlayerReview; black: PlayerReview }) {
+  const [selected, setSelected] = useState<GamePhase>("opening");
+  const phases: GamePhase[] = ["opening", "middlegame", "endgame"];
+
+  return (
+    <div className="grid gap-3 lg:grid-cols-3 lg:gap-4">
+      <div
+        role="group"
+        aria-label="Game phase"
+        className="relative isolate grid grid-cols-3 gap-1 rounded-xl border border-border bg-surface p-1 lg:hidden"
+      >
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 col-start-1 col-end-2 row-start-1 row-end-2 rounded-lg bg-gold shadow-[var(--neo-inset)] motion-safe:transition-transform motion-safe:duration-[650ms] motion-safe:ease-[cubic-bezier(0.42,0,0.22,1)]"
+          style={{ transform: `translateX(calc(${phases.indexOf(selected)} * (100% + var(--spacing))))` }}
+        />
+        {phases.map(phase => (
+          <button
+            key={phase}
+            type="button"
+            aria-pressed={selected === phase}
+            onClick={() => setSelected(phase)}
+            className="relative min-h-11 rounded-[0.5rem] text-xs font-semibold text-muted motion-safe:transition-colors motion-safe:duration-500 motion-safe:ease-in-out aria-pressed:text-primary-foreground"
+          >
+            {PHASE_LABELS[phase]}
+          </button>
+        ))}
+      </div>
+      {phases.map(phase => (
+        <div key={phase} className={selected === phase ? "contents" : "hidden lg:contents"}>
+          <PhaseCard phase={phase} white={white} black={black} />
+        </div>
+      ))}
+    </div>
+  );
+}
 
 function PhaseCard({
   phase,
@@ -1622,7 +1673,7 @@ function AIReportSection({
     const controller = new AbortController();
     async function generate() {
       try {
-        const response = await axios.post<Record<PlayerColor, GameAIReport>>(
+        const response = await api.post<Record<PlayerColor, GameAIReport>>(
           `/api/games/${gameId}/review/coaching`,
           { mainlineSignature, depth },
           { signal: controller.signal },
@@ -1630,7 +1681,7 @@ function AIReportSection({
         if (!controller.signal.aborted) setReports(response.data);
       } catch (cause) {
         if (controller.signal.aborted) return;
-        const message = axios.isAxiosError(cause) && cause.response?.data?.message;
+        const message = api.isAxiosError(cause) && cause.response?.data?.message;
         setError(typeof message === "string" ? message : "AI coaching is temporarily unavailable.");
       }
     }
@@ -1792,6 +1843,9 @@ function isReportSectionId(value: string): value is ReportSectionId {
 export default function DetailedGameReport({
   gameId,
 }: DetailedGameReportProps) {
+  const access = useAccess();
+  const canUpgrade = access?.limited === false;
+  const limited = access?.limited === true;
   const { jobs } = useReviewManager();
   const latestCompletion = jobs.findLast(
     (job) => job.gameId === gameId && job.status === "completed",
@@ -1800,7 +1854,7 @@ export default function DetailedGameReport({
     status: "loading",
   });
 
-  const [selectedColor, setSelectedColor] = useState<PlayerColor>("white");
+  const [viewColor, setSelectedColor] = useState<PlayerColor>();
   const [activeSection, setActiveSection] =
     useState<ReportSectionId>("overview");
   const [selectedGraphNodeId, setSelectedGraphNodeId] = useState<string | null>(
@@ -1812,7 +1866,7 @@ export default function DetailedGameReport({
 
     async function fetchReport() {
       try {
-        const response = await axios.get(
+        const response = await api.get(
           `/api/games/${gameId}/review?view=details`,
         );
 
@@ -1845,6 +1899,7 @@ export default function DetailedGameReport({
         const review = normalizeReview(rawReview);
 
         if (active) {
+          setSelectedColor(undefined);
           setState({
             status: "ready",
             review,
@@ -1853,7 +1908,7 @@ export default function DetailedGameReport({
       } catch (error) {
         if (!active) return;
 
-        const message = axios.isAxiosError(error)
+        const message = api.isAxiosError(error)
           ? (error.response?.data?.message ??
             "Unable to load the detailed game report.")
           : error instanceof Error
@@ -1872,7 +1927,7 @@ export default function DetailedGameReport({
     return () => {
       active = false;
     };
-  }, [gameId, latestCompletion]);
+  }, [gameId, latestCompletion, limited]);
 
   useEffect(() => {
     if (state.status !== "ready") return;
@@ -2003,20 +2058,15 @@ export default function DetailedGameReport({
   // --------------------------------------------------
 
   const review = state.review;
+  // Inspecting the other player's analysis never changes the saved account side.
+  const selectedColor = viewColor ?? (review.playerColor === "black" ? "black" : "white");
 
-  const playerCriticalMoments = review.criticalMoments.filter(
-    (moment) => moment.sideToMove === selectedColor,
-  );
-
-  const moments = playerCriticalMoments.filter((moment) =>
-    review.moves.some((move) => move.nodeId === moment.nodeId),
-  );
+  const moments = visibleCriticalMoments(review, selectedColor);
   const index = moments.findIndex(
     (moment) => moment.nodeId === spotlightMove?.nodeId,
   );
   const current = moments[index];
 
-  const phases: GamePhase[] = ["opening", "middlegame", "endgame"];
 
   const totalReviewedMoves =
     getTotalClassifications(review.white.counts) +
@@ -2038,7 +2088,7 @@ export default function DetailedGameReport({
     : "0.00";
 
   return (
-    <div className="cb-report space-y-8 pb-16">
+    <div className="cb-report space-y-5">
       {/* HERO HEADER */}
       <header className="relative overflow-hidden rounded-2xl border border-border bg-surface p-5 sm:p-6">
         <div className="pointer-events-none absolute -top-20 -right-16 size-56 rounded-full bg-gold/10 blur-3xl" />
@@ -2062,7 +2112,7 @@ export default function DetailedGameReport({
               <span className="text-xs text-muted">
                 · {review.engineVersion}
               </span>
-              {review.depth !== ADVANCED_REVIEW_DEPTH && (
+              {canUpgrade && !review.breakdownLocked && review.depth !== ADVANCED_REVIEW_DEPTH && (
                 <Link
                   href={`/games/${gameId}?tab=review`}
                   className="text-xs font-semibold text-purple hover:underline"
@@ -2095,9 +2145,10 @@ export default function DetailedGameReport({
 
           <div className="mt-4">
             <ReviewPractice gameId={gameId} side={review.playerColor} count={review.puzzleCount}
-              onSaved={(playerColor, puzzleCount) => setState({
-                status: "ready", review: { ...review, playerColor, puzzleCount },
-              })} />
+              onSaved={(playerColor, puzzleCount) => {
+                if (playerColor !== review.playerColor) setSelectedColor(undefined);
+                setState({ status: "ready", review: { ...review, playerColor, puzzleCount } });
+              }} />
           </div>
 
           {/* Quick Curiosity Pulse Strip */}
@@ -2114,11 +2165,18 @@ export default function DetailedGameReport({
 
             <div className="rounded-xl border border-border/80 bg-background/75 px-3.5 py-2.5">
               <div className="flex items-center gap-1.5 text-muted">
-                <Award size={13} className="text-gold" />
+                {review.breakdownLocked
+                  ? <LockKeyhole size={13} className="text-gold" aria-hidden />
+                  : <Award size={13} className="text-gold" aria-hidden />}
                 <span className="text-xs">Critical moments</span>
               </div>
               <p className="mt-1 text-lg font-bold tabular-nums text-foreground">
-                {review.criticalMoments.length}
+                {review.breakdownLocked ? "Locked" : (
+                  <>
+                    {moments.length}{" "}
+                    <span className="text-xs font-medium text-muted">for {getSideName(selectedColor)}</span>
+                  </>
+                )}
               </p>
             </div>
 
@@ -2185,7 +2243,7 @@ export default function DetailedGameReport({
           })}
         </nav>
 
-        <div className="flex shrink-0 items-center gap-1 rounded-lg border border-border bg-background p-1">
+        <div className="hidden shrink-0 items-center gap-1 rounded-lg border border-border bg-background p-1 lg:flex">
           {(["white", "black"] as const).map((color) => (
             <button
               key={color}
@@ -2209,7 +2267,9 @@ export default function DetailedGameReport({
         <SectionHeading
           eyebrow="01 / Performance & Momentum"
           title="Overall performance"
-          description="Select White or Black to explore that player’s pieces, key moments and AI coaching."
+          description={review.breakdownLocked
+            ? "Select White or Black to explore that player’s pawn structure and AI coaching."
+            : "Select White or Black to explore that player’s pieces, key moments and AI coaching."}
         />
 
         <div className="grid gap-4 sm:grid-cols-2">
@@ -2371,40 +2431,34 @@ export default function DetailedGameReport({
           description="Accuracy measures estimated score lost per move. Each phase uses its own evaluation swings. Material, development and move number determine the boundaries."
         />
 
-        <div className="grid gap-4 lg:grid-cols-3">
-          {phases.map((phase) => (
-            <PhaseCard
-              key={phase}
-              phase={phase}
-              white={review.white}
-              black={review.black}
-            />
-          ))}
-        </div>
+        <PhasePerformance key={gameId} white={review.white} black={review.black} />
       </section>
 
       {/* PLAYER SELECTION CONTEXT BANNER */}
-      <PlayerColorSwitch
-        selectedColor={selectedColor}
-        onChange={setSelectedColor}
-      />
+      {!review.breakdownLocked && (
+        <PlayerColorSwitch selectedColor={selectedColor} onChange={setSelectedColor} />
+      )}
 
       {/* 04 / GAME ANALYSIS BREAKDOWN */}
       <section id="breakdown" className="scroll-mt-44 lg:scroll-mt-24">
         <SectionHeading
           eyebrow="04 / Game-wide performance"
           title="Game Analysis Breakdown"
-          description={`Inspecting ${getSideName(selectedColor)}'s piece activity, tactical precision, and positional factors.`}
+          description={review.breakdownLocked ? undefined : `Inspecting ${getSideName(selectedColor)}'s piece activity, tactical precision, and positional factors.`}
         />
 
-        <GameAnalysisBreakdownSection
-          key={selectedColor}
-          moves={review.moves}
-          positions={review.positions}
-          player={review[selectedColor]}
-          selectedColor={selectedColor}
-          gameId={gameId}
-        />
+        {review.breakdownLocked ? (
+          <LockedReportSection />
+        ) : (
+          <GameAnalysisBreakdownSection
+            key={selectedColor}
+            moves={review.moves}
+            positions={review.positions}
+            player={review[selectedColor]}
+            selectedColor={selectedColor}
+            gameId={gameId}
+          />
+        )}
       </section>
 
       {/* 05 / PAWN STRUCTURES */}
@@ -2427,12 +2481,14 @@ export default function DetailedGameReport({
         <SectionHeading
           eyebrow="06 / Key positions"
           title="Critical moments"
-          description={`Important decisions for ${getSideName(selectedColor)} where the evaluation shifted sharply.`}
+          description={review.breakdownLocked ? undefined : `Important decisions for ${getSideName(selectedColor)} where the evaluation shifted sharply.`}
         />
 
-        {playerCriticalMoments.length > 0 ? (
+        {review.breakdownLocked ? (
+          <LockedReportSection />
+        ) : moments.length > 0 ? (
           <div className="grid gap-4 lg:grid-cols-2">
-            {playerCriticalMoments.map((moment, index) => (
+            {moments.map((moment, index) => (
               <CriticalMomentCard
                 key={`${moment.nodeId}-${index}`}
                 gameId={gameId}
@@ -2466,14 +2522,14 @@ export default function DetailedGameReport({
       </section>
 
       {/* FOOTER */}
-      <footer className="border-t border-border pt-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted">
+      <footer className="border-t border-border pt-3 pr-12">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
           <span>
             {review.analyzedPositions} / {review.totalPositions} positions
             analyzed · Analysis version {review.analysisVersion}
           </span>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() =>

@@ -1,0 +1,123 @@
+.dashboard { margin-top: 16px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.dashboard p, .dashboard dt, .celebration span { color: var(--muted); font-size: 13px; line-height: 1.5; }
+.dashboard p { margin-top: 5px; }
+.heading, .panel h2, .month, .readout, .month button, .readout button, .actions, .actions > *,
+.metrics, .metrics > div, .skills button > span:first-child, .badges li, .mastery > div, .dayInfo, .celebration {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.heading, .month, .readout, .actions, .metrics, .mastery > div { justify-content: space-between; }
+.heading, .actions, .mastery > div { flex-wrap: wrap; }
+.panel, .totals {
+  background: var(--neo-base);
+  box-shadow: var(--neo-small);
+  border-radius: 20px;
+  padding: clamp(17px, 2vw, 26px);
+  min-width: 0;
+}
+.totals {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding-inline: 0;
+  margin: 24px 0;
+  background: color-mix(in srgb, var(--primary) 4%, var(--neo-base));
+  border: 1px solid color-mix(in srgb, var(--primary) 20%, var(--border));
+}
+.totals > div { padding: 0 clamp(16px, 3vw, 36px); }
+.totals > div + div { border-left: 1px solid var(--border); }
+.totals dd, .metrics strong { font-size: clamp(21px, 2.4vw, 30px); font-weight: 680; letter-spacing: -.035em; }
+.grid { display: grid; grid-template-columns: minmax(320px, .9fr) minmax(0, 1.2fr); gap: 24px; }
+.dashboard .panel h2 { font-size: 20px; }
+.panel h2 svg, .panel p.earned, .skills svg, .celebration svg { color: var(--primary); }
+.panel h2 small { margin-left: auto; color: var(--muted); font-size: 12px; font-weight: 500; letter-spacing: 0; }
+.skills { margin-top: 12px; }
+.skills button {
+  display: grid;
+  grid-template-columns: 1.55fr 1fr 40px;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  font-size: 13px;
+  text-align: left;
+  border-radius: 8px;
+  width: 100%;
+  min-height: 35px;
+}
+.skills button > span:first-child { gap: 3px; }
+.skills svg { flex: none; }
+.skills button > span:nth-child(2), .skills i { height: 6px; border-radius: 6px; background: var(--border); }
+.skills i { display: block; background: color-mix(in srgb, var(--primary) 70%, var(--neo-base)); }
+.skills [aria-pressed=true] i { background: var(--primary); }
+.skills strong { text-align: right; }
+.skills button[aria-pressed=true], .skills button:hover, .actions button {
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+  color: var(--primary);
+}
+.detail { display: flex; flex-direction: column; }
+.empty { margin: auto; padding: 40px 10px; text-align: center; }
+.empty svg { margin: 0 auto 14px; color: var(--primary); }
+.metrics { margin-block: 16px; flex-wrap: wrap; }
+.metrics > div:first-child span { color: var(--muted); font-size: 13px; font-weight: 620; }
+.metrics > div:first-child [data-positive=true] { color: color-mix(in srgb, var(--green) 65%, var(--foreground)); }
+.metrics [role=group] { padding: 4px; gap: 2px; box-shadow: var(--neo-inset); border-radius: 12px; }
+.metrics button { padding: 7px 12px; font-size: 13px; border-radius: 9px; }
+.metrics [aria-pressed=true] { background: var(--neo-base); color: var(--primary); box-shadow: var(--neo-small); font-weight: 600; }
+.plot { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 8px; flex: 1; min-height: 134px; }
+.plot > div { display: flex; flex-direction: column; justify-content: space-between; color: var(--muted); font-size: 12px; }
+.plot svg { width: 100%; height: 100%; min-height: 134px; cursor: crosshair; color: var(--primary); overflow: visible; }
+.readout { font-size: 13px; font-weight: 580; text-align: center; margin-top: 12px; }
+.readout + p { margin-top: 0; text-align: center; font-size: 12px; }
+.readout button, .month button { min-height: 32px; padding-inline: 6px; justify-content: center; border-radius: 9px; }
+.readout button:enabled:hover, .month button:enabled:hover, .panel p button { color: var(--primary); }
+.dashboard button:disabled { opacity: .35; }
+.actions { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--border); gap: 12px; }
+.actions > * { font-size: 13px; font-weight: 630; color: var(--primary); }
+.actions button { border-radius: 10px; padding: 10px 13px; }
+.actions button:hover { box-shadow: var(--neo-inset); }
+.actions a:hover { text-decoration: underline; }
+.month { margin-top: 15px; font-weight: 620; }
+.month + p { margin: 2px 0 8px; text-align: center; }
+.days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
+.days span { font-size: 11px; color: var(--muted); padding-block: 4px; }
+.days button { border-radius: 8px; font-size: 13px; min-height: 33px; color: var(--muted); }
+.days button:not([data-level="0"]) { background: color-mix(in srgb, var(--primary) 20%, var(--neo-base)); color: var(--foreground); font-weight: 650; }
+.days button[data-level="2"] { background: color-mix(in srgb, var(--primary) 45%, var(--neo-base)); }
+.days button[data-level="3"] { background: var(--primary); color: var(--primary-foreground); }
+.days [aria-current] { text-decoration: underline; text-underline-offset: 3px; }
+.days button[aria-pressed=true], .days button:hover { outline: 2px solid var(--primary); outline-offset: -2px; }
+.dayInfo, .mastery, .celebration {
+  margin-top: 14px;
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: color-mix(in srgb, var(--primary) 6%, var(--neo-base));
+  font-size: 13px;
+}
+.dayInfo { justify-content: center; gap: 14px; }
+.badges { margin-top: 10px; }
+.badges li { padding: 13px 0; gap: 14px; }
+.badges li + li { border-top: 1px solid var(--border); }
+.badges li > :last-child { margin-left: auto; }
+.badges svg, .badges li span { color: var(--muted); }
+.badges li[data-earned=true] svg { color: var(--primary); }
+.badges p { margin-top: 1px; }
+.mastery > div { margin-top: 10px; font-size: 12px; }
+.celebration { gap: 14px; border: 1px solid color-mix(in srgb, var(--primary) 30%, var(--border)); }
+.celebration svg { flex: none; }
+.celebration span { display: block; margin-top: 3px; }
+@media (max-width: 790px), (min-width: 1024px) and (max-width: 1100px) {
+  .grid { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .detail { min-height: 335px; }
+}
+@media (max-width: 540px) {
+  .totals { margin: 18px 0; grid-template-columns: 1fr 1fr; row-gap: 14px; }
+  .totals > div:nth-child(3) { border-left: 0; }
+  .heading { gap: 14px; }
+  .skills button { grid-template-columns: 1.9fr 1fr 35px; font-size: 12px; padding-inline: 6px; }
+  .dashboard .panel h2 { font-size: 19px; }
+  .metrics button { font-size: 12px; padding: 7px 9px; }
+  .metrics > div:first-child { gap: 5px; }
+  .actions { gap: 9px; }
+  .actions button, .actions a { font-size: 12px; }
+  .dayInfo, .readout, .badges p { font-size: 12px; }
+}

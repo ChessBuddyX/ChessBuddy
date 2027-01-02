@@ -1,5 +1,7 @@
 import { useState, type ReactNode } from "react";
-import { CalendarDays, Flame, Lightbulb, Radar, TrendingUp } from "lucide-react";
+import { TRIAL_LOCK_LABEL } from "@/types/access";
+import { useAccess } from "@/app/AccessSession";
+import { LockKeyhole, CalendarDays, Flame, Lightbulb, Radar, TrendingUp } from "lucide-react";
 import { dateLabel } from "./Charts";
 import { activityStats, volume, type ActivityDay, type ProfileReport } from "./profileData";
 import s from "./Profile.module.css";
@@ -13,6 +15,15 @@ function point(index: number, radius: number) {
 }
 
 export function SkillRadar({ report: { indicators, prior, days } }: { report: ProfileReport }) {
+  const access = useAccess();
+  if (access?.limited || !indicators.radar.length || !prior.radar.length) {
+    return <section className={s.panel} aria-label="Skill radar">
+      <h4><Radar size={18} />Skill radar</h4>
+      <div className="grid flex-1 place-content-center justify-items-center gap-3 py-12 text-sm text-muted">
+        <LockKeyhole size={28} />{TRIAL_LOCK_LABEL} on the Activity Map
+      </div>
+    </section>;
+  }
   const radar = indicators.radar.map((item, i) => ({ ...item, previous: prior.radar[i].score }));
   const shape = (scores: number[]) => scores.map((score, index) => {
     const { x, y } = point(index, score * .91);
@@ -160,7 +171,8 @@ export function ActivityHeatmap({ days }: { days: ActivityDay[] }) {
         </dl>
         <div className={s.day} aria-live="polite">
           <strong>{dateLabel(day.date)}</strong>
-          <span>{day.games} {day.games === 1 ? "game" : "games"} reviewed</span>
+          {(day.games > 0 || !day.studyReviews) && <span>{day.games} {day.games === 1 ? "game" : "games"} reviewed</span>}
+          {day.studyReviews > 0 && <span>{day.studyReviews} study {day.studyReviews === 1 ? "review" : "reviews"}</span>}
           <span>{day.practice + day.personal} {day.practice + day.personal === 1 ? "house" : "houses"} solved</span>
           {day.daily && <span>Daily puzzle solved</span>}
           {day.recalls > 0 && <span>{day.recalls} revisited</span>}

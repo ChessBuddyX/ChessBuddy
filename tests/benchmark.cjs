@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 // Node adapter for the bundled single-thread Stockfish Web Worker.
 require("./load.cjs");
+require.extensions[".css"] = () => {};
 const { spawn } = require("node:child_process");
 const { createInterface } = require("node:readline");
 const { Chess } = require("chess.js");
@@ -99,6 +100,7 @@ async function tactical() {
   }
 }
 async function integration() {
+  require.extensions[".css"] = mod => { mod.exports = {}; };
   const {
     executeGameReview,
   } = require("../src/app/hooks/review/useGameReviewAnalysis.ts");
@@ -107,9 +109,22 @@ async function integration() {
   const { saveGameReview } = require("../src/backend/lib/game-review/saveGameReview.ts");
   const Game = require("../src/backend/models/Game.ts").default;
   const GameReview = require("../src/backend/models/GameReview.ts").default;
+  const Profile = require("../src/backend/models/UserSkillProfile.ts").default;
+  Profile.collection.findOneAndUpdate = async () => null;
+  Profile.collection.updateOne = async () => ({ matchedCount: 0 });
   const Puzzle = require("../src/backend/models/Puzzle.ts").default;
   Puzzle.updateMany = async () => {};
   require("../src/backend/lib/mongodb.ts").connectDB = async () => {};
+  const User = require("../src/backend/models/User.ts").default;
+  const account = { role: "member", trialDays: [] };
+  let charged = 0;
+  User.findById = () => ({ select() { return this; }, lean: async () => account });
+  User.updateOne = async (_, update) => {
+    charged += update.$inc?.["usage.reviews"] ?? 0;
+    return { matchedCount: 1, modifiedCount: 1 };
+  };
+  const session = require("../src/app/AccessSession.tsx");
+  session.checkAccess = session.refreshAccess = () => require("../src/backend/lib/access.ts").getAccess(userId);
   const axios = require("axios");
   const data = new Map();
   global.localStorage = {
@@ -149,8 +164,9 @@ async function integration() {
     assert.equal(options.upsert, true);
     Object.assign(record, update.$set);
     for (const field of Object.keys(update.$unset)) delete record[field];
-    await new GameReview(record).validate();
-    return record;
+    const doc = new GameReview(record);
+    await doc.validate();
+    return doc;
   };
   const save = (body) => saveGameReview(
     { json: async () => body }, { userId }, { params: Promise.resolve({ gameId }) },
@@ -195,6 +211,77 @@ async function integration() {
   assert.deepEqual(saved[0], saved[2]);
   assert.equal((await save({ ...saved[0], depth: 21 })).status, 400);
   assert.equal(record.depth, 20);
+  const { getGameReview } = require("../src/backend/lib/game-review/getGameReview.ts");
+  GameReview.findOne = () => ({ select() { return this; }, lean: async () => structuredClone(record) });
+  const read = async (view = "details") => {
+    const response = await getGameReview({ url: "http://localhost/review?view=" + view },
+      { userId }, { params: Promise.resolve({ gameId }) });
+    assert.equal(response.status, 200);
+    return (await response.json()).review;
+  };
+  assert.equal(record.breakdownLocked, false);
+  const criticalMoments = moves.slice(0, 2).map(({ nodeId, ply, beforeFen, move, uci }) => ({
+    nodeId, ply, fen: beforeFen, sideToMove: move.color === "w" ? "white" : "black",
+    moveUci: uci, reason: "Test verdict", evaluationBeforeWhiteCp: 0, evaluationAfterWhiteCp: 300,
+  }));
+  record.criticalMoments = criticalMoments;
+  account.trialDays = Array.from({ length: 30 }, (_, i) => "2020-01-" + String(i + 1).padStart(2, "0"));
+  assert.equal((await session.checkAccess()).hasFullAccess, true);
+  // Exercise the inactive trial plan separately from real player permissions.
+  const trial = require("node:test").mock.property(require("../src/types/access.ts").playerPlans, "member", "trial");
+  const trialReview = await read();
+  assert.ok(trialReview.white.analysis.spaceControl);
+  assert.deepEqual(trialReview.criticalMoments, criticalMoments);
+  delete record.breakdownLocked;
+  const legacyReview = await read();
+  assert.ok(legacyReview.black.analysis.development, "legacy reports stay visible");
+  assert.deepEqual(legacyReview.criticalMoments, criticalMoments);
+  await assert.rejects(executeGameReview(gameId, mainline, signature, {
+    depth: 24, signal: new AbortController().signal, onProgress: () => assert.fail("engine should not start"),
+  }, "study"), /Advanced Review is locked/);
+  const prior = structuredClone(record);
+  const denied = await save({ ...saved[1], breakdownLocked: false });
+  assert.equal(denied.status, 403);
+  assert.deepEqual(record, prior);
+  assert.equal(charged, 0);
+  const basic = await save({ ...saved[0], criticalMoments, breakdownLocked: false });
+  assert.equal(basic.status, 200);
+  assert.equal(charged, 1);
+  assert.equal(record.breakdownLocked, true);
+  assert.ok(record.white.analysis.spaceControl && record.black.analysis.tacticalPlay);
+  assert.deepEqual(record.criticalMoments, criticalMoments);
+  const savedReview = (await basic.json()).review;
+  const details = await read();
+  const summary = await read("summary");
+  assert.deepEqual(savedReview.criticalMoments, []);
+  assert.deepEqual(details.criticalMoments, []);
+  assert.equal(summary.criticalMoments, undefined);
+  for (const report of [savedReview, details, summary]) {
+    assert.equal(report.white.analysis, undefined);
+    assert.equal(report.black.analysis, undefined);
+    assert.equal(report.white.accuracy, record.white.accuracy);
+  }
+  assert.equal(details.breakdownLocked, true);
+  for (const role of ["user", "dev"]) {
+    account.role = role;
+    const unlocked = await read();
+    assert.equal(unlocked.breakdownLocked, false);
+    assert.deepEqual(unlocked.criticalMoments, criticalMoments);
+    assert.ok(unlocked.white.analysis.pieceActivity && unlocked.black.analysis.development);
+  }
+  account.role = "member";
+  assert.equal((await read()).breakdownLocked, true);
+  account.role = "user";
+  for (const depth of [20, 24, 20, 24]) {
+    const result = await save(saved.find(review => review.depth === depth));
+    assert.equal(result.status, 200);
+    assert.equal(record.depth, depth);
+    assert.equal(record.breakdownLocked, false);
+    assert.equal(charged, 1, "User role reviews consume no daily allowance");
+  }
+  account.role = "member";
+  Puzzle.countDocuments = async () => 1;
+  console.log("Expired trials block Advanced and retain the full stored breakdown behind the new report lock");
   // Review a missed smothered mate and follow its real Stockfish result
   // through the save handler, Mongoose validation and practice scheduling.
   const Progress = require("../src/backend/models/UserPuzzleProgress.ts").default;
@@ -220,6 +307,14 @@ async function integration() {
   assert.equal(typeof record.moves[0].alternativeLoss, "number");
   assert.equal(exercise?.personal.best, "Nf7#");
   assert.equal(exercise.availableHouse, 4);
+  const locked = await read();
+  assert.equal(locked.breakdownLocked, true);
+  assert.equal(locked.white.analysis, undefined);
+  assert.ok(record.criticalMoments.some(moment => moment.nodeId === "n0"));
+  assert.deepEqual(locked.criticalMoments, []);
+  assert.ok(locked.white.puzzleNodeIds.includes("n0"));
+  trial.mock.restore();
+  assert.equal((await read()).breakdownLocked, false);
   console.log("Missed mate scheduled at house 4");
   // With a rook on b1, Rd1+ is an equally strong intermediate move.
   const fork = new Chess("4k3/p6q/8/3N4/8/8/PP6/4K3 w - - 0 1").move("Kd2");

@@ -13,6 +13,17 @@ export type Classification =
   | "mistake"
   | "blunder";
 
+export const ACCURACY_LABELS: Record<Classification, Capitalize<Classification>> = {
+  brilliant: "Brilliant",
+  great: "Great",
+  best: "Best",
+  book: "Book",
+  good: "Good",
+  inaccuracy: "Inaccuracy",
+  mistake: "Mistake",
+  blunder: "Blunder",
+};
+
 export interface CandidateMove {
   uci: string;
   score: number;

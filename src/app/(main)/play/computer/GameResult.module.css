@@ -1,0 +1,49 @@
+.save {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  width: 100%;
+  min-height: 3rem;
+  padding: .65rem;
+  border-radius: .8rem;
+  background: var(--gold);
+  color: var(--primary-foreground);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.save:enabled:hover { filter: brightness(1.08); }
+.save:disabled { cursor: default; }
+.save > span { display: flex; align-items: center; justify-content: center; gap: .5rem; }
+.save[data-state="saving"] {
+  cursor: progress;
+  background: color-mix(in srgb, var(--gold) 18%, var(--surface));
+  color: var(--foreground);
+}
+.save[data-state="saved"] { background: var(--green); color: var(--background); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .save { transition: background-color .45s ease, color .4s ease, filter .3s ease; }
+  .save:not([data-state="unsaved"]) > span { animation: enter .4s ease-out; }
+  .save::before {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: 4px;
+    background: linear-gradient(105deg, var(--gold) 35%, var(--gold-soft) 50%, var(--gold) 65%) 100% 0 / 300% 100%;
+    transform-origin: left;
+    transform: scaleX(0);
+    transition: transform .45s ease-out;
+  }
+  .save[data-state="saving"]::before {
+    transform: scaleX(.9);
+    transition: transform 1.65s cubic-bezier(.32, .08, .16, 1);
+    animation: shimmer 2.2s ease-in-out infinite;
+  }
+  .save[data-state="saved"]::before { transform: scaleX(1); opacity: 0; transition: transform .4s ease-out, opacity .3s .25s; }
+  .save[data-state="saved"] svg { animation: check .55s cubic-bezier(.22, 1.2, .36, 1); }
+}
+
+@keyframes shimmer { to { background-position: 0 0; } }
+@keyframes enter { from { opacity: 0; transform: translateY(4px); } }
+@keyframes check { from { transform: scale(.35); } }

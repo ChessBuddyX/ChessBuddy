@@ -20,6 +20,7 @@ type Props = {
   orientation: "white" | "black";
   colors: readonly string[];
   hasMoves: boolean;
+  showImportLabel?: boolean;
   load: (game: SavedGameData, names?: { white: string; black: string }) => void;
 };
 
@@ -48,8 +49,9 @@ export default function PositionEditor(props: Props) {
       <button type="button" aria-label="Edit board" title="Edit board" className="cb-tool"
         onClick={() => open("edit")}><PencilRuler size={17} /></button>
       <button type="button" aria-label="Import FEN or PGN" title="Import FEN or PGN"
-        className={styles.importButton} onClick={() => open("import")}>
+        className={props.showImportLabel ? undefined : styles.importButton} onClick={() => open("import")}>
         <Import size={17} />
+        {props.showImportLabel && "Import FEN / PGN"}
       </button>
       <dialog ref={dialog} className={styles.dialog} aria-labelledby="position-title"
         onClose={() => setMode(null)}>
@@ -161,7 +163,7 @@ function Editor({ fen, colors, orientation: initialOrientation, hasMoves, load, 
       const source = text.trim();
       if (mode === "edit" || /^[prnbqkPRNBQK1-8]+\//.test(source)) {
         const next = validatePosition(mode === "edit" ? currentFen : source);
-        if (next !== fen) load(createInitialState(next));
+        if (next !== fen || (mode === "import" && hasMoves)) load(createInitialState(next));
       } else {
         if (!source) throw new Error("Paste a FEN or a PGN game first.");
         const errors: number[] = [];
@@ -217,7 +219,7 @@ function Editor({ fen, colors, orientation: initialOrientation, hasMoves, load, 
             choose("move");
           }}>
             {tray(orientation === "white" ? "black" : "white")}
-            <div className={styles.board} style={boardSurface} aria-label="Position draft" role="group">
+            <div className={styles.board} style={boardSurface} data-buddy-fen={currentFen} aria-label="Position draft" role="group">
               {(orientation === "white" ? SQUARES : [...SQUARES].reverse()).map((square, index) => {
                 const piece = draft.squares[square];
                 const dark = (index + Math.floor(index / 8)) % 2;

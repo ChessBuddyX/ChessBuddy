@@ -1,3 +1,4 @@
+import OriginMenu from "@/app/components/OriginMenu";
 import dynamic from "next/dynamic";
 import { useState, type ReactNode } from "react";
 import { activityStats, volume } from "./profileData";
@@ -67,9 +68,9 @@ export function Activity({ days }: { days: Day[] }) {
           </div>
         </div>
         <div>
-          <select className="mb-4 w-full" aria-label="Activity day" value={active} onChange={e => select(Number(e.target.value))}>
-            {days.map((entry,i) => <option key={entry.date} value={i}>{dateLabel(entry.date)} · {volume(entry)} activities</option>)}
-          </select>
+          <OriginMenu className="mb-4 min-w-0" label="Activity day" value={active}
+            options={days.map((_, i) => i)} maxHeight={186} onSelect={select}
+            format={i => `${dateLabel(days[i].date)} · ${volume(days[i])} activities`} />
           <div className="grid grid-cols-3 gap-3">
             {[[activeDays, "Active days"], [streak, "Ending streak"], [best, "Best in period"]].map(([value,label]) =>
               <div key={label}><div className="text-lg font-semibold">{value}</div><p className="text-xs text-muted">{label}</p></div>)}
@@ -81,7 +82,7 @@ export function Activity({ days }: { days: Day[] }) {
             </div>
             <dl className="mt-3 grid grid-cols-3 gap-2">
               {[
-                ["Reviews", day.games],
+                ["Reviews", day.games + (day.studyReviews ?? 0)],
                 ["Houses solved", day.practice + day.personal],
                 ["Puzzles revisited", day.recalls],
               ].map(([label, value]) => (

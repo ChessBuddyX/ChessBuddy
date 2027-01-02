@@ -2,7 +2,7 @@ import type { DeveloperRole, UserRole } from "@/types/user";
 
 export const areas = [
   "Puzzles", "Play Computer", "Analysis", "Openings", "Game review", "Dashboard", "Saved games",
-  "Settings", "Play", "Home", "Developer console",
+  "Settings", "Play", "Home", "Developer console", "Learn",
 ] as const;
 export type Area = typeof areas[number];
 export const labels = { user: "User", member: "Member", dev: "Dev", admin: "Admin" } as const;
@@ -18,11 +18,12 @@ export function areaForPath(path: string): Area | undefined {
   switch (section) {
     case "": return "Home";
     case "dashboard": return "Dashboard";
+    case "learn": return "Learn";
     case "puzzles": return "Puzzles";
     case "analysis": return "Analysis";
     case "openings": return "Openings";
     case "games": return action === "review" ? "Game review" : item ? "Analysis" : "Saved games";
-    case "play": return item === "computer" ? "Play Computer" : "Play";
+    case "play": return item === "computer" || item === "custom" ? "Play Computer" : "Play";
     case "settings": return "Settings";
     case "dev": return "Developer console";
   }

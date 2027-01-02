@@ -79,9 +79,9 @@ export function VillageCard({ level, rarity, compact, reveal, gallery }: CardPro
           {introduction ? "Level " + level.number : `Common · Level ${level.number}`}
         </span>
         <strong>{level.name}</strong>
-        <span className={styles.sentence}>
+        {!gallery && <span className={styles.sentence}>
           {introduction ? level.chapter.description : level.achievement}
-        </span>
+        </span>}
       </span>
     </span>
   );

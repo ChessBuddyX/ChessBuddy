@@ -1,6 +1,6 @@
 import { Activity, useState, type ReactNode } from "react";
 import {
-  ChevronLeft, ChevronRight, CircleAlert, CodeXml, Crosshair, Crown, Flame,
+  ChevronLeft, ChevronRight, CircleAlert, CodeXml, Crosshair, Flame, LayoutDashboard,
   ListChecks, Puzzle, Swords, Target, UserRound,
 } from "lucide-react";
 import { ChapterBadge } from "@/app/components/puzzles/VillageCard";
@@ -11,13 +11,13 @@ import { Warrior } from "@/app/warriors/Warriors";
 import { allowed, type Overlay } from "@/lib/developer";
 import type { UserRole } from "@/types/user";
 import { Trend } from "./Charts";
-import ReportToolbar from "./ReportToolbar";
 import ProfileFlip from "./ProfileFlip";
+import PeriodSwitch from "./PeriodSwitch";
 import { ActivityHeatmap, ImprovementReport, SkillRadar } from "./ProfileInsights";
 import { activityStats, type ActivityDay, type ProfileReport } from "./profileData";
 import s from "./Profile.module.css";
 
-const roleIcons = { guest: UserRound, user: UserRound, member: Crown, dev: CodeXml };
+const roleIcons = { guest: UserRound, user: UserRound, member: UserRound, dev: CodeXml };
 
 type Player = {
   username: string;
@@ -137,6 +137,7 @@ type ProfileProps = {
 export default function ProfileView({ player, report, activity, changePeriod, trophy, practice,
   reviews, focus, empty, preview }: ProfileProps) {
   const { days } = report;
+  const Title = preview ? "h3" : "h1";
   const streak = player.preferences?.streak ?? activityStats(activity).streak;
   const sideCard = <ProfileFlip key={player.username} username={preview ? undefined : player.username}
     completed={player.completedLevels}
@@ -151,9 +152,11 @@ export default function ProfileView({ player, report, activity, changePeriod, tr
           {preview.layout !== "Side card" && <PreviewCard player={player} streak={streak} />}
         </> : sideCard}
         <div className={s.overview}>
-          <ReportToolbar section="Profile" days={days} changePeriod={changePeriod} preview={!!preview}>
+          <div className={s.toolbar}>
+            <Title className={s.title}><LayoutDashboard size={21} />{preview ? "Overview" : "Profile"}</Title>
+            <PeriodSwitch days={days} onChange={changePeriod} preview={!!preview} />
             {trophy}
-          </ReportToolbar>
+          </div>
           {preview?.awards}
           <Metrics report={report} />
           <div className={s.middle}>

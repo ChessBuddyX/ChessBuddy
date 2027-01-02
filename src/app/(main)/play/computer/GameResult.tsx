@@ -1,62 +1,80 @@
+import { apiFetch } from "@/app/clientRequests";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Chess } from "chess.js";
-import { bots } from "@/lib/bots";
 import { downloadPgn } from "@/app/components/chess/downloadPgn";
 import { useGuest } from "@/app/components/guest/GuestProvider";
-import Link from "next/link";
 import { EarnedBadges } from "@/app/components/BotMastery";
 import { achievementsChanged } from "@/app/components/AchievementNotices";
 import { LegendaryUnlock } from "@/app/components/LegendaryCard";
 import type { Mastery } from "@/lib/botMastery";
-import { ClipboardCheck, LoaderCircle, X } from "lucide-react";
+import { Check, Save, X } from "lucide-react";
 import type { BotRecord, outcome } from "@/lib/bots";
+import styles from "./GameResult.module.css";
 
 type Props = {
   result: ReturnType<typeof outcome>;
   record: BotRecord;
-  onSaved: () => void;
+  opponentName: string;
   leave: () => void;
   rematch: () => void;
 };
 
-export default function GameResult({ result, record, onSaved, leave, rematch }: Props) {
+export default function GameResult({ result, record, opponentName, leave, rematch }: Props) {
   const { guest, prompt } = useGuest();
   function exportGame() {
     const game = new Chess();
     for (const { lan } of record.moves) game.move(lan);
-    game.setHeader("White", record.side === "white" ? "Player" : bots[record.bot].name);
-    game.setHeader("Black", record.side === "black" ? "Player" : bots[record.bot].name);
+    game.setHeader("White", record.side === "white" ? "Player" : opponentName);
+    game.setHeader("Black", record.side === "black" ? "Player" : opponentName);
     game.setHeader("Result", result.result);
     downloadPgn(game.pgn());
   }
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(true);
-  const [save, setSave] = useState<{ status: "local" | "saving" | "failed" } | { status: "saved"; id: string }>({ status: guest ? "local" : "saving" });
+  const [status, setStatus] = useState<"unsaved" | "saving" | "saved" | "failed">("unsaved");
+  const saving = status === "saving";
   const winner = result.result === "1-0" ? "White Won" : result.result === "0-1" ? "Black Won" : "Draw";
   const reason = record.ending === "timeout" ? "On time" : "By " + result.reason;
   const [stats, setStats] = useState<Mastery[number]>();
   const [revealed, setRevealed] = useState(false);
 
-  // Saving is independent of the dialog. Closing it to replay moves never cancels or repeats the write.
+  // Keep the confirmation visible before returning to the custom bot editor.
   useEffect(() => {
-    if (guest || save.status !== "saving") return;
-    let active = true;
-    fetch("/api/games", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ botGame: record }), keepalive: record.moves.length < 1000 })
-      .then(async response => {
-        if (!response.ok) throw new Error();
-        const data = await response.json();
-        if (!data.success || typeof data.id !== "string" || !data.id) throw new Error();
-        if (data.mastery?.[record.bot]?.unlocked.includes(record.id)) achievementsChanged();
-        if (active) {
-          setSave({ status: "saved", id: data.id });
-          setStats(data.mastery?.[record.bot]);
-          onSaved();
-        }
-      })
-      .catch(() => { if (active) setSave({ status: "failed" }); });
-    return () => { active = false; };
-  }, [guest, record, save.status, onSaved]);
+    if (!record.customId || status !== "saved") return;
+    const timer = window.setTimeout(leave, 1100);
+    return () => window.clearTimeout(timer);
+  }, [record.customId, status, leave]);
+
+  function close() {
+    if (saving) return;
+    if (record.customId) leave();
+    else setOpen(false);
+  }
+
+  async function saveGame() {
+    if (guest) return prompt("save");
+    if (saving || status === "saved") return;
+    setStatus("saving");
+    // Run the first glide alongside the request so fast saves don't flash past it.
+    const glide = window.matchMedia("(prefers-reduced-motion: no-preference)").matches
+      ? new Promise<void>(resolve => window.setTimeout(resolve, 1100))
+      : undefined;
+    try {
+      const response = await apiFetch("/api/games", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ botGame: record }), keepalive: record.moves.length < 1000 });
+      if (!response.ok) throw new Error();
+      const data = await response.json();
+      if (!data.success || typeof data.id !== "string" || !data.id) throw new Error();
+      await glide;
+      setStatus("saved");
+      if (record.customId) return;
+      const mastery = data.mastery?.[record.bot];
+      if (mastery?.unlocked.includes(record.id)) achievementsChanged();
+      setStats(mastery);
+    } catch {
+      setStatus("failed");
+    }
+  }
 
   useLayoutEffect(() => {
     const popup = dialog.current;
@@ -88,12 +106,13 @@ export default function GameResult({ result, record, onSaved, leave, rematch }: 
   const button = "flex min-h-11 items-center justify-center gap-2 rounded-xl bg-surface-elevated px-2 text-sm font-semibold hover:brightness-125 disabled:opacity-50";
   return <>
     <button className="rounded-lg border border-border px-2 py-1.5 text-xs text-gold" onClick={() => setOpen(true)}>
-      {save.status === "failed" ? "Save failed" : "Result"}
+      {status === "failed" ? "Save failed" : "Result"}
     </button>
     <dialog ref={dialog} aria-labelledby="game-outcome" aria-describedby="game-reason"
-      onCancel={() => setOpen(false)}
+      onCancel={event => { event.preventDefault(); close(); }}
       className="fixed inset-auto m-0 max-h-[calc(100dvh-24px)] w-[min(22rem,calc(100vw-3rem))] rounded-2xl border border-border bg-surface p-5 text-center text-foreground shadow-2xl backdrop:bg-black/40">
-      <button aria-label="Close result" className="absolute right-2 top-2 rounded-lg p-2 text-muted hover:text-foreground" onClick={() => setOpen(false)}>
+      <button aria-label={record.customId && status !== "saved" ? "Return to Custom bots without saving" : "Close result"}
+        className="absolute right-2 top-2 rounded-lg p-2 text-muted hover:text-foreground" disabled={saving} onClick={close}>
         <X size={19} />
       </button>
       <h2 id="game-outcome" className="mt-1 text-3xl font-bold tracking-tight">{winner}</h2>
@@ -102,28 +121,20 @@ export default function GameResult({ result, record, onSaved, leave, rematch }: 
         Bot mastery unlocked
         <EarnedBadges stats={stats} game={record.id} />
       </div>}
-      {save.status === "local" ? <div className="grid gap-2">
-        <p className="text-xs text-muted">This game hasn’t been saved.</p>
-        <button className={button + " text-primary"} onClick={() => guest ? prompt("save") : setSave({ status: "saving" })}>
-          {guest ? "Log in to save game" : "Save to My Games"}
-        </button>
-        {guest && <button className={button} onClick={() => prompt("review")}>Unlock game review</button>}
-        <button className={button} onClick={exportGame}>Download PGN</button>
-      </div> : save.status === "saved" ?
-        <Link href={"/games/" + encodeURIComponent(save.id) + "?tab=review"}
-          className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-gold font-bold text-primary-foreground hover:brightness-110">
-          <ClipboardCheck size={20} /> Game Review
-        </Link> : save.status === "failed" ?
-        <div role="alert" className="text-sm">Couldn’t save your game.
-          <button className={button + " mt-2 w-full text-gold"} onClick={() => setSave({ status: "saving" })}>Retry save</button>
-        </div> :
-        <p role="status" className="flex min-h-12 items-center justify-center gap-2 text-sm text-muted">
-          <LoaderCircle className="motion-safe:animate-spin" size={16}/> Saving game…
-        </p>}
+      {status === "failed" && <p role="alert" className="mb-2 text-sm text-red-400">Couldn’t save your game.</p>}
+      <button className={styles.save} data-state={status} disabled={saving || status === "saved"}
+        onClick={saveGame} aria-busy={saving} aria-live="polite">
+        <span key={status}>
+          {status === "saved" ? <><Check size={20} strokeWidth={3} /> Saved to My Games</>
+            : saving ? "Saving game…"
+            : <><Save size={18}/> {guest ? "Log in to save game" : status === "failed" ? "Retry save" : "Save Game"}</>}
+        </span>
+      </button>
       <div className="mt-2 grid grid-cols-2 gap-2">
-        <button className={button} disabled={save.status !== "saved" && save.status !== "local"} onClick={leave}>New Game</button>
-        <button className={button} disabled={save.status !== "saved" && save.status !== "local"} onClick={rematch}>Rematch</button>
+        <button className={button} disabled={saving} onClick={leave}>{record.customId ? "Back to Custom bots" : "New Game"}</button>
+        <button className={button} disabled={saving || (!!record.customId && status === "saved")} onClick={rematch}>Rematch</button>
       </div>
+      <button className="mt-2 px-3 py-2 text-xs font-semibold text-muted hover:text-foreground" onClick={exportGame}>Download PGN</button>
     </dialog>
     {!revealed && stats?.legendaryGame === record.id &&
       <LegendaryUnlock index={record.bot} close={() => setRevealed(true)} />}

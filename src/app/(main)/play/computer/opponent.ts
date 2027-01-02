@@ -1,33 +1,33 @@
 import { Chess } from "chess.js";
 import { bots } from "@/lib/bots";
 import type { MatchSetup, Ply } from "./liveGame";
-
-export function chooseCandidate(ranked: string[], weights: readonly number[], roll: number) {
-  const available = weights.slice(0, ranked.length);
-  let ticket = roll * available.reduce((sum, w) => sum + w, 0);
-  for (const [index, weight] of available.entries()) {
-    ticket -= weight;
-    if (ticket < 0) return ranked[index];
-  }
-  return ranked[0];
-}
+import { chooseMove, openingMove, searchPlan, type Candidate } from "./botStrategy";
 
 export function opponent(setup: MatchSetup) {
-  const bot = bots[setup.bot];
+  const bot = setup.custom ?? bots[setup.bot];
   let worker: Worker | undefined;
   function dispose() {
     worker?.terminate();
     worker = undefined;
   }
 
-  function reply(fen: string, moves: Ply[], play: (lan: string) => void, failed: () => void) {
+  function reply(fen: string, moves: Ply[], play: (lan: string) => void, failed: () => void, remaining?: number) {
     const legal = new Set(new Chess(fen).moves({ verbose: true }).map(m => m.lan));
-    const count = Math.min(legal.size, bot.weights.length);
-    const delay = setup.format === "bullet" ? 280 : setup.format === "blitz" ? 550 : 850;
+    const { custom, format } = setup;
+    const plan = searchPlan(bot.rating, format, remaining);
+    const count = Math.min(legal.size, plan.count);
+    const pace = format === "bullet" ? 280 : format === "blitz" ? 550 : 850;
+    const delay = Math.min(pace, plan.time + 240, (remaining ?? Infinity) / 12);
+    const history = moves.map(m => m.lan);
+    const book = legal.size === 1 ? legal.values().next().value : custom && openingMove(custom.opening, history);
+    if (book && legal.has(book)) {
+      const timer = window.setTimeout(() => play(book), delay);
+      return () => window.clearTimeout(timer);
+    }
     const start = Date.now();
     let timer: number;
-    const lines = new Map<number, Map<number, string>>();
-    let ranked: string[] = [];
+    const lines = new Map<number, Map<number, Candidate>>();
+    let ranked: Candidate[] = [];
     let depth = 0;
 
     function cleanup() {
@@ -37,7 +37,7 @@ export function opponent(setup: MatchSetup) {
     function finish(best?: string) {
       cleanup();
       if (!best) dispose();
-      const move = ranked.length ? chooseCandidate(ranked, bot.weights, Math.random()) : best;
+      const move = ranked.length ? chooseMove(fen, ranked, bot, Math.random()) : best;
       timer = window.setTimeout(() => move ? play(move) : failed(), Math.max(0, start + delay - Date.now()));
     }
 
@@ -45,12 +45,12 @@ export function opponent(setup: MatchSetup) {
       if (!worker) {
         worker = new Worker("/stockfish-19-lite-single.js");
         worker.postMessage("uci");
-        // Use full-strength ranking. Only the weights above introduce mistakes.
+        // Rank at full strength and apply the player's profile after the search.
         worker.postMessage("setoption name Skill Level value 20");
-        worker.postMessage("setoption name MultiPV value " + bot.weights.length);
+        worker.postMessage("setoption name MultiPV value " + plan.count);
         worker.postMessage("isready");
       }
-      timer = window.setTimeout(() => finish(), 4000);
+      timer = window.setTimeout(() => finish(), Math.min(4000 + plan.time, (remaining ?? Infinity) / 2));
       worker.onerror = () => finish();
       worker.onmessage = ({ data }) => {
         const line = String(data);
@@ -65,16 +65,20 @@ export function opponent(setup: MatchSetup) {
         if (!match) return;
         const d = Number(match[1]), rank = Number(match[2]), lan = match[3];
         if (d < depth || rank < 1 || rank > count || !legal.has(lan)) return;
-        const batch = lines.get(d) ?? new Map<number, string>();
+        const score = line.match(/\bscore (cp|mate) (-?\d+)/);
+        if (!score || /\b(upperbound|lowerbound)\b/.test(line)) return;
+        const batch = lines.get(d) ?? new Map<number, Candidate>();
         lines.set(d, batch);
-        batch.set(rank, lan);
-        if (batch.size === count && new Set(batch.values()).size === count) {
+        batch.set(rank, { lan, cp: score[1] === "cp" ? Number(score[2]) : 0,
+          mate: score[1] === "mate" ? Number(score[2]) : undefined });
+        if (batch.size === count && new Set([...batch.values()].map(m => m.lan)).size === count) {
           depth = d;
           ranked = Array.from({ length: count }, (_, i) => batch.get(i + 1)!);
         }
       };
-      worker.postMessage("position startpos" + (moves.length ? " moves " + moves.map(m => m.lan).join(" ") : ""));
-      worker.postMessage("go depth " + bot.depth + " movetime " + delay);
+      worker.postMessage(history.length ? "position startpos moves " + history.join(" ") : "position fen " + fen);
+      const nodes = plan.nodes ? " nodes " + plan.nodes : "";
+      worker.postMessage("go depth " + plan.depth + " movetime " + plan.time + nodes);
     } catch { finish(); }
     return cleanup;
   }

@@ -7,7 +7,7 @@ export function portraitUrl(id: string, source: string, mood: Reaction) {
 type Emotion = Exclude<Reaction, "Neutral">;
 
 // Coordinates are local to the head group of each 400 × 400 portrait.
-type Rig = {
+export type Rig = {
   eye: [number, number, number, number]; // centre, spacing from centre, scale
   mouth: [number, number, number];
   pivot: string;
@@ -81,8 +81,7 @@ const movement: Record<Emotion,string> = {
 };
 
 // Self-contained SVG so the downloaded file and gallery preview use identical motion.
-export function reactionSVG(id: string, source: string, mood: Emotion) {
-  const rig = rigs[id];
+export function reactionSVG(id: string, source: string, mood: Emotion, rig = rigs[id]) {
   const tempo = rig.tempo * (mood === "Angry" ? .73 : mood === "Sad" ? 1.5 : 1);
   const inner = source.indexOf("<g ", source.indexOf("</defs>"));
   const style = `<style>

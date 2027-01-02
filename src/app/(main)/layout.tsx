@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import AppSidebar from "@/app/components/layout/AppSidebar";
+import LearnSidebar from "@/app/components/learn/LearnSidebar";
 
 interface MainLayoutProps {
   children: React.ReactNode;
@@ -17,7 +17,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
           />
         }
       >
-        <AppSidebar />
+        <LearnSidebar />
       </Suspense>
 
       <main className="min-w-0 flex-1 overflow-x-clip pt-16 lg:pt-0">

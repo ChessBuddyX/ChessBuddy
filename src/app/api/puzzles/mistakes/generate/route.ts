@@ -1,3 +1,4 @@
+import { recordActivity, reviewDay } from "@/backend/lib/access";
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -7,6 +8,7 @@ import { getMainline } from "@/backend/lib/games/getMainline";
 import { connectDB } from "@/backend/lib/mongodb";
 import { identifyOpening } from "@/backend/lib/openings/identifyOpening";
 import { syncPersonalPuzzles } from "@/backend/lib/training/syncPersonalPuzzles";
+import { changeReview } from "@/backend/lib/training/skillProfile";
 import { puzzleChecksSchema } from "@/backend/lib/training/checkSchema";
 import Game from "@/backend/models/Game";
 import GameReview from "@/backend/models/GameReview";
@@ -42,7 +44,7 @@ export const POST = withAuth(async (request, user) => {
       comparisons["moves." + (ply - 1) + ".puzzleChecks"] = checks;
     }
   }
-  const review = await GameReview.findOneAndUpdate({
+  const save = () => GameReview.findOneAndUpdate({
     gameId, userId: user.userId, mainlineSignature: signature,
     ...(verification && { depth: verification.depth }),
     status: "completed", analysisVersion: ANALYSIS_VERSION,
@@ -50,12 +52,15 @@ export const POST = withAuth(async (request, user) => {
     ...comparisons,
     ...(playerColor && { playerColor }),
     openingName: identifyOpening(mainline.positions.map((fen) => ({ fen })))?.name || game.metadata?.opening || null,
-  } }, { returnDocument: "after", timestamps: false });
+  } }, { returnDocument: "after", timestamps: false }).exec();
+  const review = playerColor ? await changeReview(user.userId, gameId, save) : await save();
   if (!review) return NextResponse.json({ message: "Run a new review for this game." }, { status: 409 });
   if (playerColor && playerColor !== review.playerColor) {
     throw new Error("Unable to persist the player side");
   }
   if (!review.playerColor) return NextResponse.json({ message: "Choose your side first." }, { status: 400 });
+  const day = reviewDay(review);
+  if (day) await recordActivity(user.userId, day);
   const summary = await syncPersonalPuzzles(review, mainline, game.metadata);
   return NextResponse.json({ success: true, summary });
 });

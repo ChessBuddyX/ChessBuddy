@@ -25,7 +25,7 @@ const log: [games: number, accuracy: number, errors: number, chances: number, mi
   [2,87,1,3,0,3], [1,92,2,2,0,0], [1,85,3,2,0,2], [1,88,1,3,0,1], [1,91,1,3,1,4],
 ];
 
-type SampleDay = Insights["daily"][number] & { practice: number };
+type SampleDay = Required<Insights["daily"][number]> & { practice: number };
 const history: SampleDay[] = log.map(([games, score, errors, opportunities, missed, practice], i) => ({
   date: new Date(Date.UTC(2026, 9, i + 1)).toISOString().slice(0, 10),
   games, errors, opportunities, missed, practice,
@@ -77,7 +77,7 @@ function buildReport(days: Period): ProfileReport {
 
 export const reports = { 9: buildReport(9), 30: buildReport(30), 90: buildReport(90) };
 export const activity = history.map(({ date, games, practice }) => ({
-  date, games, practice, personal: 0, daily: false, recalls: 0,
+  date, games, studyReviews: 0, practice, personal: 0, daily: false, recalls: 0,
 }));
 export const focus = {
   9: "Tactical success fell. Check for forks and pins before committing to a capture.",

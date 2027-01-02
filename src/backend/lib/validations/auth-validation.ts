@@ -1,7 +1,16 @@
 import { z } from "zod";
 
-export const signupSchema = z
-    .object({
+// All sign-in methods and password resets look up the same stored email.
+export const emailSchema = z.object({
+    email: z.string()
+        .trim()
+        .email("Enter a valid email address")
+        .max(254, "Email is too long")
+        .transform((value) => value.toLowerCase()),
+});
+
+export const signupSchema = emailSchema
+    .extend({
         username: z
             .string()
             .trim()
@@ -11,13 +20,6 @@ export const signupSchema = z
                 /^[a-zA-Z0-9_]+$/,
                 "Only letters, numbers, and underscores are allowed"
             ),
-
-        email: z
-            .string()
-            .trim()
-            .email("Enter a valid email address")
-            .max(254, "Email is too long")
-            .transform((value) => value.toLowerCase()),
 
         password: z
             .string()
@@ -34,14 +36,7 @@ export const signupSchema = z
         }
     );
 
-export const loginSchema = z.object({
-    email: z
-        .string()
-        .trim()
-        .email("Enter a valid email address")
-        .max(254, "Email is too long")
-        .transform((value) => value.toLowerCase()),
-
+export const loginSchema = emailSchema.extend({
     password: z
         .string()
         .min(1, "Password is required")
@@ -53,3 +48,14 @@ export type SignupSchemaOutput = z.output<typeof signupSchema>;
 
 export type LoginSchemaInput = z.input<typeof loginSchema>;
 export type LoginSchemaOutput = z.output<typeof loginSchema>;
+
+export const verifiedSignupSchema = signupSchema.safeExtend({
+    otp: z.string().regex(/^\d{6}$/, "Enter the six-digit email code."),
+});
+export const resetSchema = emailSchema.extend({
+    otp: verifiedSignupSchema.shape.otp,
+    password: signupSchema.shape.password,
+    confirmPassword: signupSchema.shape.confirmPassword,
+}).refine(data => data.password === data.confirmPassword, {
+    message: "Passwords do not match", path: ["confirmPassword"],
+});

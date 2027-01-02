@@ -10,11 +10,11 @@ const AUTH_ROUTES = ["/login", "/signup"];
 // Only offer login for existing protected pages. Unknown paths and restricted
 // console paths must produce the same response for signed-out visitors.
 const loginDestinations = [
-    /^\/(?:analysis|dashboard|puzzles|settings(?:\/appearance)?|testing)?$/,
+    /^\/(?:analysis|dashboard|learn(?:\/named-checkmates)?|puzzles|settings(?:\/appearance)?|testing)?$/,
     /^\/games(?:\/[^/]+(?:\/review)?)?$/,
     /^\/openings(?:\/[^/]+)?$/,
-    /^\/play(?:\/computer|\/local)?$/,
-    /^\/test(?:\/dev(?:\/users)?|\/reef|\/village)?$/,
+    /^\/play(?:\/computer|\/local|\/custom)?$/,
+    /^\/test(?:\/dev(?:\/users)?|\/reef|\/forest|\/village|\/learn)?$/,
 ];
 
 function missingPage(request: NextRequest) {
@@ -24,11 +24,14 @@ function missingPage(request: NextRequest) {
     });
 }
 
-async function developerPage(request: NextRequest, userId: string) {
+async function developerPage(request: NextRequest, userId: string, sessionVersion: number) {
     const { connectDB } = await import("@/backend/lib/mongodb");
     const { default: User } = await import("@/backend/models/User");
     await connectDB();
-    const allowed = await User.exists({ _id: userId, role: { $in: [...developerRoles] } });
+    const allowed = await User.exists({
+        _id: userId, role: { $in: [...developerRoles] },
+        sessionVersion: sessionVersion === 0 ? { $in: [0, null] } : sessionVersion,
+    });
     if (!allowed) return missingPage(request);
 
     const response = NextResponse.next();
@@ -51,9 +54,15 @@ function signedOut(request: NextRequest) {
 
 export async function proxy(request: NextRequest) {
     const { pathname } = request.nextUrl;
+    // Recovery and re-authentication must work even with a revoked session cookie.
+    if (["/forgot-password", "/reset-password", "/login"].includes(pathname)) return NextResponse.next();
     const isDeveloperPage = pathname === "/dev" || pathname.startsWith("/dev/");
     const token = request.cookies.get("token")?.value;
     if (!token) return signedOut(request);
+    // A developer previewing Guest still has a signed-in owner cookie.
+    if (request.cookies.get(guestCookie)?.value === "1" && /^\/play\/custom\/?$/.test(pathname)) {
+        return NextResponse.redirect(new URL("/play", request.url));
+    }
 
     const secret = process.env.JWT_SECRET;
 
@@ -72,9 +81,13 @@ export async function proxy(request: NextRequest) {
             throw new Error("Invalid authentication token");
         }
 
-        if (isDeveloperPage) return developerPage(request, payload.userId);
+        if (isDeveloperPage) {
+            const version = payload.sessionVersion ?? 0;
+            if (typeof version !== "number") return missingPage(request);
+            return developerPage(request, payload.userId, version);
+        }
 
-        // Already authenticated users should not visit login/signup.
+        // Already authenticated users should not visit signup.
         if (AUTH_ROUTES.includes(pathname)) {
             return NextResponse.redirect(
                 new URL("/", request.url)

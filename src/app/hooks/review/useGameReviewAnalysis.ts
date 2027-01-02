@@ -1,11 +1,13 @@
 "use client";
 
+import { checkAccess, refreshAccess } from "@/app/AccessSession";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import { mapLimited, reviewPositions } from "./reviewPool";
 import { verifyPuzzles } from "./verifyPuzzles";
+import { missedPuzzleNodes } from "@/backend/lib/game-review/reportAccess";
 
-import axios from "axios";
+import { api } from "@/app/apiClient";
 import { Chess } from "chess.js";
 
 import { useReviewManager } from "@/app/providers/ReviewManagerProvider";
@@ -84,6 +86,8 @@ import type {
 
 import {
   ENGINE_VERSION,
+  ADVANCED_LOCK_MESSAGE,
+  ADVANCED_REVIEW_DEPTH,
   ANALYSIS_VERSION,
   type ReviewDepth,
   REVIEW_MULTIPV,
@@ -171,6 +175,15 @@ export async function executeGameReview(
 
   throwIfCancelled();
 
+  const access = await checkAccess();
+  if (depth === ADVANCED_REVIEW_DEPTH) {
+    if (!access) throw new Error("Unable to verify Advanced Review access. Please try again.");
+    if (access.limited) throw new Error(ADVANCED_LOCK_MESSAGE);
+  }
+  if (access?.remaining?.reviews === 0) {
+    throw new Error("Game review limit reached. Your limit resets at 8 PM.");
+  }
+  throwIfCancelled();
   const totalMoves = mainline.moves.length;
 
   onProgress({
@@ -581,7 +594,7 @@ export async function executeGameReview(
       let reason = candidate.moment.reason;
 
       try {
-        const response = await axios.post(
+        const response = await api.post(
           "/api/games/explain-move",
           candidate.explanationRequest,
           { signal },
@@ -648,7 +661,7 @@ export async function executeGameReview(
     onProgress({ currentMove: totalMoves, totalMoves, percent: 95,
       currentNodeId: mainline.moves.at(-1)?.nodeId ?? null, phase: "analyzing" });
     try {
-      await verifyPuzzles(reviewedMoves, mainline.positions, tactical.events, playerColor, depth, signal, positions);
+      await verifyPuzzles(reviewedMoves, mainline.positions, missedPuzzleNodes(tactical.events), playerColor, depth, signal, positions);
     } catch (error) {
       throwIfCancelled();
       console.error("Unable to verify all practice combinations", error);
@@ -723,7 +736,7 @@ export async function executeGameReview(
     criticalMoments: selectedCriticalMoments,
   };
 
-  await axios.post(
+  await api.post(
     `/api/games/${gameId}/review`,
     {
       ...reviewPayload,
@@ -732,7 +745,14 @@ export async function executeGameReview(
     {
       signal,
     },
-  );
+  ).catch(error => {
+    if (api.isAxiosError(error) && (error.response?.status === 429 || error.response?.status === 403)) {
+      void refreshAccess();
+      throw new Error(error.response.data.message);
+    }
+    throw error;
+  });
+  void refreshAccess();
 
   throwIfCancelled();
 

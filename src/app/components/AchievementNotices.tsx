@@ -1,5 +1,7 @@
 "use client";
 
+import { apiFetch } from "../clientRequests";
+import { invalidateAchievements, loadAchievements, rememberAchievements } from "../accountRequests";
 import { guestSession } from "../playerStorage";
 import { useEffect, useSyncExternalStore } from "react";
 import { collectionOf, type Collection } from "@/lib/rewards";
@@ -7,7 +9,7 @@ import { bots } from "@/lib/bots";
 import { medals } from "@/lib/botMastery";
 import { levelRewards, levels } from "./puzzles/village";
 
-type Notices = {
+export type Notices = {
   levels: number[];
   bots: Record<string, boolean>;
   natural?: string[];
@@ -21,7 +23,7 @@ const empty = { unread: none, shown: none, completed: 0 };
 const endpoint = "/api/achievements";
 const listeners = new Set<() => void>();
 let inbox = empty;
-let pending: AbortController | undefined;
+let version = 0;
 let channel: BroadcastChannel | undefined;
 let rewardsChannel: BroadcastChannel | undefined;
 let scheduled: ReturnType<typeof setTimeout> | undefined;
@@ -35,21 +37,26 @@ function publish(unread: Notices, shown = inbox.shown) {
   listeners.forEach(listener => listener());
 }
 
-async function refresh() {
-  pending?.abort();
-  const controller = new AbortController();
-  pending = controller;
+async function refresh(initial = false) {
+  const request = ++version;
   try {
-    const response = await fetch(endpoint, { signal: controller.signal, cache: "no-store" });
-    if (!response.ok) return;
-    const data = await response.json();
-    if (controller.signal.aborted || !Array.isArray(data?.levels) || !data.bots) return;
+    const data = await loadAchievements(initial);
+    if (request !== version || !Array.isArray(data?.levels) || !data.bots) return;
     clearTimeout(scheduled);
-    scheduled = setTimeout(refresh, Math.min(60000, Math.max(500, (data.next ?? Infinity) - Date.now())));
-    publish(data, data.readAll !== inbox.unread.readAll ? none : inbox.shown);
+    scheduled = setTimeout(onChange, Math.min(60000, Math.max(500, (data.next ?? Infinity) - Date.now())));
+    if (data !== inbox.unread) publish(data, data.readAll !== inbox.unread.readAll ? none : inbox.shown);
   } catch {
-    if (!controller.signal.aborted && listeners.size) scheduled = setTimeout(refresh, 30000);
+    if (request === version && listeners.size) scheduled = setTimeout(onChange, 30000);
   }
+}
+
+function onFocus() {
+  if (typeof document === "undefined" || !document.hidden) void refresh();
+}
+
+function onChange() {
+  invalidateAchievements();
+  if (listeners.size) void refresh();
 }
 
 function skipSubscription() { return () => {}; }
@@ -59,32 +66,32 @@ function subscribe(listener: () => void) {
   if (listeners.size === 1) {
     if (typeof BroadcastChannel !== "undefined") {
       channel = new BroadcastChannel("chessbuddy.achievements");
-      channel.onmessage = refresh;
+      channel.onmessage = onChange;
       rewardsChannel = new BroadcastChannel("cb-rewards");
-      rewardsChannel.onmessage = refresh;
+      rewardsChannel.onmessage = onChange;
     }
-    window.addEventListener("focus", refresh);
-    document.addEventListener("visibilitychange", refresh);
-    void refresh();
+    window.addEventListener("focus", onFocus);
+    if (typeof document !== "undefined") document.addEventListener("visibilitychange", onFocus);
+    void refresh(true);
   }
   return () => {
     listeners.delete(listener);
     if (listeners.size) return;
-    window.removeEventListener("focus", refresh);
-    document.removeEventListener("visibilitychange", refresh);
+    window.removeEventListener("focus", onFocus);
+    if (typeof document !== "undefined") document.removeEventListener("visibilitychange", onFocus);
     channel?.close();
     rewardsChannel?.close();
     rewardsChannel = undefined;
     clearTimeout(scheduled);
     channel = undefined;
-    pending?.abort();
+    version++;
     inbox = empty;
   };
 }
 
 export function achievementsChanged() {
   channel?.postMessage("refresh");
-  if (listeners.size) void refresh();
+  onChange();
 }
 
 // Use exact collection IDs. A manual level card does not imply completing
@@ -175,21 +182,23 @@ export function useCollectionVisit(collection?: Collection) {
     };
   }, [collection]);
   useEffect(() => {
-    if (guestSession || !collection || document.hidden || inbox !== state) return;
+    if (guestSession || !collection || (typeof document !== "undefined" && document.hidden) || inbox !== state) return;
     const { viewed, remaining } = splitVisit(state.unread, collection);
     if (!countAchievements(viewed) && !extras(viewed).size) return;
     const bots = Object.keys(viewed.bots).filter(key => viewed.bots[key]);
     const deliveries = (viewed.deliveries ?? viewed.settings ?? []).map(n => n.id);
+    version++;
+    rememberAchievements(remaining);
     publish(remaining, mergeVisit(state.shown, viewed));
-    void fetch(endpoint, {
+    void apiFetch(endpoint, {
       method: "POST", keepalive: true, headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ collection, levels: viewed.levels, bots, deliveries, natural: viewed.natural }),
     }).then(response => {
       if (response.ok) {
         if (deliveries.length) rewardsChannel?.postMessage("visited");
         else channel?.postMessage("refresh");
-      }
-    }).catch(() => { /* Unconfirmed entries return on the next fetch. */ });
+      } else invalidateAchievements();
+    }).catch(invalidateAchievements);
   }, [collection, state]);
   const visible = collection ? mergeVisit(active === collection ? state.shown : none, splitVisit(state.unread, collection).viewed) : none;
   return { bots: visible.bots, ids: collection === "Achievements" ? freshAchievements(visible) : extras(visible), completed: state.completed };

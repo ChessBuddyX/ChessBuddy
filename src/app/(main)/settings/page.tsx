@@ -1,20 +1,21 @@
 "use client";
 
+import { LogOut } from "lucide-react";
+import { useAccess } from "@/app/AccessSession";
+import { apiFetch } from "@/app/clientRequests";
+import { FREE_CHOICES, TRIAL_DAYS, TRIAL_ENDED_MESSAGE } from "@/types/access";
 import { buddyNames } from "@/app/buddyChat";
 import { NewTag, NotificationBadge } from "@/app/components/NotificationBadge";
 import { BoardSettings, mobilePalettes, useBoardPreferences } from "@/app/components/chess/BoardSettings";
 import { useMediaQuery } from "@/app/hooks/useMediaQuery";
 import { Locked, useGuest } from "@/app/components/guest/GuestProvider";
 import { useCollectionVisit, useSettingsCount } from "@/app/components/AchievementNotices";
-import { useState, type ReactNode } from "react";
+import { lazy, Suspense, useState, type ReactNode } from "react";
 import { allowed } from "@/lib/developer";
 import { palettes, themes, imageBoards, chapterThemes } from "@/app/themes";
-import { chapters } from "@/app/components/puzzles/village";
-import { defaultPieces } from "react-chessboard";
-import { piecesFor } from "@/app/components/chess/ChapterPieces";
-import { useAdaptivePieces } from "@/app/components/chess/AdaptivePieces";
+import { chapters, levels } from "@/app/components/puzzles/village";
 import { usePathname } from "next/navigation";
-import { useTheme, type PieceTheme } from "@/app/useTheme";
+import { useTheme } from "@/app/useTheme";
 import { sets } from "@/app/components/chess/PieceArt";
 import { availableBuddy, selectBuddy, useBuddy, useBuddyProgress } from "@/app/components/useBuddy";
 import { heroes } from "@/app/warriors/WarriorArt";
@@ -22,16 +23,38 @@ import { Buddy } from "@/app/components/ToTChat";
 import { setToTSize, useToTSize } from "@/app/components/useToTSize";
 import buddy from "@/app/components/ToTChat.module.css";
 
+const PiecePreview = lazy(() => import("./PiecePreview"));
 const panel = "min-w-0 rounded-xl bg-surface p-4 sm:p-5 xl:p-6";
 
 export default function SettingsPage() {
   const [tab, setTab] = useState("Appearance");
+  const [logout, setLogout] = useState<"idle" | "pending" | "failed">("idle");
   const progress = useBuddyProgress(true);
+  const access = useAccess();
   const { guest, prompt } = useGuest();
+
+  async function logOut() {
+    setLogout("pending");
+    try {
+      const response = await apiFetch("/api/auth/logout", { method: "POST" });
+      if (!response.ok) throw new Error("Logout failed");
+      window.location.replace("/login");
+    } catch {
+      setLogout("failed");
+    }
+  }
 
   return (
     <div className="mx-auto max-w-6xl space-y-5 px-4 py-6 text-sm sm:px-8">
-      <h1 className="text-xl font-bold sm:text-2xl">Settings</h1>
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-xl font-bold sm:text-2xl">Settings</h1>
+        {!guest && <button type="button" onClick={logOut} disabled={logout === "pending"}
+          className="relative inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-surface px-2.5 text-xs font-semibold text-foreground shadow-(--neo-small) transition-colors max-sm:after:absolute max-sm:after:-inset-y-1 max-sm:after:inset-x-0 hover:text-primary active:shadow-(--neo-inset) disabled:cursor-wait disabled:opacity-60 sm:min-h-11 sm:gap-2 sm:rounded-xl sm:px-4 sm:text-sm">
+          <LogOut size={17} className="max-sm:size-3.5" aria-hidden="true" />
+          {logout === "pending" ? "Logging out…" : "Log out"}
+        </button>}
+      </div>
+      {logout === "failed" && <p role="alert" className="text-right text-red-400">Couldn’t log out. Please try again.</p>}
       {guest && <p className="rounded-xl bg-surface p-4 text-muted">Guest settings reset when you reload the page. <button className="font-semibold text-primary" onClick={() => prompt("account")}>Log in or sign up</button></p>}
       {guest && <GuestBoardSettings />}
       <div className="flex max-w-sm rounded-2xl p-1.5 shadow-(--neo-inset)" role="group" aria-label="Settings sections">
@@ -42,7 +65,18 @@ export default function SettingsPage() {
           </button>
         ))}
       </div>
-      {tab === "Buddies" ? <BuddySettings {...progress} /> : <ThemeSettings {...progress} />}
+      {access?.inTrial && <p className="text-sm text-muted">
+        <strong>Free trial · {access.activeDays} of {TRIAL_DAYS} active days</strong>{" "}
+        {access.activeDays === TRIAL_DAYS
+          ? "Today is your last trial day. Full access ends at midnight UTC."
+          : "Each UTC date with activity on your Activity Map counts once."}
+      </p>}
+      {access?.limited && <p className="text-sm text-muted">
+        {TRIAL_ENDED_MESSAGE} You can use ToT and the first three themes and piece options.
+      </p>}
+      {tab === "Buddies" ? <BuddySettings {...progress} /> : (
+        <AppearanceGallery {...progress} limited={!guest && access?.limited !== false} />
+      )}
     </div>
   );
 }
@@ -80,6 +114,7 @@ function BuddySettings({ completed, failed, retry, preferences }: ReturnType<typ
   const fresh = useCollectionVisit(completed !== undefined ? "Buddies" : undefined);
   const saved = useBuddy();
   const { guest } = useGuest();
+  const limited = useAccess()?.limited !== false && !guest;
   const active = availableBuddy(buddies.find(b => b.name === saved)?.name ?? "ToT", completed, preferences);
   const size = useToTSize();
   return (
@@ -105,9 +140,9 @@ function BuddySettings({ completed, failed, retry, preferences }: ReturnType<typ
     {failed && <p role="alert">Couldn’t check achievements. <button className="text-gold underline" onClick={retry}>Try again</button></p>}
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {buddies.map(({ name, story }) => {
-        const locked = availableBuddy(name, completed, preferences) !== name;
+        const locked = (limited && name !== "ToT") || availableBuddy(name, completed, preferences) !== name;
         if (guest && locked) return <Locked key={name} feature="achievements" title={name}>
-          <div className="mx-auto grid size-52 place-items-center p-6"><Buddy name={name} mood="idle" /></div>
+          <div className="mx-auto grid size-52 place-items-center p-6 grayscale"><Buddy name={name} mood="idle" /></div>
         </Locked>;
         return <button key={name} disabled={locked} aria-label={name} aria-pressed={active === name}
           aria-describedby={name.replaceAll(" ", "-")} onClick={() => selectBuddy(name)}
@@ -118,7 +153,7 @@ function BuddySettings({ completed, failed, retry, preferences }: ReturnType<typ
           <span id={name.replaceAll(" ", "-")} className="flex flex-1 flex-col gap-3">
             <span className="text-muted">{story}</span>
             <span className="mt-auto font-semibold text-primary">{locked
-              ? completed === undefined && !failed ? "Checking achievement…" : preferences?.overrides ? "Locked" : "Earn The Eternal Pawn achievement"
+              ? limited || preferences?.overrides ? "Locked" : completed === undefined && !failed ? "Checking achievement…" : `Locked · Level ${levels.length}`
               : active === name ? "Equipped" : "Select"}</span>
           </span>
         </button>;
@@ -136,20 +171,21 @@ function Marker({ name }: { name: Section | "Appearance" | "Buddies" }) {
 }
 
 function Tile({ name, active, choose, locked, fresh, children }: {
-  name: string; active: boolean; choose: () => void; locked?: number; fresh?: boolean; children: ReactNode;
+  name: string; active: boolean; choose: () => void; locked?: number | "limited"; fresh?: boolean; children: ReactNode;
 }) {
   const { guest } = useGuest();
-  if (guest && locked) return <Locked feature="achievements" title={name + " · Level " + locked}>
-    <div className="grid h-full items-center p-3">{children}</div>
+  const preview = <Suspense fallback={<span className="aspect-[4/1]" aria-hidden />}>{children}</Suspense>;
+  if (guest && typeof locked === "number") return <Locked feature="achievements" title={name + " · Level " + locked}>
+    <div className="grid h-full items-center p-3 grayscale">{preview}</div>
   </Locked>;
-  return <button type="button" disabled={!!locked} onClick={choose} aria-pressed={active}
+  return <button type="button" disabled={!!locked} onClick={choose} aria-pressed={!locked && active}
     className="relative flex min-w-0 cursor-pointer flex-col gap-3 rounded-xl border border-border bg-surface p-3 text-left hover:border-primary aria-pressed:ring-2 aria-pressed:ring-primary disabled:cursor-not-allowed">
     {fresh && !locked && <NewTag />}
-    <span className="grid w-full flex-1 items-center overflow-hidden rounded-lg">{children}</span>
+    <span className={`grid w-full flex-1 items-center overflow-hidden rounded-lg ${locked ? "grayscale" : ""}`}>{preview}</span>
     <span className="flex w-full flex-wrap items-center justify-between gap-1">
       <strong>{name}</strong>
       <span className={locked ? "text-xs text-muted" : "text-xs font-semibold text-primary"}>
-        {locked ? "Locked · Level " + locked : active ? "Equipped" : "Equip"}
+        {locked === "limited" ? "Locked" : locked ? "Locked · Level " + locked : active ? "Equipped" : "Equip"}
       </span>
     </span>
   </button>;
@@ -171,20 +207,6 @@ function Swatch({ option, board }: { option: typeof themes[number] | typeof chap
   </span>;
 }
 
-function PiecePreview({ set, colors, texture }: { set?: PieceTheme; colors: readonly string[]; texture?: string }) {
-  const army = useAdaptivePieces(set ? piecesFor(set) : defaultPieces, colors);
-  const raised = set && "staunton" in set && set.staunton;
-  return <span className="grid grid-cols-4" style={{ paddingTop: raised ? "10%" : undefined }} aria-hidden>
-    {["wN", "wQ", "bK", "bR"].map((code, i) => {
-      const Icon = army[code];
-      return <span key={code} className="grid aspect-square place-items-center"
-        style={{ backgroundColor: colors[i % 2], backgroundImage: texture }}>
-        <Icon />
-      </span>;
-    })}
-  </span>;
-}
-
 function PieceOptions() {
   const { adaptiveTint, setAdaptiveTint } = useTheme();
   return <button type="button" role="switch" aria-label="Adaptive Piece Tint" aria-describedby="piece-tint-description"
@@ -197,12 +219,12 @@ function PieceOptions() {
       </span>
     </span>
     <span id="piece-tint-description" className="text-xs text-muted">
-      Give pieces a soft, moving porcelain sheen using your board?s colors.
+      Give pieces a soft, moving porcelain sheen using the colors of your board.
     </span>
   </button>;
 }
 
-function ThemeSettings({ completed, failed, retry, preferences }: ReturnType<typeof useBuddyProgress>) {
+function AppearanceGallery({ completed, failed, retry, preferences, limited }: ReturnType<typeof useBuddyProgress> & { limited: boolean }) {
   const { ready, themePending, boardPending, matchBoard, boardColors, theme, pieceTheme, standardTheme, boardTheme, setBoardTheme, setTheme, setChapterTheme, setPieceTheme } = useTheme();
   const path = usePathname();
   const [section, open] = useState<Section | undefined>(path === "/settings/appearance" ? "Chess pieces" : undefined);
@@ -236,13 +258,13 @@ function ThemeSettings({ completed, failed, retry, preferences }: ReturnType<typ
           const id = kind + "-" + option.chapter;
           const unlocked = allowed(preferences, id, (completed ?? 0) >= last);
           return <Tile key={id} name={option.name} active={equipped === option} fresh={fresh.ids.has(id)}
-            locked={unlocked ? undefined : last}
+            locked={limited ? "limited" : unlocked ? undefined : last}
             choose={() => board ? setBoardTheme(option) : pieces ? setPieceTheme(option) : setChapterTheme(option)}>
             {pieces ? <PiecePreview set={option} {...previewBoard} /> : <Swatch option={option} board={board} />}
           </Tile>;
         })}
         {board && imageBoards.map(option => <Tile key={option.name} name={option.name}
-          active={boardTheme === option} choose={() => setBoardTheme(option)}>
+          active={boardTheme === option} locked={limited ? "limited" : undefined} choose={() => setBoardTheme(option)}>
           <span aria-hidden className="block aspect-[2/1] w-full overflow-hidden">
             {/* Show the first six files and three ranks of the full board. */}
             <span className="block aspect-square w-[133.333333%]" style={option.surface} />
@@ -250,11 +272,13 @@ function ThemeSettings({ completed, failed, retry, preferences }: ReturnType<typ
         </Tile>)}
         {board ? <Tile name="Default board" active={!boardTheme} choose={() => setBoardTheme()}>
           <Swatch option={standardTheme} board />
-        </Tile> : pieces ? [undefined, ...sets].map(set =>
-          <Tile key={set?.name ?? "default"} name={set?.name ?? "Standard pieces"} active={pieceTheme === set} choose={() => setPieceTheme(set)}>
+        </Tile> : pieces ? [undefined, ...sets].map((set, index) =>
+          <Tile key={set?.name ?? "default"} name={set?.name ?? "Standard pieces"} active={pieceTheme === set}
+            locked={limited && index >= FREE_CHOICES ? "limited" : undefined} choose={() => setPieceTheme(set)}>
             <PiecePreview set={set} {...previewBoard} />
-          </Tile>) : themes.map(option =>
-          <Tile key={option.name} name={option.name} active={theme === option} choose={() => setTheme(option)}>
+          </Tile>) : themes.map((option, index) =>
+          <Tile key={option.name} name={option.name} active={theme === option}
+            locked={limited && index >= FREE_CHOICES ? "limited" : undefined} choose={() => setTheme(option)}>
             <Swatch option={option} board={false} />
           </Tile>)}
       </div>

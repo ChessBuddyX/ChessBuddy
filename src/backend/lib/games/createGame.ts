@@ -5,20 +5,18 @@ import { connectDB } from "@/backend/lib/mongodb";
 import Game from "@/backend/models/Game";
 import { analysisSchema, validateVariationTree } from "@/backend/lib/validations/game-validation";
 import { botGame } from "./botGame";
+import { ownedBot } from "./customBots";
+import type { Player } from "../developer/scope";
 import { loadMastery } from "./loadMastery";
 
 import type { VariationNode } from "@/types/chess/game";
-
-type AuthUser = {
-    userId: string;
-};
 
 const INITIAL_FEN =
     "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
 export async function createGame(
     request: NextRequest,
-    user: AuthUser
+    user: Player
 ) {
     let body: unknown;
 
@@ -49,7 +47,10 @@ export async function createGame(
     }
 
     if ("botGame" in body) {
-        const completed = botGame(body.botGame);
+        const input = body.botGame;
+        const custom = input && typeof input === "object" && "customId" in input
+            ? await ownedBot(user, input.customId) : undefined;
+        const completed = botGame(input, custom);
         if (!completed) {
             return NextResponse.json({ success: false, message: "Invalid computer game" }, { status: 400 });
         }
@@ -60,7 +61,7 @@ export async function createGame(
             { upsert: true, returnDocument: "after", timestamps: false }
         ).select("_id");
         const won = completed.metadata?.result === (completed.playerColor === "white" ? "1-0" : "0-1");
-        const mastery = won ? await loadMastery(user.userId, completed.externalGameId) : undefined;
+        const mastery = won && !custom ? await loadMastery(user.userId, completed.externalGameId) : undefined;
         return NextResponse.json({ success: true, id: game!._id.toString(), mastery }, { status: 201 });
     }
 

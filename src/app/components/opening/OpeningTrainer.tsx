@@ -4,6 +4,8 @@ import { Locked, SampleRows, useGuest } from "../guest/GuestProvider";
 import { useMediaQuery } from "@/app/hooks/useMediaQuery";
 import { useBoardViewport } from "@/app/hooks/useBoardViewport";
 import styles from "./Study.module.css";
+import { useAccess } from "@/app/AccessSession";
+import { TRIAL_ENDED_MESSAGE } from "@/types/access";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -35,8 +37,8 @@ import ChessBoard, {
 import EvalBar from "@/app/components/Engine/EvalBar";
 import useChessEngine from "@/app/hooks/chess/useChessEngine";
 import {
+  ACCURACY_LABELS,
   useMoveClassification,
-  type Classification,
 } from "@/app/hooks/chess/useMoveClassification";
 import { useOpeningExplorer } from "@/app/hooks/openings/useOpeningExplorer";
 import {
@@ -58,17 +60,6 @@ import OpeningTrapsPanel, { type ActiveTrapItem } from "./OpeningTrapsPanel";
 import OpeningWeaknessesAIPanel from "./OpeningWeaknessesAIPanel";
 
 const INITIAL_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-
-const ACCURACY_LABELS: Record<Classification, MoveAccuracy> = {
-  brilliant: "Brilliant",
-  great: "Great",
-  best: "Best",
-  book: "Book",
-  good: "Good",
-  inaccuracy: "Inaccuracy",
-  mistake: "Mistake",
-  blunder: "Blunder",
-};
 
 type TrainerTab = "lines" | "best-against" | "stats" | "traps" | "ai";
 type TrainerMode = "learn" | "test" | "random-test";
@@ -218,9 +209,21 @@ interface OpeningTrainerProps {
   recommendations: BestAgainstRecommendation[];
   traps: OpeningTrap[];
   initialTab?: string;
+  starter?: boolean;
 }
 
-export default function OpeningTrainer({
+export default function OpeningTrainer(props: OpeningTrainerProps) {
+  const access = useAccess();
+  if (access?.limited && !props.starter) {
+    return <div className="p-8 text-center">
+      <p className="mb-3">This opening is locked. {TRIAL_ENDED_MESSAGE}</p>
+      <Link className="text-gold underline" href="/openings">See available openings</Link>
+    </div>;
+  }
+  return <Trainer {...props} />;
+}
+
+function Trainer({
   opening,
   recommendations,
   traps,
@@ -1408,8 +1411,7 @@ export default function OpeningTrainer({
         lastMove: trapLastMove,
         hintSquares: trapHintSquares,
         boardOrientation: trapOrientation,
-        isDraggable:
-          trapOutcome === "playing" && !trapHasWrong && !trapWaitingOpp,
+        isDraggable: trapOutcome === "playing" && !trapHasWrong,
         onPieceDrop: handleTrapPieceDrop,
         showAccuracy: Boolean(trapAccuracy),
       }
@@ -1451,7 +1453,7 @@ export default function OpeningTrainer({
             lastMove,
             hintSquares: lineHintSquares,
             boardOrientation: userSide,
-            isDraggable: isUserTurn,
+            isDraggable: isUserTurn || isAutoPlaying,
             onPieceDrop: handleLinePieceDrop,
             showAccuracy: Boolean(genuineLineAccuracy),
           };
@@ -1545,11 +1547,12 @@ export default function OpeningTrainer({
               }}
             />
           </div>}
-          {showOverview && (
             <div
+              hidden={!showOverview}
+              inert={!showOverview}
               role="dialog"
               aria-label={`${opening.name} overview and traits`}
-              className="absolute top-full right-0 z-40 mt-2 max-h-[64dvh] w-full overflow-y-auto max-w-2xl rounded-2xl border border-border bg-surface p-5 shadow-2xl shadow-black/50"
+              className="origin-disclosure origin-top-right absolute top-full right-0 z-40 mt-2 max-h-[64dvh] w-full overflow-y-auto max-w-2xl rounded-2xl border border-border bg-surface p-5 shadow-2xl shadow-black/50"
             >
               <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0 flex-1">
@@ -1591,7 +1594,6 @@ export default function OpeningTrainer({
                 <OpeningTraitBars traits={opening.traits} compact />
               </div>
             </div>
-          )}
         </div>
 
         {/* Main Workspace Grid */}
@@ -1764,6 +1766,7 @@ export default function OpeningTrainer({
                     lastMove={activeBoardProps.lastMove}
                     hintSquares={activeBoardProps.hintSquares}
                     boardOrientation={activeBoardProps.boardOrientation}
+                    allowPremoves
                     isDraggable={activeBoardProps.isDraggable}
                     onPieceDrop={activeBoardProps.onPieceDrop}
                     showAccuracy={activeBoardProps.showAccuracy}

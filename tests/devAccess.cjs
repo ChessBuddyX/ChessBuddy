@@ -96,11 +96,42 @@ test("registration needs a matching unexpired setup code and cannot replace an e
   }));
   await assert.rejects(beginPasskey(identity, origin, password, "incorrect"), denied);
   const [filter, update] = write.mock.calls[1].arguments;
-  assert.equal(filter["devAccess.credential.id"].$exists, false);
+  assert.equal(filter["devAccess.enrollment.rpID"], origin.expectedRPID);
   assert.ok(filter["devAccess.enrollment.expiresAt"].$gt instanceof Date);
   assert.notEqual(filter["devAccess.enrollment.hash"], "incorrect");
   assert.equal(update.$set["devAccess.challenge"].register, true);
   assert.equal(update.$set["devAccess.session"], undefined);
+});
+
+test("local and deployed keys stay separate and registration excludes existing keys", async t => {
+  const password = randomUUID();
+  const passwordHash = await argon2.hash(password);
+  const devAccess = {
+    credential: { id: "legacy", rpID: "localhost" },
+    credentials: ["first", "second"].map(id => ({ id, rpID: origin.expectedRPID })),
+  };
+  t.mock.method(User, "findOne", () => query({ username: "sample", passwordHash, devAccess }));
+  t.mock.method(User, "updateOne", async () => ({ matchedCount: 1 }));
+  const local = { expectedOrigin: "http://localhost:3000", expectedRPID: "localhost" };
+  const ids = keys => keys.map(key => key.id);
+  const deployed = await beginPasskey(identity, origin, password);
+  assert.deepEqual(ids(deployed.options.allowCredentials), ["first", "second"]);
+  delete devAccess.credential.rpID;
+  const original = await beginPasskey(identity, local, password);
+  assert.deepEqual(ids(original.options.allowCredentials), ["legacy"]);
+  const extra = await beginPasskey(identity, origin, password, "setup");
+  assert.equal(extra.register, true);
+  assert.equal(extra.options.rp.id, origin.expectedRPID);
+  assert.deepEqual(ids(extra.options.excludeCredentials), ["first", "second", "legacy"]);
+});
+
+test("a setup code for another hostname cannot complete registration", async t => {
+  t.mock.method(User, "findOneAndUpdate", () => query({ devAccess: {
+    challenge: { register: true }, enrollment: { hash: "sample", rpID: "localhost" },
+  } }));
+  const write = t.mock.method(User, "updateOne", async () => ({}));
+  await assert.rejects(finishPasskey(identity, origin, {}), denied);
+  assert.equal(write.mock.calls[0].arguments[1].$set, undefined);
 });
 
 test("the server consumes the session-bound challenge once, including on failed verification", async t => {

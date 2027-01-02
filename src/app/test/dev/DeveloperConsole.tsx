@@ -1,11 +1,13 @@
 "use client";
 
+import { apiFetch } from "@/app/clientRequests";
 import { useEffect, useRef, useState } from "react";
 import { Camera, Check, ChevronRight, Menu, PanelLeft, RotateCcw, Search, SquareTerminal, X } from "lucide-react";
 import { flushSync } from "react-dom";
 import { MatrixBackground, SignalPanel, reveal, terminalIcons } from "./TerminalEffects";
 import fx from "./effects.module.css";
 import { Buddy } from "@/app/components/ToTChat";
+import { useConfirmation } from "@/app/components/ActionDialog";
 import { notifyScopeChange } from "@/app/components/DeveloperEntry";
 import { simulationKey } from "@/app/playerStorage";
 import LiveUsers from "@/app/dev/users/LiveUsers";
@@ -41,12 +43,15 @@ export default function DeveloperConsole({ lock, users = false }: { lock: () => 
   const [view, setView] = useState<View>();
   const [loadingError, setLoadingError] = useState("");
   const [busy, setBusy] = useState(false);
+  const { requestConfirmation, confirmation } = useConfirmation();
   const [choice, setChoice] = useState<Choice>();
   const [version, refresh] = useState(0);
+  const lastRead = useRef(0);
   useEffect(() => {
     if (users) return;
+    lastRead.current = Infinity;
     const controller = new AbortController();
-    fetch(endpoint + "?target=" + target, { cache: "no-store", signal: controller.signal })
+    apiFetch(endpoint + "?target=" + target, { cache: "no-store", signal: controller.signal })
       .then(async response => {
         const data = await response.json();
         if (!response.ok) throw new Error(data.message);
@@ -56,19 +61,22 @@ export default function DeveloperConsole({ lock, users = false }: { lock: () => 
         }
       }).catch(error => {
         if (!controller.signal.aborted) setLoadingError(error.message || "Unable to load the account.");
+      }).finally(() => {
+        if (!controller.signal.aborted) lastRead.current = Date.now();
       });
     return () => controller.abort();
   }, [target, version, users]);
   useEffect(() => {
     if (busy || users) return;
     const reload = () => refresh(n => n + 1);
+    const onFocus = () => { if (Date.now() - lastRead.current >= 5000) reload(); };
     const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel("cb-rewards");
     if (channel) channel.onmessage = reload;
-    window.addEventListener("focus", reload);
+    window.addEventListener("focus", onFocus);
     const timer = page === "Notification Center" ? setInterval(reload, 60000) : undefined;
     return () => {
       clearInterval(timer);
-      window.removeEventListener("focus", reload);
+      window.removeEventListener("focus", onFocus);
       channel?.close();
     };
   }, [busy, page, users]);
@@ -83,7 +91,7 @@ export default function DeveloperConsole({ lock, users = false }: { lock: () => 
 
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k" && !document.querySelector("dialog[open][data-action-dialog]")) {
         event.preventDefault();
         setModal(current => current ? null : "Search tools");
       }
@@ -108,7 +116,7 @@ export default function DeveloperConsole({ lock, users = false }: { lock: () => 
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setNotice(""), 2500);
   }
-  async function run(command: Command) {
+  function run(command: Command) {
     if (busy || !view || view.target !== target) return;
     const destructive = ["restore", "preset", "rollback", "reset", "delete", "clearOverrides", "restoreProgress", "restoreAppearance"].includes(command.action);
     if (destructive) {
@@ -120,11 +128,19 @@ export default function DeveloperConsole({ lock, users = false }: { lock: () => 
         : command.action === "restoreAppearance" ? "Remove profile styling"
         : command.action === "restoreProgress" ? "Remove all progression overrides"
         : "Remove all forced unlocks and locks";
-      if (!confirm(summary + " for " + view.username + " (" + target + ")?")) return;
+      return requestConfirmation({
+        title: command.action === "delete" ? "Delete snapshot?" : "Apply changes?",
+        subject: view.username + (target === "real" ? " · Real account" : " · Simulation"),
+        message: summary + "?", danger: true, action: command.action === "delete" ? "Delete" : "Apply",
+        onConfirm: () => void execute(command, view),
+      });
     }
+    void execute(command, view);
+  }
+  async function execute(command: Command, view: View) {
     setBusy(true);
     try {
-      const response = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" },
+      const response = await apiFetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ command, target, revision: view.revision }) });
       const data = await response.json();
       if (!response.ok) {
@@ -227,6 +243,7 @@ export default function DeveloperConsole({ lock, users = false }: { lock: () => 
       </main>
     </div>
 
+    {confirmation}
     {rewardDialog}
     {modal && <dialog ref={dialog} aria-label={modal} className={s.dialog} data-drawer={modal === "Navigation"}
       onCancel={close} onClick={event => { if (event.target === event.currentTarget) close(); }}>
@@ -257,7 +274,7 @@ function AccessHistory() {
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
-    fetch("/api/dev/activity", { cache: "no-store", signal: controller.signal })
+    apiFetch("/api/dev/activity", { cache: "no-store", signal: controller.signal })
       .then(response => {
         if (!response.ok) throw new Error();
         return response.json();

@@ -6,7 +6,6 @@ import {
   ChevronDown,
   Crown,
   House,
-  LoaderCircle,
   Lock,
   Sparkles,
   Star,
@@ -66,7 +65,9 @@ function LevelPicker({
           const rect = event.currentTarget.getBoundingClientRect();
           const below = window.innerHeight - rect.bottom;
           const above = below < 260 && rect.top > below;
-          panel.current.style.left = `${Math.max(8, Math.min(rect.left, window.innerWidth - 336))}px`;
+          const left = Math.max(8, Math.min(rect.left, window.innerWidth - 328));
+          panel.current.style.left = `${left}px`;
+          panel.current.style.transformOrigin = `${rect.left + rect.width / 2 - left}px ${above ? "bottom" : "top"}`;
           panel.current.style.top = above ? "auto" : `${rect.bottom + 4}px`;
           panel.current.style.bottom = above ? `${window.innerHeight - rect.top + 4}px` : "auto";
           panel.current.style.maxHeight = `min(26rem, ${(above ? rect.top : below) - 16}px)`;
@@ -82,7 +83,7 @@ function LevelPicker({
         popover="auto"
         role="group"
         aria-label="Practice levels"
-        className="fixed inset-auto m-0 w-80 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-xl border border-border bg-surface p-2 text-left text-xs text-foreground shadow-xl"
+        className="origin-popover fixed inset-auto m-0 w-80 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-xl border border-border bg-surface p-2 text-left text-xs text-foreground shadow-xl"
         onToggle={(event) => {
           if (event.newState !== "open") return;
           const selected = event.currentTarget.querySelector<HTMLButtonElement>("[aria-current]");
@@ -215,6 +216,9 @@ export default function PracticeVillage({
     return () => observer.disconnect();
   }, [loading, error, scrollTargetId, listView]);
 
+  const [storySize, setStorySize] = useState(0);
+  const story = useRef<HTMLElement>(null);
+  const drag = useRef<{ id: number; y: number; size: number; height: number; moved: boolean } | null>(null);
   const place = levels[level - 1];
   const { chapter } = place;
   const travelerName = finished ? "Promoted queen" : chapter.pawn;
@@ -236,13 +240,17 @@ export default function PracticeVillage({
         </CardDialog>
       )}
       {ready && (
-        <header key={level} className={styles.story} aria-live="polite">
-          <div>
-            <small>Chapter {chapter.number} · {chapter.title}</small>
-            <h2>Level {level} · {place.name}</h2>
-            <p>{chapter.description}</p>
+        <div className={styles.storyClip} style={{ gridTemplateRows: storySize + "fr" }}>
+          <div className="overflow-hidden">
+            <header ref={story} key={level} className={styles.story} aria-live="polite">
+              <div>
+                <small>Chapter {chapter.number} · {chapter.title}</small>
+                <h2>Level {level} · {place.name}</h2>
+                <p>{chapter.description}</p>
+              </div>
+            </header>
           </div>
-        </header>
+        </div>
       )}
       {puzzles.length > 0 && (
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-1.5 border-b border-border p-2 sm:gap-3 sm:px-5 sm:py-3">
@@ -268,11 +276,45 @@ export default function PracticeVillage({
               max={puzzles.length}
               className="sr-only"
             />
-            <div className="h-1.5 overflow-hidden rounded-full bg-foreground/10">
-              <div
-                className="h-full rounded-full bg-linear-to-r from-purple to-gold"
-                style={{ width: progress + "%" }}
-              />
+            <div className="relative">
+              <div className="h-1.5 overflow-hidden rounded-full bg-foreground/10">
+                <div
+                  className="h-full rounded-full bg-linear-to-r from-purple to-gold"
+                  style={{ width: progress + "%" }}
+                />
+              </div>
+              {ready && (
+                <button
+                  type="button"
+                  className="absolute top-1/2 left-1/2 grid h-8 w-14 -translate-1/2 touch-none cursor-ns-resize place-items-center select-none md:hidden"
+                  aria-label={storySize ? "Collapse level description" : "Expand level description"}
+                  aria-expanded={storySize > 0}
+                  onPointerDown={event => {
+                    const height = story.current?.offsetHeight;
+                    if (!height || !event.isPrimary || event.button !== 0) return;
+                    drag.current = { id: event.pointerId, y: event.clientY, size: storySize, height, moved: false };
+                    event.currentTarget.setPointerCapture(event.pointerId);
+                  }}
+                  onPointerMove={event => {
+                    const start = drag.current;
+                    if (!start || start.id !== event.pointerId || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
+                    const delta = event.clientY - start.y;
+                    if (!start.moved && Math.abs(delta) < 4) return;
+                    start.moved = true;
+                    setStorySize(Math.max(0, Math.min(1, start.size + delta / start.height)));
+                  }}
+                  onClick={event => {
+                    if (!event.detail || !drag.current?.moved) setStorySize(storySize ? 0 : 1);
+                    drag.current = null;
+                  }}
+                >
+                  <ChevronDown
+                    aria-hidden
+                    size={18}
+                    className={`w-11 rounded-md bg-surface-elevated text-muted motion-safe:transition-transform ${storySize > 0 ? "rotate-180" : ""}`}
+                  />
+                </button>
+              )}
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs font-semibold max-[460px]:contents">
@@ -325,15 +367,7 @@ export default function PracticeVillage({
           tabIndex={0}
           className="absolute inset-0 overflow-y-auto px-3 py-5 sm:px-6"
         >
-          {loading ? (
-            <div
-              role="status"
-              className="flex min-h-48 items-center justify-center gap-3 text-sm text-white"
-            >
-              Loading village…
-              <LoaderCircle className="animate-spin text-amber-300" size={30} />
-            </div>
-          ) : error ? (
+          {loading ? null : error ? (
             <div className="flex min-h-80 flex-col items-center justify-center text-center">
               <House size={32} className="text-purple-300" />
 
@@ -372,7 +406,7 @@ export default function PracticeVillage({
           ) : listView ? (
             <div className="mx-auto max-w-2xl space-y-2">
               {puzzles.map((entry) => {
-                const locked = entry.status === "locked";
+                const locked = entry.status === "locked" || entry.replayLocked;
                 const current = entry.status === "unlocked";
                 return (
                   <div

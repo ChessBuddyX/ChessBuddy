@@ -7,7 +7,7 @@ export type ProfileReport = Pick<Insights, "days" | "daily" | "games" | "results
 export type ActivityDay = DashboardData["activity"][number];
 
 export function volume(day: ActivityDay) {
-  return day.games + day.practice + day.personal + Number(day.daily) + day.recalls;
+  return day.games + (day.studyReviews ?? 0) + day.practice + day.personal + Number(day.daily) + day.recalls;
 }
 
 export function activityStats(days: ActivityDay[]) {

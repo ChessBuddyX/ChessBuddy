@@ -137,6 +137,24 @@ test("simulation remaps the owner server-side and rejects expired markers and Gu
   await assert.rejects(playerFor(request,identity), { statusCode: 403 });
   assert.deepEqual(await playerFor(new NextRequest("http://localhost/api/games"), identity), identity);
 });
+test("simulation access and quotas use the verified practice role without an account lookup", async t => {
+  const { record } = session(t);
+  const { getAccess, withQuota } = require("../src/backend/lib/access.ts");
+  const request = new NextRequest("https://local.test/api/access", { headers: { cookie: "cb-simulation=scope" } });
+  t.mock.method(User, "findById", () => assert.fail("Practice IDs have no account"));
+  t.mock.method(User, "updateOne", () => assert.fail("Practice cannot consume account quotas"));
+  for (const role of ["User", "Member", "Dev"]) {
+    record.developer.session.role = role;
+    const player = await playerFor(request, { userId: "owner" });
+    const access = await getAccess(player, "UTC");
+    assert.equal(access.username, "Practice player");
+    assert.equal(access.hasFullAccess, role === "User" || role === "Member");
+    assert.equal(access.inTrial, false);
+    assert.equal(access.limited, false);
+    assert.equal(await withQuota(player, "practice", 1, async () => "saved"), "saved");
+  }
+});
+
 test("workspace commits verify the owner and revision on the write itself", async t => {
   const { record, jar } = session(t);
   t.mock.method(require("next/server"), "connection", async () => {});

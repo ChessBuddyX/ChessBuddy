@@ -32,6 +32,26 @@ test("the reusable count badge hides zero and keeps the full accessible count", 
   assert.match(badge(107), /aria-label="107 new notifications">99\+<\/span>/);
 });
 
+test("the inbox hides read history but still shows unread rewards and pending popups", t => {
+  require.extensions[".css"] = mod => { mod.exports = {}; };
+  const React = require("react");
+  const { renderToStaticMarkup } = require("react-dom/server");
+  const RewardInbox = require("../src/app/(main)/dashboard/RewardInbox.tsx").default;
+  const state = t.mock.method(React, "useState");
+  const render = (notices, selected) => {
+    state.mock.mockImplementationOnce(() => [notices]);
+    state.mock.mockImplementationOnce(() => [selected], state.mock.callCount() + 1);
+    return renderToStaticMarkup(React.createElement(RewardInbox));
+  };
+  const read = { id: "old", ids: ["house-1"], at: 1, unread: false, seen: true };
+  assert.equal(render([read]), "");
+  assert.match(render([read, { ...read, id: "new", unread: true }]), /Reward notifications · 1 unread/);
+  const popup = { ...read, seen: false, popup: true };
+  const html = render([popup], popup);
+  assert.doesNotMatch(html, /<details/);
+  assert.match(html, /<dialog[^>]+aria-label="Reward notification"/);
+});
+
 test("developer awards show only the exact card or badge and merge with natural awards", () => {
   const { freshAchievements, countAchievements } = require("../src/app/components/AchievementNotices.tsx");
   const manual = { levels: [], bots: {}, deliveries: [{ id: "one", ids: ["house-26"] }] };

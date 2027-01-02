@@ -6,13 +6,14 @@ function character(id: string) {
   return { id, name: hero.name, style: hero.species, color: hero.color };
 }
 
-// Relative selection weights in Stockfish rank order, starting with the best move.
+// The same 0–100 style controls as custom opponents. Rating sets the search
+// and error budget, personality only steers choices within that budget.
 export const bots = [
-  { ...character("inkadori"), rating: 400, depth: 2, weights: [8, 10, 11, 12, 13, 14, 15, 17] },
-  { ...character("clawgisaki"), rating: 800, depth: 4, weights: [22, 21, 18, 16, 13, 10] },
-  { ...character("fushigill"), rating: 1200, depth: 6, weights: [48, 28, 16, 8] },
-  { ...character("flowjo"), rating: 1600, depth: 9, weights: [78, 17, 5] },
-  { ...character("spikuna"), rating: 2000, depth: 14, weights: [96, 4] },
+  { ...character("inkadori"), rating: 400, aggression: 80, defense: 25, risk: 85, trades: 35 },
+  { ...character("clawgisaki"), rating: 800, aggression: 75, defense: 40, risk: 60, trades: 80 },
+  { ...character("fushigill"), rating: 1200, aggression: 40, defense: 85, risk: 25, trades: 65 },
+  { ...character("flowjo"), rating: 1600, aggression: 55, defense: 70, risk: 40, trades: 50 },
+  { ...character("spikuna"), rating: 2000, aggression: 85, defense: 60, risk: 55, trades: 35 },
 ] as const;
 export const minutes = { rapid: 10, blitz: 5, bullet: 1 } as const;
 export type Format = keyof typeof minutes | "untimed";
@@ -20,6 +21,7 @@ export type Side = "white" | "black";
 export type Setup = { bot: number; format: Format; side: Side };
 export type Ending = "resign" | "timeout" | "board";
 export type BotRecord = Setup & {
+  customId?: string;
   id: string;
   moves: { lan: string; ms: number }[];
   ending: Ending;

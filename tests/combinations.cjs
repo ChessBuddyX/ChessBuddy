@@ -105,6 +105,14 @@ test("wrong legal moves schedule a review, and recall requires the complete solu
   const Progress = require("../src/backend/models/UserPuzzleProgress.ts").default;
   const Puzzle = require("../src/backend/models/Puzzle.ts").default;
   require("../src/backend/lib/mongodb.ts").connectDB = async () => {};
+  const User = require("../src/backend/models/User.ts").default;
+  User.findById = () => ({ select() { return this; }, lean: async () => ({ trialDays: [] }) });
+  const trialDays = new Set();
+  User.updateOne = async (filter, update) => {
+    assert.equal(filter._id, userId);
+    trialDays.add(update.$addToSet.trialDays);
+    return { matchedCount: 1 };
+  };
   require("../src/backend/lib/auth/withAuth.ts").withAuth = (handler) => handler;
   const { POST } = require("../src/app/api/puzzles/repetition/route.ts");
   const puzzleId = String(new Types.ObjectId());
@@ -118,7 +126,11 @@ test("wrong legal moves schedule a review, and recall requires the complete solu
     const recall = !!filter["repetitions." + puzzleId + ".dueAt"];
     assert.deepEqual(Object.keys(update), recall ? ["$set", "$inc"] : ["$set"]);
     if (recall) {
-      assert.deepEqual(update.$inc, { ["recallDays." + new Date().toISOString().slice(0,10)]: 1 });
+      const today = new Date().toISOString().slice(0, 10);
+      assert.deepEqual(update.$inc, {
+        ["recallDays." + today]: 1,
+        ["personalActivity." + puzzleId + ".recalls." + today]: 1,
+      });
     }
     assert.deepEqual(Object.keys(update.$set), ["repetitions." + puzzleId]);
     progress.repetitions[puzzleId] = update.$set["repetitions." + puzzleId];
@@ -131,11 +143,13 @@ test("wrong legal moves schedule a review, and recall requires the complete solu
   assert.equal((await send("recall", puzzle.solutionMoves)).status, 409);
   progress.repetitions[puzzleId].dueAt = new Date(0);
   assert.equal((await send("recall", ["d5f6"])).status, 400);
+  assert.equal(trialDays.size, 0);
   assert.equal((await send("recall", puzzle.solutionMoves)).status, 200);
   assert.equal(progress.repetitions[puzzleId].step, 1);
   assert.equal((await send("recall", puzzle.solutionMoves)).status, 409);
   progress.repetitions[puzzleId].dueAt = new Date(0);
   assert.equal((await send("recall", ["d5c3"])).status, 200);
   assert.equal(progress.repetitions[puzzleId].step, 0);
+  assert.deepEqual([...trialDays], [new Date().toISOString().slice(0, 10)]);
   assert.deepEqual(progress.practiceQueue.completedPuzzleIds, []);
 });

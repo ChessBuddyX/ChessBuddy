@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Bell, Play, RotateCcw } from "lucide-react";
+import { useConfirmation } from "@/app/components/ActionDialog";
 import { roles, features, type Delivery, type LiveControls, type Overlay } from "@/lib/developer";
 import { chapters, levels } from "@/app/components/puzzles/village";
 import { noticeItems, noticeTitle, RewardCelebration } from "@/app/components/RewardCelebration";
@@ -117,6 +118,7 @@ export function ProgressEditor({ page, view, run }: LiveControls & { page: strin
   const { account } = view;
   const [draft, edit] = useState(account);
   const [notify, setNotify] = useState(true);
+  const { requestConfirmation, confirmation } = useConfirmation();
   const key = page === "Puzzle Village" ? "completed" : page === "Puzzle Rating" ? "rating" : "streak";
   const max = { completed: levels.length, rating: 3500, streak: 365 }[key];
   const mastery = page === "Bot Mastery";
@@ -151,12 +153,18 @@ export function ProgressEditor({ page, view, run }: LiveControls & { page: strin
     <div className={s.actions}>
       <button className={s.primary} onClick={() => {
         const reduced = mastery ? draft.mastery.some((v, i) => v < account.mastery[i]) : draft[key] < account[key];
-        if (reduced && !confirm("Reduce " + page + " progress for " + view.username + "? Earned records are preserved.")) return;
-        run({ action: "edit",
-        patch: mastery ? { mastery: draft.mastery } : { [key]: draft[key] }, delivery: notify ? defaults : undefined });
+        const apply = () => run({ action: "edit",
+          patch: mastery ? { mastery: draft.mastery } : { [key]: draft[key] }, delivery: notify ? defaults : undefined });
+        if (!reduced) return apply();
+        requestConfirmation({
+          title: "Reduce progress?", subject: view.username + " · " + page,
+          message: "This reduces the displayed progress. Earned records will stay intact.",
+          action: "Reduce", danger: true, onConfirm: apply,
+        });
       }}>Apply progression</button>
       <button className={s.secondary} onClick={() => run({ action: "restoreProgress" })}>Restore earned progression</button>
     </div>
+    {confirmation}
   </section>;
 }
 
@@ -175,7 +183,7 @@ export function WorkspaceTools({ page, view, run, switchTarget }: LiveControls &
           {roles.map(name => <option key={name}>{name}</option>)}
         </select>
       </label>
-      <p>Guest is read only. User and Member use the app’s existing permissions. Dev preview never grants new privileges.</p>
+      <p>Guest uses temporary data. User and Member have full player access. Dev preview never grants new privileges.</p>
       <button className={s.primary} onClick={() => run({ action: "start", role })}><Play size={16} />Start simulation</button>
     </>}
   </section>;

@@ -1,5 +1,6 @@
 "use client";
 
+import { apiFetch } from "@/app/clientRequests";
 import { useEffect, useState } from "react";
 import { Award, ChevronDown, Crown, Gem, Medal, Trophy } from "lucide-react";
 import { allowed, type Overlay } from "@/lib/developer";
@@ -15,7 +16,7 @@ export function useMastery(enabled = true) {
   useEffect(() => {
     if (!enabled) return;
     const controller = new AbortController();
-    fetch("/api/games/mastery", { signal: controller.signal, cache: "no-store" })
+    apiFetch("/api/games/mastery", { signal: controller.signal, cache: "no-store" })
       .then(async res => {
         if (!res.ok) throw new Error();
         const rows = await res.json();

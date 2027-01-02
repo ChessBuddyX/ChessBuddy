@@ -1,6 +1,7 @@
+import { apiFetch } from "@/app/clientRequests";
 import { playerStorage } from "@/app/playerStorage";
 import { useRef, useState } from "react";
-import { z } from "zod";
+import { accountsChanged, readAccounts, sites } from "@/app/chessProfiles";
 import { Check, ChessKnight, ChessPawn, Eye, EyeOff, Pencil, Plus, Trash2, X } from "lucide-react";
 import s from "./ProfileFlip.module.css";
 
@@ -8,7 +9,6 @@ const samples = {
   "Chess.com": { Blitz: 1460, Rapid: 1592, Bullet: 1270, Daily: 1524 },
   Lichess: { Blitz: 1738, Rapid: 1843, Bullet: 1620, Classical: 1755, Correspondence: 1810 },
 };
-const sites = ["Chess.com", "Lichess"] as const;
 type Site = typeof sites[number];
 type Account = {
   name: string;
@@ -20,13 +20,6 @@ type Account = {
 function SiteIcon({ site }: { site: Site }) {
   return site === "Chess.com" ? <ChessPawn className={s.pawn} size={19} /> : <ChessKnight className={s.knight} size={19} />;
 }
-
-const savedAccounts = z.partialRecord(z.enum(sites), z.object({
-  name: z.string().max(50),
-  sample: z.literal(false),
-  ratings: z.record(z.string(), z.number()),
-  hidden: z.array(z.string()),
-}));
 
 function AccountEditor({ site, current, close, save, demo }: {
   demo: boolean;
@@ -54,7 +47,7 @@ function AccountEditor({ site, current, close, save, demo }: {
     setBusy(true);
     setError("");
     try {
-      const response = await fetch("/api/profile/ratings", {
+      const response = await apiFetch("/api/profile/ratings", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ site, username }), signal: controller.signal,
       });
@@ -114,15 +107,17 @@ export function ChessProfiles({ editing, edit, storageKey }: {
 }) {
   const [accounts, setAccounts] = useState<Partial<Record<Site, Account>>>(() => {
     if (!storageKey) return {};
-    try { return savedAccounts.parse(JSON.parse(playerStorage.getItem(storageKey) ?? "{}")); }
-    catch { return {}; }
+    return readAccounts(storageKey);
   });
   if (editing) return <AccountEditor key={editing} site={editing} current={accounts[editing]} demo={!storageKey}
     close={() => edit()} save={account => {
       const next = { ...accounts, [editing]: account };
       setAccounts(next);
       if (storageKey) {
-        try { playerStorage.setItem(storageKey, JSON.stringify(next)); }
+        try {
+          playerStorage.setItem(storageKey, JSON.stringify(next));
+          window.dispatchEvent(new Event(accountsChanged));
+        }
         catch { /* Keep edits for this visit when storage is unavailable. */ }
       }
       edit();

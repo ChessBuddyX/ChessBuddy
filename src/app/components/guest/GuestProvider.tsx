@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { LockKeyhole, X } from "lucide-react";
 import { finishGuestSession } from "../../playerStorage";
@@ -17,6 +17,7 @@ const translated = {
   mastery: ["Dominio de los bots", "Registra victorias y consigue medallas."],
   achievements: ["Logros", "Sigue tu progreso y desbloquea recompensas."],
   progress: ["Progreso", "Consigue una racha y ejercicios personalizados. Los intentos como invitado no se guardan."],
+  rush: ["Desbloquea partidas más largas", "Inicia sesión para jugar a Puzzle Rush durante 3 o 5 minutos."],
   performance: ["Tu rendimiento", "Sigue tu puntuación, precisión e historial."],
 } as const;
 
@@ -31,6 +32,7 @@ const features = {
   mastery: ["Bot mastery", "Track victories against each opponent and earn mastery badges."],
   achievements: ["Achievements", "Keep track of your milestones, unlock rewards and build your collection."],
   progress: ["Training progress", "Build a streak and get practice tailored to your play. Guest attempts aren’t saved."],
+  rush: ["Unlock longer runs", "Sign in to play 3-minute and 5-minute Puzzle Rush."],
   performance: ["Your performance", "Track your rating, accuracy and playing history over time."],
 } as const;
 export type Feature = keyof typeof features;
@@ -52,23 +54,25 @@ export function GuestProvider({ initialGuest, simulation, children }: { initialG
     setMode(undefined);
     popup.current?.showModal();
   }, []);
-  const close = () => popup.current?.close();
+  const close = useCallback(() => popup.current?.close(), []);
+  const signedIn = useCallback(() => {
+    close();
+    finishGuestSession();
+    setLanguage("en");
+    setGuest(false);
+    router.refresh();
+  }, [close, router]);
+  const access = useMemo(() => ({ guest, prompt, language, setLanguage }), [guest, prompt, language]);
   const [title, detail] = (spanish ? translated : features)[feature];
   const button = "block w-full cursor-pointer rounded-xl border border-border p-3 text-sm font-semibold hover:brightness-110";
 
-  return <AccessContext.Provider value={{ guest, prompt, language, setLanguage }}>
+  return <AccessContext.Provider value={access}>
     {children}
     {guest && <dialog ref={popup} aria-label={mode === "login" ? "Log in" : mode === "signup" ? "Create account" : title}
       onClose={() => setMode(undefined)}
       className="fixed inset-0 m-auto max-h-[92dvh] w-[min(25rem,92vw)] overflow-y-auto rounded-3xl border border-border bg-surface p-6 text-foreground shadow-2xl backdrop:bg-black/55 backdrop:backdrop-blur-sm">
-      <button aria-label="Close" className="absolute top-3 right-3 rounded-full p-2 text-muted hover:bg-surface-elevated" onClick={close}><X size={18}/></button>
-      {mode && !simulation ? <AuthForm key={mode} mode={mode} onSwitch={setMode} onSuccess={() => {
-        close();
-        finishGuestSession();
-        setLanguage("en");
-        setGuest(false);
-        router.refresh();
-      }} /> : <div className="space-y-3 text-center">
+      <button aria-label="Close" className="absolute top-3 right-3 cursor-pointer rounded-full p-2 text-muted hover:bg-surface-elevated" onClick={close}><X size={18}/></button>
+      {mode && !simulation ? <AuthForm key={mode} mode={mode} onSwitch={setMode} onSuccess={signedIn} /> : <div className="space-y-3 text-center">
         <span className="mx-auto grid size-14 place-items-center rounded-full bg-primary/10 text-primary"><LockKeyhole /></span>
         <h2 className="text-2xl font-bold tracking-tight">{title}</h2>
         <p className="pb-3 text-sm leading-6 text-muted">{detail}</p>

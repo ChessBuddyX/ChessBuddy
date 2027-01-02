@@ -637,7 +637,7 @@ export default function Home() {
           >
             <path
               pathLength="1"
-              d="
+              d={`
                 M 205 884
                 L 205 852 218 840 253 833 259 810
                 304 743 303 731 288 726 288 704
@@ -664,7 +664,7 @@ export default function Home() {
                 422 616 420 757 406 790 376 827
                 340 827 326 841 326 868 316 899
                 217 896 Z
-              "
+              `.trim().replace(/\s+/g, " ")}
             />
           </svg>
         </div>
@@ -711,11 +711,12 @@ export default function Home() {
           </button>
           <nav
             id="home-menu"
+            style={{ transformOrigin: "calc(100% - 22px) top" }}
             popover="auto"
             ref={menuRef}
             aria-label="Primary sections"
             onClick={() => menuRef.current?.hidePopover()}
-            className="fixed inset-auto top-16 right-3 m-0 max-h-[calc(100dvh-5rem)] w-52 overflow-y-auto rounded-xl border border-border bg-surface p-2 shadow-xl lg:hidden *:flex *:min-h-11 *:w-full *:items-center *:px-3"
+            className="origin-popover fixed inset-auto top-16 right-3 m-0 max-h-[calc(100dvh-5rem)] w-52 overflow-y-auto rounded-xl border border-border bg-surface p-2 shadow-xl lg:hidden *:flex *:min-h-11 *:w-full *:items-center *:px-3"
           >
             {sectionLinks}
           </nav>

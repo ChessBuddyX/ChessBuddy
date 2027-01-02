@@ -1,11 +1,13 @@
 "use client";
 
+import { apiFetch } from "@/app/clientRequests";
 import { simulationKey } from "../playerStorage";
 import { useEffect, useState } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
+import { useAppRouter } from "@/app/useAppRouter";
 
 function checkRole(signal: AbortSignal) {
-  return fetch("/api/dev/session", { cache: "no-store", signal })
+  return apiFetch("/api/dev/session", { cache: "no-store", signal })
     .then(response => response.ok ? response.json() : null)
     .then(status => !signal.aborted && status?.developer === true)
     .catch(() => false);
@@ -13,9 +15,9 @@ function checkRole(signal: AbortSignal) {
 
 export function DeveloperShortcut() {
   const path = usePathname();
-  const router = useRouter();
+  const router = useAppRouter();
   useEffect(() => {
-    if (simulationKey || path === "/login" || path === "/signup" || path === "/dev") return;
+    if (simulationKey || ["/login", "/signup", "/forgot-password", "/reset-password", "/dev"].includes(path)) return;
     const controller = new AbortController();
     async function shortcut(event: KeyboardEvent) {
       if (event.defaultPrevented || event.repeat || !event.ctrlKey || !event.shiftKey || event.altKey ||
@@ -53,7 +55,7 @@ export function SimulationBanner() {
       sync();
       if (!simulationKey) return;
       try {
-        const response = await fetch("/api/dev/simulation", { signal: controller.signal, cache: "no-store" });
+        const response = await apiFetch("/api/dev/simulation", { signal: controller.signal, cache: "no-store" });
         const result = await response.json();
         if (!controller.signal.aborted) setRole(result.role ?? "Expired");
       } catch { if (!controller.signal.aborted) setRole("Unavailable"); }
@@ -74,7 +76,7 @@ export function SimulationBanner() {
     {path !== "/dev" && <a href="/dev" className="underline">Simulation tools</a>}
     <button className="cursor-pointer rounded border px-3 py-1" onClick={async () => {
       try {
-        const response = await fetch("/api/dev/simulation", { method: "POST" });
+        const response = await apiFetch("/api/dev/simulation", { method: "POST" });
         if (!response.ok) throw new Error();
         notifyScopeChange();
         location.replace("/dev#account-simulation");
@@ -91,4 +93,3 @@ export function notifyScopeChange() {
   channel.postMessage("changed");
   channel.close();
 }
-

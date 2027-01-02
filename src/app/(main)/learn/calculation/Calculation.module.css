@@ -1,0 +1,115 @@
+.catalog header, .featureTitle, .featureTitle span, .count, .list > a, .list summary,
+.phases, .phases li, .choices button, .controls, .controls button, .line, .solved, .treeHeader,
+.treeHeader strong, .branch small, .branch > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.catalog header, .featureTitle, .treeHeader { justify-content: space-between; }
+.catalog header { flex-wrap: wrap; margin: 16px 0 24px; gap: 14px; }
+.catalog p { margin-top: 7px; line-height: 1.55; font-size: 14px; color: var(--muted); }
+.count { font-size: 13px; color: var(--primary); font-weight: 620; }
+.levels { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.levels a, .feature, .list, .choices button, .secondary {
+  border-radius: 16px;
+  background: var(--neo-base);
+  box-shadow: var(--neo-small);
+}
+.levels a { display: grid; grid-template-columns: 1fr auto; gap: 10px; padding: 16px 18px; font-size: 14px; }
+.levels a[aria-current], .levels a:hover, .choices button:hover, .secondary:enabled:hover {
+  color: var(--primary);
+  box-shadow: var(--neo-inset);
+}
+.catalog small { color: var(--muted); font-size: 12px; }
+.levels progress {
+  grid-column: 1 / -1;
+  border-radius: 6px;
+  border: 0;
+  background: var(--border);
+  overflow: hidden;
+  height: 5px;
+  width: 100%;
+}
+.levels progress::-webkit-progress-bar { background: var(--border); }
+.levels progress::-webkit-progress-value { background: var(--primary); }
+.levels progress::-moz-progress-bar { background: var(--primary); }
+.layout { display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1.25fr); gap: 26px; margin-top: 26px; }
+.feature, .list { min-width: 0; border-radius: 22px; padding: clamp(18px, 2.2vw, 28px); }
+.feature { text-align: center; }
+.featureTitle span { font-size: 13px; font-weight: 650; color: var(--primary); }
+.diagram { width: min(100%, 32dvh, 310px); margin: 20px auto; }
+.feature a { margin-top: 16px; }
+.catalog .list h2, .catalog .feature h2 { font-size: 21px; }
+.list > p { margin-bottom: 12px; }
+.list > a { padding-block: 12px; border-bottom: 1px solid var(--border); gap: 14px; font-size: 14px; }
+.list > a span { display: grid; place-items: center; border-radius: 11px; font-size: 13px; width: 36px; height: 36px; box-shadow: var(--neo-inset); }
+.list > a small { display: block; margin-top: 2px; }
+.list > a svg { margin-left: auto; }
+.list > a span svg { margin: 0; }
+.list > a[data-done=true] span { color: var(--green); }
+.list > a:hover, .list summary { color: var(--primary); }
+.list summary { margin-top: 17px; font-size: 13px; cursor: pointer; font-weight: 630; }
+.phases { justify-content: space-between; padding-bottom: 13px; border-bottom: 1px solid var(--border); }
+.phases li { gap: 4px; color: var(--muted); font-size: 13px; font-weight: 600; }
+.phases [aria-current] { color: var(--primary); }
+.turn, .wrong, .solved { font-size: 14px; color: var(--primary); font-weight: 640; }
+.wrong { color: var(--red, #ef5555); }
+.solved { color: var(--green); }
+.copy h2:first-child, .copy .solved + p { margin-top: 0; }
+.copy .solved { margin-bottom: 8px; }
+.choices { display: grid; gap: 10px; margin-top: 18px; }
+.choices button { width: 100%; text-align: left; padding: 14px; font-size: 14px; gap: 12px; border-radius: 12px; }
+.choices strong { min-width: 62px; font-size: 16px; }
+.choices button > svg:last-child { margin-left: auto; }
+.choices span { color: var(--muted); }
+.choices [data-ready=true] span, .choices [data-ready=true] svg:last-child { color: var(--primary); font-weight: 600; }
+.line, .controls, .branch > div { flex-wrap: wrap; }
+.line { font-size: 14px; font-weight: 600; margin-top: 14px; }
+.line span, .line strong, .branch button {
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--foreground) 5%, transparent);
+}
+.controls { flex: none; font-size: 13px; min-height: 40px; color: var(--muted); }
+.controls .secondary, .controls button, .controls a { min-height: 40px; font-size: 14px; padding: 10px 12px; border-radius: 11px; }
+.secondary { font-weight: 600; color: var(--foreground); }
+.controls button:disabled { opacity: .5; }
+.tree { border-top: 1px solid var(--border); margin-top: 14px; padding-top: 12px; font-size: 13px; }
+.treeHeader button, .branch button:hover { color: var(--primary); }
+.branch { margin-top: 12px; }
+.branch[data-child=true] { margin: 6px 0 0 9px; padding: 2px 0 2px 12px; border-left: 2px solid var(--border); }
+.branch small { color: var(--muted); font-size: 12px; margin-bottom: 5px; }
+.branch small b { margin-left: auto; color: var(--foreground); }
+.branch > div { gap: 4px; }
+.branch button { padding: 5px 7px; font-weight: 600; }
+.branch [aria-pressed=true] { color: var(--primary); background: color-mix(in srgb, var(--primary) 15%, transparent); }
+.tree.tree p { color: var(--muted); font-size: 12px; }
+@media (max-width: 760px), (min-width: 1024px) and (max-width: 1090px) {
+  .layout { grid-template-columns: 1fr; gap: 16px; margin-top: 18px; }
+  .levels { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .levels a { padding: 12px; gap: 6px; font-size: 13px; }
+  .catalog header { margin-bottom: 16px; }
+  .diagram { width: min(100%, 220px); margin-block: 14px; }
+}
+@container lesson-guide (width < 370px) {
+  .controls { gap: 6px; }
+  .controls .secondary, .controls button, .controls a { font-size: 12px; padding: 9px; gap: 4px; }
+  .phases li { font-size: 12px; }
+  .choices { gap: 7px; margin-top: 12px; }
+  .choices button { padding: 10px 12px; font-size: 13px; }
+  .choices strong { font-size: 14px; }
+}
+@media (max-width: 580px) {
+  .count { font-size: 12px; }
+  [data-strategy=true] > .count { display: none; }
+  .controls { justify-content: center; padding-right: 35px; }
+  .phases { padding-bottom: 8px; }
+  .controls .secondary { min-height: 36px; padding: 8px; }
+  .choices { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin-top: 10px; }
+  .choices button { flex-direction: column; gap: 4px; padding: 7px 2px; font-size: 12px; }
+  .choices strong { min-width: 0; }
+  .choices svg { display: none; }
+}
+@media (max-width: 370px) {
+  .levels a { display: flex; flex-wrap: wrap; font-size: 12px; }
+}

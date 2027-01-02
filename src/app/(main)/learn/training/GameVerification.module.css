@@ -1,0 +1,64 @@
+.section { margin-top: 36px; }
+.heading, .section summary, .top, .links, .section a, .section button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.heading, .top, .links { flex-wrap: wrap; justify-content: space-between; gap: 12px; }
+.section a, .section summary, .section button {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--primary);
+  cursor: pointer;
+  text-align: left;
+}
+.section button svg { flex: none; }
+.section a:hover, .section button:hover { text-decoration: underline; }
+.section p { color: var(--muted); line-height: 1.55; font-size: 13px; margin-top: 8px; }
+.section p a { display: inline; }
+.section details[open] { width: 100%; }
+.section summary { list-style: none; width: fit-content; }
+.section summary::-webkit-details-marker { display: none; }
+.card {
+  margin-top: 16px;
+  padding: clamp(16px, 2vw, 24px);
+  border-radius: 18px;
+  background: var(--neo-base);
+  box-shadow: var(--neo-small);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.top select {
+  width: min(100%, 345px);
+  padding: 10px 12px;
+  font-weight: 600;
+  background: var(--neo-base);
+  border-radius: 10px;
+  box-shadow: var(--neo-inset);
+  cursor: pointer;
+}
+.card small, .sample span { color: var(--muted); font-size: 13px; }
+.comparison {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.35fr;
+  gap: clamp(18px, 3vw, 44px);
+  margin: 22px 0;
+  align-items: center;
+}
+.sample strong { display: block; font-size: 24px; margin-top: 3px; letter-spacing: -.02em; }
+.sample div { margin: 8px 0; height: 6px; background: var(--border); border-radius: 6px; }
+.sample i { display: block; height: 100%; border-radius: inherit; background: var(--primary); }
+.sample:first-child i { background: var(--muted); }
+.note { border-left: 1px solid var(--border); padding-left: clamp(16px, 2vw, 30px); }
+.note strong { color: var(--primary); }
+.note strong[data-status=Improving] { color: color-mix(in srgb, var(--green) 65%, var(--foreground)); }
+.note strong:is([data-status=Recurring], [data-status="Needs practice"]) { color: color-mix(in srgb, #ed9060 75%, var(--foreground)); }
+.note p { margin-top: 4px; }
+.links { border-top: 1px solid var(--border); padding-top: 16px; }
+@media (max-width: 760px), (min-width: 1024px) and (max-width: 1100px) {
+  .comparison { grid-template-columns: 1fr 1fr; margin: 16px 0; }
+  .note { grid-column: 1 / -1; border: 0; padding: 0; }
+  .top select { width: 100%; font-size: 13px; }
+  .card small, .sample span, .note p, .section a { font-size: 12px; }
+  .sample strong { font-size: 21px; }
+}

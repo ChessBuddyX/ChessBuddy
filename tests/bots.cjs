@@ -8,15 +8,38 @@ const { botGame } = require("../src/backend/lib/games/botGame.ts");
 const { getMainline } = require("../src/backend/lib/games/getMainline.ts");
 const { bots, minutes } = require("../src/lib/bots.ts");
 const Game = require("../src/backend/models/Game.ts").default;
-const { opponent, chooseCandidate } = require("../src/app/(main)/play/computer/opponent.ts");
+const { opponent } = require("../src/app/(main)/play/computer/opponent.ts");
+const { chooseMove, searchPlan } = require("../src/app/(main)/play/computer/botStrategy.ts");
+const { Chess } = require("chess.js");
 
-test("each bot selects only ranked candidates with its configured frequencies", () => {
-  for (const {weights} of bots) {
-    const ranked = weights.map((_,i) => String(i));
-    const counts = weights.map(() => 0);
-    for (let i=0; i<100; i++) counts[Number(chooseCandidate(ranked, weights, (i+.5)/100))]++;
-    assert.deepEqual(counts, weights);
-    assert.equal(chooseCandidate(["e2e4"], weights, .99), "e2e4");
+test("higher ratings calculate further and accept smaller evaluation losses", () => {
+  const fen = new Chess().fen();
+  let lastNodes = 0, lastLoss = Infinity;
+  for (const bot of [...bots, {...bots[4],rating:2500}, {...bots[4],rating:3000}]) {
+    const plan = searchPlan(bot.rating,"rapid");
+    assert.ok((plan.nodes ?? Infinity) > lastNodes);
+    lastNodes = plan.nodes;
+    assert.ok(searchPlan(bot.rating,"bullet",1200).time <= 50);
+    const losses = [0,5,7,10,20,40,80,160,250,320];
+    const accepted = losses.filter(cp => chooseMove(fen, [
+      {lan:"e2e4",cp}, {lan:"d2d4",cp:0},
+    ],bot,.99999) === "d2d4");
+    const maxLoss = Math.max(...accepted);
+    assert.ok(maxLoss < lastLoss,bot.name);
+    lastLoss = maxLoss;
+  }
+});
+
+test("both rosters take the fastest mate, avoid losing mates and resist forced losses", () => {
+  const fen = new Chess().fen();
+  for (const profile of [...bots, {...bots[0],rating:500}, {...bots[4],rating:3000}]) {
+    const pick = (...moves) => chooseMove(fen,moves,profile,.999);
+    const safe = {lan:"e2e4",cp:-900};
+    const fast = {lan:"d2d4",mate:1}, slow = {lan:"c2c4",mate:4};
+    const lost = {lan:"g1f3",mate:-1}, later = {lan:"g2g3",mate:-5};
+    assert.equal(pick(slow,fast,safe),fast.lan);
+    assert.equal(pick(lost,safe),safe.lan);
+    assert.equal(pick(lost,later),later.lan);
   }
 });
 
@@ -37,11 +60,17 @@ test("MultiPV keeps a complete depth, ignores invalid moves and pauses when no e
   const start = () => engine.reply(match.snapshot().fen, [], lan => played.push(lan), () => match.act("engineError",1000));
   const emit = data => worker.onmessage({data});
   start();
-  assert.ok(sent.includes("setoption name MultiPV value 2"));
+  assert.ok(sent.includes("setoption name MultiPV value 4"));
+  assert.ok(sent.some(line => line.includes(" nodes " + searchPlan(2000,"rapid").nodes)));
   emit("info depth 2 seldepth 3 multipv 2 score cp 10 pv d2d4 d7d5");
   emit("info depth 2 seldepth 3 multipv 1 score cp 20 pv e2e4");
+  emit("info depth 2 multipv 3 score cp -95 pv b1c3");
+  emit("info depth 2 multipv 4 score mate -1 pv g1f3");
   emit("info depth 3 multipv 1 score cp 21 pv g1f3");
   emit("info depth 3 multipv 2 score cp 15 pv a1a8");
+  emit("info depth 3 multipv 2 score cp 10 upperbound pv d2d4");
+  emit("info depth 3 multipv 3 score cp -120 pv e2e4");
+  emit("info depth 3 multipv 4 score cp -130 pv b1c3");
   emit("bestmove g1f3 ponder d7d5");
   callback();
   assert.deepEqual(played, ["d2d4"]);

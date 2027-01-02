@@ -1,29 +1,34 @@
 "use client";
 
-import { useState } from "react";
+import { apiFetch } from "@/app/clientRequests";
+import Link from "next/link";
+import { useEffect, useState } from "react";
 import { authDestination, guestCookie, guestDestination } from "@/lib/guest";
+import AuthSubmitButton from "./AuthSubmitButton";
+import styles from "./Auth.module.css";
+import { ConfirmGoogleEmail, GoogleAuth } from "./GoogleAuth";
 
 import {
   loginSchema,
   signupSchema,
+  verifiedSignupSchema,
+  emailSchema,
+  resetSchema,
 } from "@/backend/lib/validations/auth-validation";
 
-type AuthMode = "login" | "signup";
+type AuthMode = "login" | "signup" | "forgot" | "reset";
 
-interface FormValues {
-  username: string;
-  email: string;
-  password: string;
-  confirmPassword: string;
-}
+const emptyValues = { username: "", email: "", otp: "", password: "", confirmPassword: "" };
+const resendSeconds = 60;
 
 interface AuthFormProps {
   mode: AuthMode;
+  google?: string;
   onSuccess?: () => void;
-  onSwitch?: (mode: AuthMode) => void;
+  onSwitch?: (mode: "login" | "signup") => void;
 }
 
-export default function AuthForm({ mode, onSuccess, onSwitch }: AuthFormProps) {
+export default function AuthForm({ mode, google, onSuccess, onSwitch }: AuthFormProps) {
   function destination() {
     return authDestination(new URLSearchParams(window.location.search).get("next"));
   }
@@ -33,12 +38,7 @@ export default function AuthForm({ mode, onSuccess, onSwitch }: AuthFormProps) {
     window.location.replace(guestDestination(new URL(next, location.origin).pathname) && next !== "/" ? next : "/dashboard");
   }
 
-  const [values, setValues] = useState<FormValues>({
-    username: "",
-    email: "",
-    password: "",
-    confirmPassword: "",
-  });
+  const [values, setValues] = useState(emptyValues);
 
   // Visible state for password and confirm password fields
   const [showPassword, setShowPassword] = useState(false);
@@ -46,11 +46,67 @@ export default function AuthForm({ mode, onSuccess, onSwitch }: AuthFormProps) {
 
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [serverError, setServerError] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const isLoading = submitting;
 
+  const [codeRequested, setCodeRequested] = useState(false);
+  const [resendIn, setResendIn] = useState(0);
+  const waitingToResend = resendIn > 0;
+  const [done, setDone] = useState(false);
   const isSignup = mode === "signup";
+  const verifyingSignup = isSignup && codeRequested;
+  const forgot = mode === "forgot" && !codeRequested;
+  const reset = mode === "reset" || (mode === "forgot" && codeRequested);
+  const showCredentials = !codeRequested && (mode === "login" || mode === "signup");
 
-  function updateField(field: keyof FormValues, value: string) {
+  useEffect(() => {
+    if (!waitingToResend) return;
+    // Mobile browsers may pause timers while the player checks their inbox.
+    const deadline = Date.now() + resendSeconds * 1000;
+    const tick = () => setResendIn(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
+    const timer = window.setInterval(tick, 1000);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [waitingToResend]);
+
+  async function sendCode() {
+    setSubmitting(true);
+    setServerError("");
+    try {
+      const response = await apiFetch(isSignup ? "/api/auth/send-otp" : "/api/auth/forgot-password", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: values.email }),
+      });
+      if (!response.ok) {
+        setServerError((await response.json()).message || "Unable to send a code.");
+        return;
+      }
+      updateField("otp", "");
+      setCodeRequested(true);
+      setResendIn(resendSeconds);
+    } catch {
+      setServerError("Unable to send the code. Please try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  function editDetails() {
+    setCodeRequested(false);
+    setResendIn(0);
+    setServerError("");
+    setErrors({});
+    if (!isSignup) {
+      setValues({ ...emptyValues, email: values.email });
+      setShowPassword(false);
+      setShowConfirmPassword(false);
+    }
+  }
+
+  function updateField(field: keyof typeof emptyValues, value: string) {
     setValues((previous) => ({
       ...previous,
       [field]: value,
@@ -66,13 +122,16 @@ export default function AuthForm({ mode, onSuccess, onSwitch }: AuthFormProps) {
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (isLoading) return;
 
     setErrors({});
     setServerError("");
 
     // Client-side validation
-    const validation = isSignup
-      ? signupSchema.safeParse(values)
+    const validation = forgot ? emailSchema.safeParse(values)
+      : reset ? resetSchema.safeParse(values)
+      : verifyingSignup ? verifiedSignupSchema.safeParse(values)
+      : isSignup ? signupSchema.safeParse(values)
       : loginSchema.safeParse(values);
 
     if (!validation.success) {
@@ -90,30 +149,38 @@ export default function AuthForm({ mode, onSuccess, onSwitch }: AuthFormProps) {
       return;
     }
 
-    setIsLoading(true);
+    if (forgot || (isSignup && !codeRequested)) return sendCode();
+    setSubmitting(true);
 
     try {
-      const endpoint = isSignup ? "/api/auth/signup" : "/api/auth/login";
+      const endpoint = "/api/auth/" + (reset ? "reset-password" : mode);
 
-      const payload = isSignup ? validation.data : validation.data;
-
-      const response = await fetch(endpoint, {
+      const response = await apiFetch(endpoint, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          "X-Time-Zone": Intl.DateTimeFormat().resolvedOptions().timeZone,
         },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(validation.data),
       });
 
       const data = await response.json();
 
       if (!response.ok) {
         setServerError(
-          data.message || "Something went wrong. Please try again.",
+          mode === "login" && response.status === 401
+            ? "Invalid email or password."
+            : data.message || "Something went wrong. Please try again.",
         );
         return;
       }
 
+      if (reset) {
+        setValues(emptyValues);
+        setResendIn(0);
+        setDone(true);
+        return;
+      }
       if (onSuccess) onSuccess();
       else window.location.replace(destination());
     } catch {
@@ -121,35 +188,48 @@ export default function AuthForm({ mode, onSuccess, onSwitch }: AuthFormProps) {
         "Unable to connect. Please check your internet connection.",
       );
     } finally {
-      setIsLoading(false);
+      setSubmitting(false);
     }
   }
 
   const inputClass =
-    "w-full rounded-xl border border-foreground/15 bg-background px-4 py-3 text-sm text-foreground outline-none transition placeholder:text-foreground/35 focus:border-primary focus:ring-2 focus:ring-primary/10";
+    "block w-full rounded-xl border border-foreground/15 bg-background px-3 py-1.5 text-base text-foreground outline-none transition placeholder:text-foreground/35 focus:border-primary focus:ring-2 focus:ring-primary/10 sm:text-sm";
 
-  const labelClass = "mb-2 block text-sm font-medium text-foreground/80";
+  const labelClass = "mb-1 block text-[13px] leading-4 font-medium text-foreground/80";
 
+  if (google === "verify" || google === "retry") return <ConfirmGoogleEmail retry={google === "retry"} />;
+  if (done) return <div role="status" className="space-y-5">
+    <h1 className="text-3xl font-bold">Password updated</h1>
+    <p className="text-sm text-muted">Sign in with your new password. Your previous sessions have ended.</p>
+    <Link className="block font-semibold text-primary" href="/login">Back to login</Link>
+  </div>;
+
+  const action = verifyingSignup ? "Verify and create account" : isSignup ? "Send verification code"
+    : forgot ? "Send reset code" : reset ? "Save new password" : "Log in";
   return (
-    <div>
-      <div className="mb-8">
-        <p className="mb-3 text-sm font-medium text-primary">
-          {isSignup ? "CREATE YOUR ACCOUNT" : "WELCOME BACK"}
-        </p>
+    <div className={styles.form}>
+      <div className={showCredentials ? styles.intro : undefined}>
+        {mode !== "login" && <p className={`${styles.eyebrow} mb-1 text-xs font-semibold text-primary`}>
+          {isSignup ? "CREATE YOUR ACCOUNT" : "ACCOUNT RECOVERY"}
+        </p>}
 
-        <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
-          {isSignup ? "Join ChessBuddy" : "Welcome back"}
+        <h1 className="text-2xl font-bold tracking-tight sm:text-[28px] sm:leading-8">
+          {verifyingSignup ? "Verify your email" : isSignup ? "Join ChessBuddy" : forgot ? "Forgot password?" : reset ? "Reset password" : "Welcome back"}
         </h1>
 
-        <p className="mt-3 text-sm leading-6 text-foreground/55">
-          {isSignup
+        <p className={`${styles.description} mt-1 text-[13px] leading-[18px] text-foreground/55`}>
+          {verifyingSignup ? "Enter the six-digit code from ChessBuddy." : forgot ? "Enter your account email to get a six-digit code. You can also use it to set your first password after Google sign-in."
+            : reset ? "Enter your six-digit code and choose a password with at least 8 characters." : isSignup
             ? "Create an account and start improving your chess."
             : "Log in to continue your chess journey."}
         </p>
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-5" noValidate>
-        {isSignup && (
+      {showCredentials &&
+        <GoogleAuth mode={mode} status={google} embedded={!!onSuccess} disabled={isLoading} />}
+      <form onSubmit={handleSubmit} noValidate>
+        <fieldset disabled={isLoading} className={`min-w-0 ${showCredentials ? styles.credentials : ""}`}>
+        {isSignup && !codeRequested && (
           <div>
             <label htmlFor="username" className={labelClass}>
               Username
@@ -172,7 +252,7 @@ export default function AuthForm({ mode, onSuccess, onSwitch }: AuthFormProps) {
           </div>
         )}
 
-        <div>
+        {!codeRequested && <div>
           <label htmlFor="email" className={labelClass}>
             Email address
           </label>
@@ -191,18 +271,39 @@ export default function AuthForm({ mode, onSuccess, onSwitch }: AuthFormProps) {
           {errors.email && (
             <p className="mt-1.5 text-xs text-red-500">{errors.email}</p>
           )}
-        </div>
+        </div>}
 
-        <div>
+        {(verifyingSignup || reset) && <div className="space-y-3">
+          {codeRequested && <p role="status" className="wrap-anywhere text-sm text-muted">
+            {isSignup
+              ? "Code sent to " + values.email.trim() + ". It expires in 2 minutes."
+              : "If " + values.email.trim() + " is registered, check your inbox for a code. It expires in 10 minutes."}
+          </p>}
+          <div>
+            <label htmlFor="otp" className={labelClass}>{reset ? "Reset code" : "Verification code"}</label>
+            <input id="otp" inputMode="numeric" autoComplete="one-time-code" maxLength={6}
+              className={inputClass + " tracking-widest"} value={values.otp} aria-invalid={Boolean(errors.otp)}
+              onChange={event => updateField("otp", event.target.value.replace(/\D/g, ""))} />
+            {errors.otp && <p className="mt-1.5 text-xs text-red-500">{errors.otp}</p>}
+          </div>
+          {codeRequested && <div className="flex justify-between text-sm font-semibold text-primary">
+            <button type="button" disabled={waitingToResend} className="cursor-pointer disabled:cursor-not-allowed disabled:text-muted" onClick={sendCode}>
+              {resendIn ? "Resend in " + resendIn + "s" : "Resend code"}
+            </button>
+            <button type="button" className="cursor-pointer disabled:cursor-not-allowed" onClick={editDetails}>{isSignup ? "Edit details" : "Change email"}</button>
+          </div>}
+        </div>}
+
+        {!forgot && !verifyingSignup && <div>
           <label htmlFor="password" className={labelClass}>
-            Password
+            {reset ? "New password" : "Password"}
           </label>
 
           <div className="relative">
             <input
               id="password"
               type={showPassword ? "text" : "password"}
-              autoComplete={isSignup ? "new-password" : "current-password"}
+              autoComplete={isSignup || reset ? "new-password" : "current-password"}
               placeholder="Enter your password"
               value={values.password}
               onChange={(event) => updateField("password", event.target.value)}
@@ -215,7 +316,7 @@ export default function AuthForm({ mode, onSuccess, onSwitch }: AuthFormProps) {
               onClick={() => setShowPassword((previous) => !previous)}
               aria-label={showPassword ? "Hide password" : "Show password"}
               aria-pressed={showPassword}
-              className="absolute inset-y-0 right-0 flex w-12 items-center justify-center text-foreground/45 transition hover:text-foreground"
+              className="absolute inset-y-0 right-0 flex w-12 cursor-pointer items-center justify-center text-foreground/45 transition hover:text-foreground disabled:cursor-not-allowed"
             >
               {showPassword ? <EyeOffIcon /> : <EyeIcon />}
             </button>
@@ -224,9 +325,9 @@ export default function AuthForm({ mode, onSuccess, onSwitch }: AuthFormProps) {
           {errors.password && (
             <p className="mt-1.5 text-xs text-red-500">{errors.password}</p>
           )}
-        </div>
+        </div>}
 
-        {isSignup && (
+        {((isSignup && !codeRequested) || reset) && (
           <div>
             <label htmlFor="confirmPassword" className={labelClass}>
               Confirm password
@@ -255,7 +356,7 @@ export default function AuthForm({ mode, onSuccess, onSwitch }: AuthFormProps) {
                     : "Show confirm password"
                 }
                 aria-pressed={showConfirmPassword}
-                className="absolute inset-y-0 right-0 flex w-12 items-center justify-center text-foreground/45 transition hover:text-foreground"
+                className="absolute inset-y-0 right-0 flex w-12 cursor-pointer items-center justify-center text-foreground/45 transition hover:text-foreground disabled:cursor-not-allowed"
               >
                 {showConfirmPassword ? <EyeOffIcon /> : <EyeIcon />}
               </button>
@@ -269,6 +370,9 @@ export default function AuthForm({ mode, onSuccess, onSwitch }: AuthFormProps) {
           </div>
         )}
 
+        {mode === "login" && <Link href="/forgot-password" onClick={event => event.currentTarget.closest("dialog")?.close()}
+          className="block text-right text-sm font-semibold text-primary">Forgot password?</Link>}
+        </fieldset>
         {serverError && (
           <div
             role="alert"
@@ -278,41 +382,40 @@ export default function AuthForm({ mode, onSuccess, onSwitch }: AuthFormProps) {
           </div>
         )}
 
-        <button
-          type="submit"
-          disabled={isLoading}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3.5 text-sm font-semibold text-primary-foreground transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
-        >
+        <AuthSubmitButton disabled={isLoading}>
           {isLoading ? (
             <>
               <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-              {isSignup ? "Creating account..." : "Logging in..."}
+              Please wait…
             </>
-          ) : isSignup ? (
-            "Create account"
-          ) : (
-            "Log in"
-          )}
-        </button>
+          ) : action}
+        </AuthSubmitButton>
       </form>
 
-      <div className="mt-7 text-center text-sm text-foreground/55">
+      {forgot || reset ? <div className="text-center text-sm font-semibold text-primary">
+        {mode === "reset" && <Link href="/forgot-password" className="mb-3 block">Request a new code</Link>}
+        {mode === "forgot" && <p className="mb-3 font-normal text-muted">
+          Haven’t signed up? You won’t receive a code.{" "}
+          <Link href="/signup" className="font-semibold text-primary">Create an account</Link>
+        </p>}
+        <Link href="/login">Back to login</Link>
+      </div> : <div className="text-center text-sm text-foreground/55">
         {isSignup ? "Already have an account?" : "Don't have an account?"}{" "}
-        {onSwitch ? <button type="button" className="font-semibold text-primary hover:underline" onClick={() => onSwitch(isSignup ? "login" : "signup")}>
+        {onSwitch ? <button type="button" className="cursor-pointer font-semibold text-primary hover:underline" onClick={() => onSwitch(isSignup ? "login" : "signup")}>
           {isSignup ? "Log in" : "Sign up"}
         </button> : <button type="button"
           onClick={() => location.assign((isSignup ? "/login" : "/signup") + location.search)}
-          className="font-semibold text-primary hover:underline"
+          className="cursor-pointer font-semibold text-primary hover:underline"
         >
           {isSignup ? "Log in" : "Sign up"}
         </button>}
-      </div>
-      {!onSuccess && <button type="button" onClick={enterGuest} disabled={isLoading}
-        className="mt-5 w-full rounded-xl border border-border px-4 py-3 text-sm font-semibold hover:bg-surface-elevated">
+      </div>}
+      {!forgot && !reset && !onSuccess && <button type="button" onClick={enterGuest} disabled={isLoading}
+        className={`${styles.guest} w-full cursor-pointer rounded-xl border border-border px-4 py-1.5 text-sm font-semibold hover:bg-surface-elevated disabled:cursor-not-allowed`}>
         Continue as Guest
       </button>}
 
-      <p className="mt-8 text-center text-xs leading-5 text-foreground/40">
+      <p className="text-center text-xs leading-4 text-foreground/40">
         By continuing, you agree to use ChessBuddy responsibly and respectfully.
       </p>
     </div>

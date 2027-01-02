@@ -1,11 +1,12 @@
 "use client";
 
+import { detectSide, useChessComName } from "@/app/chessProfiles";
+import { Allowance, useAccess } from "@/app/AccessSession";
 import AIAvatar from "@/app/components/ai/AIAvatar";
 import ChessBoard from "@/app/components/chess/ChessBoard";
-import { useGameStartSound } from "@/app/hooks/chess/useMoveSound";
 import CoachNotes from "./CoachNotes";
-import { Locked, SampleRows, useGuest } from "../guest/GuestProvider";
 import { downloadPgn } from "./downloadPgn";
+import { Locked, SampleRows, useGuest } from "../guest/GuestProvider";
 import SaveAnalysis from "./SaveAnalysis";
 import PositionEditor from "./PositionEditor";
 import { palettes } from "../../themes";
@@ -15,7 +16,7 @@ import sidebar from "./WorkspaceSidebar.module.css";
 import frame from "./BoardFrame.module.css";
 import MobileChessWorkspace, { type SidebarTab } from "./MobileChessWorkspace";
 import { useMediaQuery } from "@/app/hooks/useMediaQuery";
-import axios from "axios";
+import { api } from "@/app/apiClient";
 import Link from "next/link";
 import ReviewResults from "../review/ReviewResults";
 import type { ReactNode } from "react";
@@ -40,8 +41,8 @@ import ReviewOptions from "@/app/components/review/ReviewOptions";
 import ReviewPractice from "@/app/components/review/ReviewPractice";
 
 import {
+  ACCURACY_LABELS,
   useMoveClassification,
-  type Classification,
 } from "@/app/hooks/chess/useMoveClassification";
 
 
@@ -76,6 +77,7 @@ interface ChessWorkspaceProps {
 }
 
 interface LoadedGame extends SavedGameData {
+  source?: import("@/types/chess/game").GameSource;
   metadata?: import("@/types/chess/game").GameMetadata;
   playerColor?: "white" | "black";
   _id: string;
@@ -83,33 +85,14 @@ interface LoadedGame extends SavedGameData {
   __v: number;
 }
 
+const unnamedPlayers: NonNullable<LoadedGame["metadata"]> = {};
+
 interface WorkspaceGameProps {
   game?: LoadedGame;
   initialFen?: string;
   setupMove?: string;
   orientation?: "white" | "black";
 }
-
-const ACCURACY_LABELS: Record<
-  Classification,
-  | "Brilliant"
-  | "Great"
-  | "Best"
-  | "Book"
-  | "Good"
-  | "Inaccuracy"
-  | "Mistake"
-  | "Blunder"
-> = {
-  brilliant: "Brilliant",
-  great: "Great",
-  best: "Best",
-  book: "Book",
-  good: "Good",
-  inaccuracy: "Inaccuracy",
-  mistake: "Mistake",
-  blunder: "Blunder",
-};
 
 // --------------------------------------------------
 // ANALYSIS TOGGLE
@@ -181,13 +164,17 @@ function SidebarTabButton({
 
 export function WorkspaceGame({ game, initialFen, setupMove, orientation }: WorkspaceGameProps) {
   const { guest, prompt } = useGuest();
-  const [copiedFen, setCopiedFen] = useState("");
+  const [copiedText, setCopiedText] = useState<string | null>(null);
   const isAnalysis = !game;
   const title = game?.title ?? "Analysis";
   const [names, setNames] = useState({ white: "", black: "" });
-  const [boardOrientation, setBoardOrientation] = useState<"white" | "black">(
-    game?.playerColor ?? orientation ?? "white",
-  );
+  const renamePlayer = useCallback((side: "white" | "black", name: string) => {
+    setNames(previous => previous[side] === name ? previous : { ...previous, [side]: name });
+  }, []);
+  const profileName = useChessComName();
+  const detectedSide = detectSide(game, profileName);
+  const [manualOrientation, setBoardOrientation] = useState<"white" | "black">();
+  const boardOrientation = manualOrientation ?? detectedSide ?? orientation ?? "white";
 
   const searchParams = useSearchParams();
   const tab = searchParams.get("tab");
@@ -282,12 +269,13 @@ export function WorkspaceGame({ game, initialFen, setupMove, orientation }: Work
   // GAME REVIEW
   // --------------------------------------------------
 
-  useGameStartSound(game?._id);
   const gameReview = useGameReview({
     gameId: game?._id ?? null,
     nodes,
   });
 
+  const access = useAccess();
+  const remainingReviews = access?.remaining?.reviews;
   const reviewAnalysis = useGameReviewAnalysis({
     gameId: game?._id ?? null,
     nodes,
@@ -664,7 +652,7 @@ export function WorkspaceGame({ game, initialFen, setupMove, orientation }: Work
       {mobile ? mobileSaveLabel : retry ? "Retry Save" : status === "saving" ? "Saving..." : "Save Game"}
     </button>
   );
-  const flipBoard = () => setBoardOrientation((side) => side === "white" ? "black" : "white");
+  const flipBoard = () => setBoardOrientation(boardOrientation === "white" ? "black" : "white");
   const boardActions = (
     <>
       {isAnalysis && (
@@ -693,8 +681,8 @@ export function WorkspaceGame({ game, initialFen, setupMove, orientation }: Work
   );
   const board = (
     <ChessBoard
-      playerNames={game ? game.metadata ?? {} : names}
-      onPlayerNameChange={isAnalysis ? (side, name) => setNames(previous => ({ ...previous, [side]: name })) : undefined}
+      playerNames={game ? game.metadata ?? unnamedPlayers : names}
+      onPlayerNameChange={isAnalysis ? renamePlayer : undefined}
       captureHistory={chess.history}
       prefs={prefs}
       colors={mobile ? mobilePalettes[prefs.palette] : undefined}
@@ -768,6 +756,17 @@ export function WorkspaceGame({ game, initialFen, setupMove, orientation }: Work
     />
   );
 
+  async function copyNotation(format: "PGN" | "FEN") {
+    const text = format === "PGN" ? chess.pgn : fen;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedText(text);
+    } catch {
+      setCopiedText(null);
+      window.prompt(format === "PGN" ? "Copy the game (PGN)" : "Copy the position (FEN)", text);
+    }
+  }
+
   const panel = (
     <>
       {/* ANALYSIS TAB */}
@@ -809,11 +808,13 @@ export function WorkspaceGame({ game, initialFen, setupMove, orientation }: Work
           </div>
 
           {isAnalysis && <div className="flex flex-wrap items-center gap-3 border-b border-border px-4 py-2 text-xs font-semibold text-primary">
+            <button type="button" onClick={() => copyNotation("PGN")}>
+              {copiedText === chess.pgn ? "PGN copied" : "Copy PGN"}
+            </button>
+            <button type="button" onClick={() => copyNotation("FEN")}>
+              {copiedText === fen ? "FEN copied" : "Copy FEN"}
+            </button>
             <button onClick={() => downloadPgn(chess.pgn)}>Download PGN</button>
-            <button onClick={async () => {
-              try { await navigator.clipboard.writeText(fen); setCopiedFen(fen); }
-              catch { window.prompt("Copy the position (FEN)", fen); }
-            }}>{copiedFen === fen ? "FEN copied" : "Copy FEN"}</button>
             {guest && <button onClick={() => prompt("review")}>Unlock review</button>}
           </div>}
           {showAnalysis && (!isAnalysis || prefs.engineLines) && (
@@ -878,6 +879,7 @@ export function WorkspaceGame({ game, initialFen, setupMove, orientation }: Work
       {/* GAME REVIEW TAB */}
       {game && activeTab === "review" && (
         <div className="review-panel flex min-h-full flex-col gap-4 px-3.5 pb-5">
+          <Allowance feature="reviews" />
           {gameReview.isLoading && <div className="space-y-4 pt-3">
             <div role="status" className="flex items-center gap-3 rounded-xl border border-border/80 bg-background/75 p-3.5">
               <LoaderCircle
@@ -982,19 +984,22 @@ export function WorkspaceGame({ game, initialFen, setupMove, orientation }: Work
             <ReviewResults review={gameReview.review} gameId={game._id} names={game.metadata}
               moves={reviewGraphMoves} current={currentNodeId} jump={goToNode}/>
             {!reviewAnalysis.isAnalyzing && !reviewAnalysis.isQueued &&
-              <ReviewPractice gameId={game._id} side={gameReview.review.playerColor}
+              <ReviewPractice gameId={game._id} side={gameReview.review.playerColor} allowSideChange
                 count={gameReview.review.puzzleCount} onSaved={(side, count) => {
                   setPracticeFeedback(!count && side !== "study" ? "No qualifying missed moves found." : "");
                   void refreshReview();
                 }} />}
             {practiceFeedback && !gameReview.review.puzzleCount && <p role="status">{practiceFeedback}</p>}
-            <Link className="text-purple underline" href="/dashboard?days=90#reviews">Progress and saved sides · Last 90 days →</Link>
+            <Link className="text-purple underline" href="/dashboard?days=90#reviews">Recent reviews · Last 90 days →</Link>
           </>}
           {(gameReview.needsAnalysis || gameReview.isReady) &&
             !reviewAnalysis.isAnalyzing && !reviewAnalysis.isQueued && (
               !nodes.root?.mainChildId ? <p className="py-5 text-muted">Play or import moves to start a review.</p> :
               <ReviewOptions key={game._id + (gameReview.review?.playerColor ?? "")}
-                savedSide={gameReview.review?.playerColor ?? game.playerColor}
+                detectedSide={detectedSide}
+                quotaReached={remainingReviews === 0}
+                advancedLocked={access?.limited}
+                savedSide={gameReview.review?.playerColor}
                 savedDepth={gameReview.review?.depth}
                 failedDepth={reviewAnalysis.job?.status === "failed" ? reviewAnalysis.job.depth : undefined}
                 onStart={reviewAnalysis.startAnalysis} />
@@ -1196,7 +1201,7 @@ export default function ChessWorkspace({ gameId }: ChessWorkspaceProps) {
         setLoading(true);
         setError(null);
 
-        const response = await axios.get(`/api/games/${gameId}`);
+        const response = await api.get(`/api/games/${gameId}`);
         const responseData = response.data;
 
         const savedGame =
@@ -1222,7 +1227,7 @@ export default function ChessWorkspace({ gameId }: ChessWorkspaceProps) {
       } catch (err) {
         if (!active) return;
 
-        if (axios.isAxiosError(err)) {
+        if (api.isAxiosError(err)) {
           setError(err.response?.data?.message ?? "Unable to load this game.");
         } else {
           setError(

@@ -1,0 +1,58 @@
+.tiers {
+  margin: 24px 0 16px;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+}
+.tiers a[href] {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  justify-content: center;
+  gap: 8px 3px;
+  padding: 13px 6px;
+  border-radius: 13px;
+  font-size: clamp(12px, 1vw, 14px);
+  color: var(--muted);
+}
+.tiers a[aria-current] { box-shadow: var(--neo-inset); color: var(--primary); }
+.tiers progress { width: 78%; height: 4px; border: 0; border-radius: 4px; overflow: hidden; background: var(--border); }
+.tiers progress::-webkit-progress-bar { background: var(--border); }
+.tiers progress::-webkit-progress-value { background: var(--green); }
+.tiers progress::-moz-progress-bar { background: var(--green); }
+.tiers svg, .assessment h2 svg { color: var(--green); }
+.intro, .assessment, .assessment h2 { display: flex; align-items: center; gap: 10px; }
+.intro { flex-wrap: wrap; justify-content: space-between; }
+.intro span { font-size: 13px; font-weight: 600; }
+.assessment {
+  margin-top: 26px;
+  padding: 22px 24px;
+  gap: 18px;
+  box-shadow: var(--neo-small);
+  border-radius: 18px;
+}
+.assessment > svg { flex-shrink: 0; color: var(--muted); }
+.assessment > svg:first-child { color: var(--primary); }
+.assessment div { flex: 1; }
+.assessment h2 { font-size: 20px; margin-bottom: 5px; }
+.assessment a[href] { background: var(--primary); color: var(--primary-foreground); border-radius: 12px; padding: 12px 16px; }
+@media (max-width: 1120px) {
+  .tiers { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .tiers {
+    display: flex;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    padding: 2px 1px 9px;
+    gap: 6px;
+    margin-top: 18px;
+    scroll-snap-type: x proximity;
+  }
+  .tiers a[href] { flex: 0 0 110px; scroll-snap-align: start; }
+  .tiers a[href] { padding: 10px 3px; font-size: 12px; }
+  .assessment { padding: 18px; flex-wrap: wrap; gap: 12px; }
+  .assessment > svg:first-child { display: none; }
+  .assessment div { min-width: 80%; }
+}

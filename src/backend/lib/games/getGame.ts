@@ -51,6 +51,7 @@ export async function getGame(
     }
 
     const saved = game.toObject({ flattenMaps: true });
+    if (saved.source === "chesscom") delete saved.playerColor;
     if (saved.source === "bot" && saved.playerColor && saved.metadata?.[saved.playerColor] === "You") {
         const owner = await User.findById(user.userId).select("username").lean();
         if (owner?.username) saved.metadata[saved.playerColor] = owner.username;

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { levelUnlocks } from "@/lib/rewards";
 import { Chess } from "chess.js";
 import { NextResponse } from "next/server";
-import catalog from "../puzzles/village.json";
+import { practiceCatalog as catalog } from "../puzzles/practiceCatalog";
 import { LEVEL_SIZE } from "../training/personal";
 import type { Overlay } from "@/lib/developer";
 import { scope, type Player } from "./scope";

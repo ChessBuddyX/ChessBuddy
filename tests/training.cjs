@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 require("./load.cjs");
+require.extensions[".css"] = mod => { mod.exports = {}; };
 const assert = require("node:assert/strict");
 const test = require("node:test");
 const { Chess } = require("chess.js");
@@ -89,7 +90,7 @@ test("even depth-24 positions require comparison evidence for non-mating moves",
 test("a dev reload replaces outdated schemas before Mongoose can strip training fields", () => {
   const mongoose = require("mongoose");
   for (const [name, paths] of [
-    ["GameReview", ["playerColor", "reviewedAt", "openingName", "moves.alternativeLoss"]],
+    ["GameReview", ["playerColor", "reviewedAt", "breakdownLocked", "openingName", "moves.alternativeLoss"]],
     ["Puzzle", ["personal", "availableHouse"]],
     ["UserPuzzleProgress", ["personalSolves"]],
   ]) {
@@ -109,6 +110,78 @@ test("three library houses separate personal exercises even across levels", () =
   assert.equal(housesSolved({ rated: true, batchNumber: 2, completedPuzzleIds: ["a"] }), 11);
   assert.equal(planHouses(base, 10, 1, 0, [{ id: "a", availableHouse: 15, rating: 450 }])[4], "a");
   assert.deepEqual(planHouses(base, 0, 10, 0, options), base);
+});
+
+test("Study only records an active day while leaving reports, skills, weaknesses and drills unchanged", () => {
+  const { reviewDay } = require("../src/backend/lib/access.ts");
+  const { review } = fixture();
+  const study = { ...fixture().review, playerColor: "study", gameId: "study", result: "1-0" };
+  study.black.analysis.spaceControl = { sampledPositions: 12, score: 1, centralControl: 1 };
+  study.black.analysis.pieceActivity = { sampledPositions: 12, score: 2 };
+  assert.equal(reviewDay(study), "2026-12-26");
+  assert.equal(reviewDay({ ...study, reviewedAt: null, createdAt: now }), "2026-12-26");
+  assert.equal(reviewDay({ ...study, reviewedAt: null }), undefined);
+  assert.equal(reviewDay({ ...study, playerColor: undefined }), undefined);
+  assert.equal(reviewDay(review), "2026-12-26");
+  for (const days of [9, 30, 90]) {
+    const previous = { ...study, reviewedAt: new Date(now.getTime() - days * 86400000) };
+    for (const played of [[], [review]]) {
+      const games = [...played, study, previous];
+      const report = buildInsights(games, [], days, now);
+      assert.deepEqual(report, buildInsights(played, [], days, now));
+      assert.deepEqual(dailyTraining(games, report, now), dailyTraining(played, report, now));
+    }
+  }
+});
+
+test("opponent scores, mistakes, tactics and clocks never enter either player's report or drills", () => {
+  for (const side of ["white", "black"]) {
+    const other = side === "white" ? "black" : "white";
+    const { review, mainline } = fixture();
+    review.playerColor = side;
+    review.result = side === "white" ? "1-0" : "0-1";
+    const player = review[side];
+    const own = mainline.moves.find(m => m.move.color === side[0]);
+    player.analysis = {
+      development: { sampledPositions: 2, score: 84, kingSafety: 91 },
+      pieceActivity: { sampledPositions: 2, score: 78 },
+      spaceControl: { sampledPositions: 2, score: 89 },
+      tacticalPlay: { events: [{ type: "offensive", ply: own.ply, nodeId: own.nodeId,
+        color: side[0], missedOpportunity: true, evaluationLoss: 0.2, motifs: [{ kind: "pin", line: "best" }] }] },
+    };
+    review.moves = mainline.moves.map(({ ply, nodeId }) => ({ ply, nodeId, phase: "opening", classification: "best" }));
+    review.clocks = { [own.nodeId]: 50 };
+    const opponent = structuredClone(review[other]);
+    const before = buildInsights([review], [], 30, now);
+    const drills = dailyTraining([review], before, now);
+    assert.equal(before.accuracy, player.accuracy);
+    assert.equal(before.results.wins, 1);
+    assert.equal(before.daily.at(-1).errors, 1);
+    assert.equal(before.bySide.find(item => item.side === other).games, 0);
+    assert.deepEqual(before.skills.map(skill => skill.score), [78, 84, 89, 91]);
+    assert.deepEqual(before.patterns.map(row => row.kind), ["pin"]);
+    assert.equal(before.pressure.normal.moves, 1);
+
+    opponent.accuracy = 2;
+    opponent.counts.blunder = 7;
+    opponent.phases.opening.accuracy = 3;
+    opponent.analysis.spaceControl = { sampledPositions: 10, score: 4 };
+    opponent.analysis.pieceActivity = { sampledPositions: 10, score: 5 };
+    review[other] = opponent;
+    for (const move of review.moves) {
+      const source = mainline.moves[move.ply - 1];
+      if (source.move.color !== other[0]) continue;
+      move.classification = "blunder";
+      move.evaluationBeforeWhiteCp = -600;
+      review.clocks[move.nodeId] = 5;
+      (review.criticalMoments ??= []).push({ nodeId: move.nodeId, sideToMove: other, fen: source.beforeFen });
+      player.analysis.tacticalPlay.events.push({ type: "defensive", color: other[0], ply: move.ply,
+        nodeId: move.nodeId, missedOpportunity: true, motifs: [{ kind: "fork", line: "best" }] });
+    }
+    const after = buildInsights([review], [], 30, now);
+    assert.deepEqual(after, before);
+    assert.deepEqual(dailyTraining([review], after, now), drills);
+  }
 });
 
 test("9 / 30 UTC review windows isolate side, skip study and empty phases, and compare with prior period", () => {
@@ -143,7 +216,9 @@ test("9 / 30 UTC review windows isolate side, skip study and empty phases, and c
   const Performance = require("../src/app/(main)/dashboard/Performance.tsx").default;
   const html = renderToStaticMarkup(createElement(Performance, { report }));
   assert.match(html, /Attacking chances/);
-  assert.match(html, /nodeId=n3/);
+  const { Opportunities } = require("../src/app/(main)/dashboard/Tactics.tsx");
+  const moves = renderToStaticMarkup(createElement(Opportunities, { category: report.tactics[0], games: new Map() }));
+  assert.match(moves, /nodeId=n3/);
   assert.match(html, /Test opening · Black/);
 });
 
@@ -177,8 +252,8 @@ test("Move selection keeps every position, including handled chances and repeate
   assert.equal(buildInsights(reviews, [], 30, now).tactics[0].events.length, 6);
   const { createElement } = require("react");
   const { renderToStaticMarkup } = require("react-dom/server");
-  const Performance = require("../src/app/(main)/dashboard/Performance.tsx").default;
-  const html = renderToStaticMarkup(createElement(Performance, { report }));
+  const { Opportunities } = require("../src/app/(main)/dashboard/Tactics.tsx");
+  const html = renderToStaticMarkup(createElement(Opportunities, { category: report.tactics[0], games: new Map() }));
   assert.equal(html.match(/\?nodeId=/g).length, 4);
   assert.ok(html.includes("/games/another-game?nodeId=move%201"));
   assert.ok(html.includes("/games/" + gameId + "?nodeId=two"));
@@ -223,6 +298,9 @@ test("generation, assignment, ordered completion, replay and retirement share th
   assert.equal(puzzle.personal.depth, 24);
   require("../src/backend/lib/mongodb.ts").connectDB = async () => {};
   require("../src/backend/lib/auth/withAuth.ts").withAuth = (handler) => handler;
+  const User = require("../src/backend/models/User.ts").default;
+  User.findById = () => query({ trialDays: [] });
+  User.updateOne = async () => ({ matchedCount: 1 });
   const { GET } = require("../src/app/api/puzzles/next/route.ts");
   const Review = require("../src/backend/models/GameReview.ts").default;
   const Game = require("../src/backend/models/Game.ts").default;
@@ -390,25 +468,78 @@ test("daily training uses rotating warmups without inventing mistakes for a new 
   assert.ok(assisted.some(t=>t.reason.includes("2 of 5")));
 });
 
-test("Profile heatmap counts all activity types and keeps dates off the blocks", () => {
-  const { activityStats, volume } = require("../src/app/(main)/dashboard/profileData.ts");
-  const days = [{ games: 1 }, { practice: 2 }, { personal: 1 }, {}, { daily: true }, { recalls: 1 }]
-    .map((day, i) => ({ date: "2026-12-0" + (i + 1), games: 0, practice: 0, personal: 0, recalls: 0, daily: false, ...day }));
-  assert.deepEqual(days.map(volume), [1, 2, 1, 0, 1, 1]);
-  assert.deepEqual(activityStats(days), { active: 5, streak: 2, best: 3 });
+test("Daily trends locks both count options after expiry, even with a previously loaded full report", t => {
   const { createElement } = require("react");
   const { renderToStaticMarkup } = require("react-dom/server");
-  require.extensions[".css"] = mod => { mod.exports = {}; };
+  const { Trend } = require("../src/app/(main)/dashboard/Charts.tsx");
+  const { restrictInsights } = require("../src/backend/lib/training/insights.ts");
+  const report = buildInsights([fixture().review], [], 9, now);
+  const render = () => renderToStaticMarkup(createElement(Trend, { report }));
+  const full = render();
+  assert.doesNotMatch(full, /role="menuitemradio"[^>]* disabled=""|aria-label="Locked"/);
+  const menuItems = (html, label) => {
+    const menu = html.match(new RegExp('role="menu" aria-label="' + label + '".*?</div>'))[0];
+    return menu.match(/<button[^>]*role="menuitemradio".*?<\/button>/g);
+  };
+  assert.equal(menuItems(full, "Graph metric").length, 4);
+  const dates = menuItems(full, "Inspect day");
+  assert.equal(dates.length, 9);
+  assert.match(dates[8], /aria-checked="true".*Dec 26 · 70%/);
+  assert.match(full, /1 game · 1 error/);
+  const checkLocks = html => {
+    const items = menuItems(html, "Graph metric");
+    assert.equal(items.length, 4);
+    assert.match(items[0], /aria-checked="true".*Accuracy/);
+    assert.match(items[1], /Tactical success/);
+    assert.doesNotMatch(items[0] + items[1], /disabled=""/);
+    assert.match(items[2], /disabled="".*Mistakes &amp; blunders.*aria-label="Locked"/);
+    assert.match(items[3], /disabled="".*Games reviewed.*aria-label="Locked"/);
+    assert.match(html, /70%/);
+    assert.doesNotMatch(html, /1 game|1 error/);
+  };
+  const access = t.mock.method(require("../src/app/AccessSession.tsx"), "useAccess", () => ({ limited: true }));
+  checkLocks(render());
+  access.mock.restore();
+  restrictInsights(report);
+  checkLocks(render());
+});
+
+test("Profile links straight to each review with the matchup, date and depth and no editing controls", () => {
+  const { createElement } = require("react");
+  const { renderToStaticMarkup } = require("react-dom/server");
+  const { RecentReviews } = require("../src/app/(main)/dashboard/Profile.tsx");
+  const reviews = [
+    { id: "6b2fa4b5f18b7da6c11f8767", title: "Prabhdeep16 vs Jahelell", opponent: "Jahelell",
+      day: "2026-12-26", depth: 24, opening: "Sicilian Defense: Bowdler Attack", side: "white", outcome: "wins", accuracy: 76.6 },
+    { id: "other", title: "Knight vs Bishop", day: "2026-12-23", depth: 20, side: "study", accuracy: null },
+  ];
+  const html = renderToStaticMarkup(createElement(RecentReviews, { reviews }));
+  assert.match(html, /href="\/games\/6b2fa4b5f18b7da6c11f8767\/review".*Prabhdeep16 vs Jahelell.*↗.*Dec 26 · Depth 24.*Sicilian Defense: Bowdler Attack.*Win.*76\.6%/);
+  assert.match(html, /href="\/games\/other\/review".*Knight vs Bishop.*Dec 23 · Depth 20.*Study/);
+  assert.doesNotMatch(html, /<(details|summary|select|button)\b|Regenerate puzzles/);
+});
+
+test("Profile heatmap counts all activity types and keeps dates off the blocks", () => {
+  const { activityStats, volume } = require("../src/app/(main)/dashboard/profileData.ts");
+  const days = [{ games: 1 }, { practice: 2 }, { personal: 1 }, {}, { daily: true }, { recalls: 1 }, { studyReviews: 2 }]
+    .map((day, i) => ({ date: "2026-12-0" + (i + 1), games: 0, studyReviews: 0, practice: 0, personal: 0, recalls: 0, daily: false, ...day }));
+  assert.deepEqual(days.map(volume), [1, 2, 1, 0, 1, 1, 2]);
+  assert.equal(volume({ ...days.at(-1), games: 1 }), 3);
+  assert.deepEqual(activityStats(days), { active: 6, streak: 3, best: 3 });
+  const { createElement } = require("react");
+  const { renderToStaticMarkup } = require("react-dom/server");
   const { ActivityHeatmap } = require("../src/app/(main)/dashboard/ProfileInsights.tsx");
   const html = renderToStaticMarkup(createElement(ActivityHeatmap, { days }));
   assert.equal(html.match(/<button [^>]*data-heat=[^>]*><\/button>/g).length, days.length);
   assert.match(html, /aria-label="Dec 2, 2 activities"/);
+  assert.match(html, /aria-label="Dec 7, 2 activities"/);
+  assert.match(html, />2 study reviews</);
+  assert.doesNotMatch(html, />0 games reviewed</);
 });
 
 test("Profile compares partial scores without treating missing skills as zero", () => {
   const { createElement } = require("react");
   const { renderToStaticMarkup } = require("react-dom/server");
-  require.extensions[".css"] = mod => { mod.exports = {}; };
   const { SkillRadar, ImprovementReport } = require("../src/app/(main)/dashboard/ProfileInsights.tsx");
   const report = buildInsights([fixture().review], [], 30, now);
   const radar = renderToStaticMarkup(createElement(SkillRadar, { report }));
@@ -418,7 +549,7 @@ test("Profile compares partial scores without treating missing skills as zero", 
   assert.doesNotMatch(radar + improvement, /NaN|null%|undefined/);
 });
 
-test("dashboard only includes the owner's available games and keeps raw engine lines private", async () => {
+test("dashboard only includes the owner's available games and keeps raw engine lines private", async t => {
   const Game = require("../src/backend/models/Game.ts").default;
   const Review = require("../src/backend/models/GameReview.ts").default;
   const User = require("../src/backend/models/User.ts").default;
@@ -441,30 +572,70 @@ test("dashboard only includes the owner's available games and keeps raw engine l
   Game.find = owned([{ _id: gameId, title: "Reviewed", metadata: { white: "Rival", black: "Sam", result: "0-1" } }]);
   Review.find = owned([review, { ...review, gameId: String(new Types.ObjectId()) }]);
   const today = review.reviewedAt.toISOString().slice(0,10);
-  Progress.findOne = owned({ puzzleRating: 700, personalSolves: [],
+  Progress.findOne = owned({ puzzleRating: 700, personalSolves: [], unreadLevels: [2],
     practiceQueue: { rated: true, batchNumber: 5, completedPuzzleIds: ["a", "b"] },
     practiceDays: { [today]: 2 }, recallDays: new Map([[today, 1]]), dailyCompletions: [{dateKey:today}] });
-  User.findById = () => query({ username: "Sam", role: "member" });
+  User.findById = () => query({ username: "Sam", role: "user", trialDays: [], botAwards: { "rook-one": true } });
   Puzzle.find = owned([{ availableHouse: 44, rating: 740 }]);
-  const response = await GET({}, { userId });
+  const response = await GET({ headers: new Headers() }, { userId });
   const data = await response.json();
   assert.equal(data.windows[9].games, 1);
   assert.equal(data.training.length, 2);
   assert.ok(data.training.every(item => item.fen && !item.done && !("answer" in item)));
   assert.equal(data.windows[90].games, 1);
   assert.equal(data.activity.length, 90);
-  assert.deepEqual(data.activity.at(-1), {date:today, practice:2, games:1, daily:true, personal:0, recalls:1});
+  assert.deepEqual(data.activity.at(-1), {date:today, practice:2, games:1, studyReviews:0, daily:true, personal:0, recalls:1});
   assert.equal(data.windows[30].results.wins, 1);
   assert.equal(data.recent.length, 1);
-  assert.equal(data.role, "member");
+  assert.equal(data.role, "user");
+  assert.equal(data.access.hasFullAccess, true);
+  assert.deepEqual(data.achievements, { levels: [2], bots: { "rook-one": true } });
+  assert.equal(data.access.limited, false);
+  assert.equal(data.access.username, "Sam");
   assert.equal(data.recent[0].opponent, "Rival");
   assert.equal(data.recent[0].outcome, "wins");
   assert.equal(data.nextHouse, 44);
   assert.equal(data.rating, 700);
   assert.equal(data.completedLevels, 4);
   assert.doesNotMatch(JSON.stringify(data), /bestLineUci|solutionMoves|evaluationBeforeWhiteCp|clocks/);
-  User.findById = () => query({ username: "Sam" });
-  assert.equal((await (await GET({}, { userId })).json()).role, "user");
+  User.findById = () => query({ username: "Sam", trialDays: [] });
+  assert.equal((await (await GET({ headers: new Headers() }, { userId })).json()).role, "user");
+  const trialDays = Array.from({ length: 30 }, (_, i) => "2020-01-" + String(i + 1).padStart(2, "0"));
+  User.findById = () => query({ username: "Sam", role: "member", trialDays: trialDays.slice(0, 29), trialHistoryLimit: 30 });
+  const active = await (await GET({ headers: new Headers() }, { userId })).json();
+  assert.equal(active.access.limited, false);
+  assert.deepEqual(active.windows, data.windows);
+  User.findById = () => query({ username: "Sam", role: "member", trialDays });
+  const member = await (await GET({ headers: new Headers() }, { userId })).json();
+  assert.equal(member.access.hasFullAccess, true);
+  assert.equal(member.access.limited, false);
+  assert.deepEqual(member.windows, data.windows);
+  t.mock.property(require("../src/types/access.ts").playerPlans, "member", "trial");
+  const limited = await (await GET({ headers: new Headers() }, { userId })).json();
+  assert.equal(limited.access.limited, true);
+  assert.deepEqual(limited.activity, data.activity);
+  for (const report of Object.values(limited.windows)) {
+    assert.ok(report.daily.every(day => !("games" in day) && !("errors" in day)));
+    assert.equal(report.daily.at(-1).accuracy, review.black.accuracy);
+    assert.equal(report.daily.at(-1).tactics, 0);
+    assert.deepEqual(report.phases, []);
+    assert.deepEqual(report.indicators.radar, []);
+    assert.deepEqual(report.prior.radar, []);
+  }
+
+  // Two studies and a personal review on the same day share one active date.
+  const studies = [1, 2].map(() => ({
+    ...review, _id: new Types.ObjectId(), gameId: String(new Types.ObjectId()), playerColor: "study",
+  }));
+  Game.find = owned([{ _id: gameId, title: "Reviewed", metadata: { white: "Rival", black: "Sam", result: "0-1" } },
+    ...studies.map(study => ({ _id: study.gameId }))]);
+  Review.find = owned([review, ...studies]);
+  const mixed = await (await GET({ headers: new Headers() }, { userId })).json();
+  assert.deepEqual(mixed.windows, limited.windows);
+  assert.deepEqual(mixed.activity.at(-1), { ...limited.activity.at(-1), studyReviews: 2 });
+  const { activityStats, volume } = require("../src/app/(main)/dashboard/profileData.ts");
+  assert.equal(volume(mixed.activity.at(-1)), volume(limited.activity.at(-1)) + 2);
+  assert.deepEqual(activityStats(mixed.activity), activityStats(limited.activity));
 });
 
 test("training verifies moves per owner and UTC day, persists both checks and ignores repeats", async () => {
@@ -511,6 +682,93 @@ test("training verifies moves per owner and UTC day, persists both checks and ig
     assert.deepEqual(refreshed.map(item => item.done), [true, slot === 1]);
     assert.ok(!JSON.stringify(refreshed).includes(answer));
   }
+});
+
+test("correcting the review side excludes the other side's saved puzzles and solves", async t => {
+  const { dashboard } = require("../src/backend/lib/training/dashboard.ts");
+  const query = value => ({ select() { return this; }, sort() { return this; }, lean: async () => value });
+  const mock = (model, method, read) => t.mock.method(require("../src/backend/models/" + model + ".ts").default,
+    method, filter => query(read(filter)));
+  const { review } = fixture();
+  review.reviewedAt = new Date();
+  const solves = ["w", "b"].map((color, i) => ({ puzzleId: new Types.ObjectId(), house: 4 + i * 4,
+    solvedAt: review.reviewedAt, attempts: i + 1, hints: 0, color }));
+  mock("User", "findById", () => ({ username: "owner" }));
+  mock("GameReview", "find", () => [review]);
+  mock("Game", "find", () => [{ _id: gameId, title: "Corrected game", metadata: { result: "1-0" } }]);
+  mock("TrainingDay", "findOne", () => ({ exercises: [] }));
+  mock("UserPuzzleProgress", "findOne", () => ({ personalSolves: solves }));
+  mock("Puzzle", "find", filter => {
+    const other = review.playerColor === "white" ? "b" : "w";
+    assert.equal(filter.userId, userId);
+    assert.deepEqual(filter.isActive ? filter.$nor : filter.$or, [{ sourceGameId: { $in: [gameId] }, sideToMove: other }]);
+    return filter.isActive ? [] : solves.filter(s => s.color === other).map(s => ({ _id: s.puzzleId }));
+  });
+  for (const side of ["white", "black"]) {
+    review.playerColor = side;
+    const result = await dashboard(userId);
+    assert.equal(result.recent[0].accuracy, review[side].accuracy);
+    assert.equal(result.recent[0].outcome, side === "white" ? "wins" : "losses");
+    assert.equal(result.activity.at(-1).personal, 1);
+    for (const report of Object.values(result.windows)) {
+      assert.equal(report.personalSolved, 1);
+      assert.equal(report.firstTry, side === "white" ? 1 : 0);
+    }
+  }
+});
+
+test("a review changed to Study only stays in history and activity, outside performance and today's drills", async t => {
+  const { dashboard } = require("../src/backend/lib/training/dashboard.ts");
+  const query = value => ({ select() { return this; }, sort() { return this; }, lean: async () => value });
+  const mock = (model, method, value) => t.mock.method(require("../src/backend/models/" + model + ".ts").default, method, () => query(value));
+  const reviewedAt = new Date();
+  const puzzleId = new Types.ObjectId();
+  const study = { ...fixture().review, reviewedAt, playerColor: "study" };
+  const saved = { exercises: [
+    { name: "King safety", href: "/games/" + gameId + "/review", reason: "Earlier game", fen: "old", answer: "a2a4" },
+    { name: "Other drill", href: "/puzzles", reason: "Practice", fen: "other", answer: "g2g3", completedAt: reviewedAt },
+  ] };
+  mock("User", "findById", { username: "owner" });
+  mock("GameReview", "find", [study]);
+  mock("Game", "find", [{ _id: gameId, title: "Study game" }]);
+  mock("TrainingDay", "findOne", saved);
+  mock("UserPuzzleProgress", "findOne", { personalSolves: [{ puzzleId, solvedAt: reviewedAt, house: 4 }] });
+  const Puzzle = require("../src/backend/models/Puzzle.ts").default;
+  t.mock.method(Puzzle, "find", filter => {
+    assert.equal(filter.userId, userId);
+    if (filter.isActive) {
+      assert.deepEqual(filter.$nor, [{ sourceGameId: { $in: [gameId] } }]);
+      return query([]);
+    }
+    assert.deepEqual(filter.$or, [{ sourceGameId: { $in: [gameId] } }]);
+    assert.deepEqual(filter._id.$in, [puzzleId]);
+    return query([{ _id: puzzleId }]);
+  });
+  const TrainingDay = require("../src/backend/models/TrainingDay.ts").default;
+  const replace = t.mock.method(TrainingDay, "updateOne", async (filter, change) => {
+    assert.equal(filter.userId, userId);
+    assert.equal(filter["exercises.0.href"], "/games/" + gameId + "/review");
+    assert.match(change.$set["exercises.0.href"], /^\/puzzles/);
+    assert.ok(change.$set["exercises.0.answer"]);
+    assert.ok(Object.keys(change.$set).every(path => path.startsWith("exercises.0.")));
+  });
+  const result = await dashboard(userId);
+  assert.equal(replace.mock.callCount(), 1);
+  assert.equal(result.training[1].done, true);
+  assert.equal(result.training[1].name, "Other drill");
+  assert.doesNotMatch(JSON.stringify(result.training), /Earlier game|King safety|answer/);
+  assert.equal(result.recent[0].side, "study");
+  assert.equal(result.recent[0].accuracy, null);
+  assert.equal(result.recent[0].outcome, undefined);
+  for (const report of Object.values(result.windows)) {
+    assert.equal(report.games, 0);
+    assert.equal(report.personalSolved, 0);
+  }
+  assert.ok(result.activity.every(day => !day.games && !day.personal));
+  assert.deepEqual(result.activity.filter(day => day.studyReviews).map(day => [day.date, day.studyReviews]),
+    [[reviewedAt.toISOString().slice(0, 10), 1]]);
+  const { activityStats } = require("../src/app/(main)/dashboard/profileData.ts");
+  assert.equal(activityStats(result.activity).active, 1);
 });
 
 test("a personal exercise uses the owner's reviewed position and keeps the answer private", async () => {

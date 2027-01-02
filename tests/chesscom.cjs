@@ -9,6 +9,9 @@ const { parseGame, latestGames } = require("../src/backend/lib/games/chesscom/ap
 const { archivedBoard } = require("../src/backend/lib/games/chesscom/game.ts");
 require("../src/backend/lib/mongodb.ts").connectDB = async () => {};
 require("../src/backend/lib/auth/withAuth.ts").withAuth = handler => handler;
+require("../src/backend/models/User.ts").default.findById = () => ({
+  select() { return this; }, lean: async () => ({ trialDays: [] }),
+});
 const { POST } = require("../src/app/api/games/chesscom/route.ts");
 
 function fixture(i, color = "white") {
@@ -66,7 +69,7 @@ test("only matching completed standard games replay into saved boards with clock
   await doc.validate();
   const mainline = getMainline(doc.nodes);
   assert.deepEqual(mainline.moves.map(m => m.uci), ["e2e4","c7c5","g1f3","d7d6"]);
-  assert.equal(doc.playerColor, "white");
+  assert.equal(doc.playerColor, undefined);
   assert.equal(doc.currentNodeId, "root");
   assert.equal(doc.metadata.result, "0-1");
   assert.equal(doc.metadata.whiteRating, 1234);
@@ -80,6 +83,36 @@ test("only matching completed standard games replay into saved boards with clock
   assert.deepEqual(doc.metadata.clocks, { "node-1": 179 });
   assert.throws(() => archivedBoard({...source,pgn:sample.pgn.replace("e4","e5")}));
   assert.ok(Game.schema.indexes().some(([keys, options]) => keys.userId && keys.externalGameId && options.unique));
+});
+
+test("review side comes from the linked Chess.com name, even on old imports or an opponent's archive", () => {
+  const { detectSide, accountsKey, readAccounts } = require("../src/app/chessProfiles.ts");
+  const board = archivedBoard(parseGame(fixture(12, "black"), "sample"));
+  const legacy = { ...board, playerColor: "black" };
+  assert.equal(detectSide(legacy, "  rIVaL "), "white");
+  assert.equal(detectSide(board, "Sample"), "black");
+  for (const name of [undefined, "", "  ", "Riva", "Guest"]) {
+    assert.equal(detectSide(legacy, name), undefined);
+  }
+  assert.equal(detectSide({ ...board, metadata: { white: "Guest", black: "guest" } }, "Guest"), undefined);
+  assert.equal(detectSide({ ...board, source: "pgn" }, "rival"), "white");
+  assert.equal(detectSide({ ...legacy, source: "bot" }, "rival"), "black");
+  assert.equal(detectSide({ ...legacy, source: "manual" }, "Guest"), undefined);
+  assert.equal(detectSide({ ...legacy, source: "manual" }, "Rival"), "white");
+  const account = { name: "Rival", ratings: {}, sample: false, hidden: ["Username"] };
+  const original = Object.getOwnPropertyDescriptor(global, "localStorage");
+  try {
+    Object.defineProperty(global, "localStorage", { configurable: true, value: { getItem: key =>
+      key === "chessbuddy.profile.owner.accounts" ? JSON.stringify({
+        "Chess.com": account, Lichess: { ...account, name: "Sample" },
+      }) : null } });
+    const read = username => readAccounts(accountsKey(username))["Chess.com"]?.name;
+    assert.equal(detectSide(legacy, read("owner")), "white");
+    assert.equal(detectSide(legacy, read("other")), undefined);
+  } finally {
+    if (original) Object.defineProperty(global, "localStorage", original);
+    else delete global.localStorage;
+  }
 });
 
 test("imported names follow their colors when the board flips", async () => {
@@ -135,7 +168,7 @@ test("any username can be searched without a profile and imports stay scoped to 
   const results = await Promise.all([post(pick),post(pick)]);
   assert.equal(results[0].imported+results[1].imported,2);
   assert.equal((await post(pick)).skipped,2);
-  assert.equal(boards[0].playerColor,"black");
+  assert.equal(boards[0].playerColor, undefined);
   for (const board of boards) {
     assert.equal(board.metadata.white, "Rival");
     assert.equal(board.metadata.black, "Sample");
@@ -158,7 +191,7 @@ test("any username can be searched without a profile and imports stay scoped to 
   boards.splice(0,1);
   assert.equal((await post(search)).games.filter((g) => g.imported).length,1);
   assert.equal((await post({...pick,username:"Rival"},other)).imported,2);
-  assert.equal(boards.at(-1).playerColor,"white");
+  assert.equal(boards.at(-1).playerColor, undefined);
   assert.equal(boards.length,3);
 });
 

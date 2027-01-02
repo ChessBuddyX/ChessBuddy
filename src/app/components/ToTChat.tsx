@@ -1,20 +1,25 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { apiFetch } from "@/app/clientRequests";
+import { useAccess } from "../AccessSession";
+import { memo, useContext, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { useGuest } from "./guest/GuestProvider";
 import { heroes } from "../warriors/WarriorArt";
 import { Warrior } from "../warriors/Warriors";
-import { availableBuddy, selectBuddy, useBuddy, useBuddyProgress } from "./useBuddy";
-import { useToTSize } from "./useToTSize";
-import { buddyNames, chatVoice, greetings } from "../buddyChat";
+import { availableBuddy, BuddyQuestionContext, chatBuddyName, selectBuddy, useBuddy, useBuddyProgress, type LearnQuestion } from "./useBuddy";
+import { setChatTextSize, useChatTextSize, useToTSize } from "./useToTSize";
+import { buddyNames, chatVoice, greetings, woodpeckerPraise, type BuddyName } from "../buddyChat";
+import HoverPhrases from "./HoverPhrases";
+import ChatPosition, { positionLabel } from "./ChatPosition";
+import type { BuddyReaction } from "./useToTReaction";
 import { createPortal } from "react-dom";
-import { usePathname } from "next/navigation";
-import { ChevronLeft, ChevronRight, GripHorizontal, LoaderCircle, MessageCircle, MoveDiagonal2, RotateCcw, Send, X } from "lucide-react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { ChevronLeft, ChevronRight, LoaderCircle, Maximize2, MessageCircle, Minimize2, MoveDiagonal2, RotateCcw, Send, X } from "lucide-react";
 import { ToTMascot, type DgtPalette, type MascotMood } from "./ToTMascot";
 import { useToTPlacement } from "./useToTPlacement";
 import styles from "./ToTChat.module.css";
 
-type Message = { role: "assistant" | "user"; content: string };
+type Message = { role: "assistant" | "user"; content: string; fen?: string };
 
 const themePalette: DgtPalette = {
   body: "var(--surface-elevated)",
@@ -49,12 +54,35 @@ export function ToT({ mood }: { mood: MascotMood }) {
   );
 }
 
-export function Buddy({ name, mood }: { name: string; mood: MascotMood }) {
+export const Buddy = memo(function Buddy({ name, mood }: { name: string; mood: MascotMood }) {
   const hero = heroes.find(item => item.name === name);
   return hero ? <span className={styles.mascot}><Warrior hero={hero} mood={mood} /></span> : <ToT mood={mood} />;
+});
+
+function Callout({ name, mood, praise }: BuddyReaction & { name: BuddyName }) {
+  const line = mood === "checkmate" ? "Checkmate!" : praise !== undefined ? woodpeckerPraise[name][praise] : null;
+  return line ? <span key={line} role="status" className={styles.mate}>{line}</span> : null;
 }
 
-export default function ToTChat({ mood }: { mood: MascotMood }) {
+// Native modal dialogs make every element outside them inert, even fixed buttons.
+function useActiveDialog(enabled: boolean) {
+  const [modal, setModal] = useState<HTMLDialogElement | null>(null);
+  useEffect(() => {
+    if (!enabled) return;
+    const sync = () => setModal(Array.from(document.querySelectorAll<HTMLDialogElement>("dialog:modal")).at(-1) ?? null);
+    const observer = new MutationObserver(records => {
+      if (records.some(record => record.type === "attributes" ||
+        [...record.addedNodes, ...record.removedNodes].some(node =>
+          node instanceof Element && (node.matches("dialog") || node.querySelector("dialog"))))) sync();
+    });
+    observer.observe(document.body, { subtree: true, childList: true, attributeFilter: ["open"] });
+    sync();
+    return () => observer.disconnect();
+  }, [enabled]);
+  return enabled ? modal : null;
+}
+
+export default function ToTChat({ mood, praise }: BuddyReaction) {
   const { guest, prompt } = useGuest();
   const saved = useBuddy();
   const size = useToTSize();
@@ -62,14 +90,29 @@ export default function ToTChat({ mood }: { mood: MascotMood }) {
     document.documentElement.style.setProperty("--tot-scale", String(size / 100));
   }, [size]);
   const path = usePathname();
+  const tab = useSearchParams().get("tab");
   const [, section, id] = path.split("/");
-  if (!["analysis", "games", "openings", "puzzles", "dashboard", "settings"].includes(section)) return null;
-  if (guest) return <button aria-label="Ask Coach · Log in or sign up" aria-haspopup="dialog"
-    onClick={() => prompt("coach")} className={`${styles.launcher} fixed right-4 bottom-4 z-50 cursor-pointer rounded-full`}>
-    <Buddy name={availableBuddy(saved)} mood={mood} />
-  </button>;
+  const enabled = ["analysis", "games", "openings", "puzzles", "dashboard", "settings", "learn"].includes(section);
+  const modal = useActiveDialog(enabled && (!guest || section === "learn"));
+  if (!enabled || (section === "puzzles" && tab === "rush")) return null;
+  if (guest) {
+    const name = chatBuddyName(saved);
+    const reward = modal?.querySelector('[data-tot-reward="woodpecker"]');
+    if (reward) return createPortal(<div className={styles.rewardBuddy}>
+      <Buddy name={name} mood={mood} />
+      <Callout name={name} mood={mood} praise={praise} />
+    </div>, reward);
+    return <>
+      <button aria-label="Ask Coach · Log in or sign up" aria-haspopup="dialog"
+        onClick={() => prompt("coach")} className={`${styles.launcher} fixed right-4 bottom-4 z-50 cursor-pointer rounded-full`}>
+        <Buddy name={name} mood={mood} />
+        <Callout name={name} mood={mood} praise={praise} />
+      </button>
+      {section === "learn" && <AskSelection name={name} onAsk={() => prompt("coach")} />}
+    </>;
+  }
   const gameId = section === "games" && /^[a-f0-9]{24}$/i.test(id) ? id : undefined;
-  return <Conversation mood={mood} gameId={gameId} />;
+  return <Conversation mood={mood} praise={praise} gameId={gameId} modal={modal} />;
 }
 
 function AskSelection({ name, onAsk }: { name: string; onAsk: (text: string) => void }) {
@@ -128,22 +171,35 @@ function AskSelection({ name, onAsk }: { name: string; onAsk: (text: string) => 
   );
 }
 
-function Conversation({ mood, gameId }: { mood: MascotMood; gameId?: string }) {
+const Reply = memo(function Reply({ name, text }: { name: BuddyName; text: string }) {
+  return (
+    <div className={styles.reply}>
+      <small>{name}</small>
+      <p><HoverPhrases text={chatVoice(name, text)} /></p>
+    </div>
+  );
+});
+
+function Conversation({ mood, praise, gameId, modal }: BuddyReaction & { gameId?: string; modal: HTMLDialogElement | null }) {
   const saved = useBuddy();
+  const limited = useAccess()?.limited !== false;
   const [open, setOpen] = useState(false);
   const { completed, preferences } = useBuddyProgress(open || saved === "The Eternal Pawn");
-  const name = buddyNames.find(b => b === availableBuddy(saved, completed, preferences)) ?? "ToT";
+  const name = chatBuddyName(saved, completed, preferences);
   const { launcher, style } = useToTPlacement();
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
+  const [attached, setAttached] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [chatBuddy, setChatBuddy] = useState(name);
   const pending = useRef<AbortController | null>(null);
+  const learnQuestion = useContext(BuddyQuestionContext);
   useLayoutEffect(() => () => pending.current?.abort(), [name]);
 
   function clearChat() {
     setMessages([]);
+    setAttached(undefined);
     setDraft("");
     setError("");
     setBusy(false);
@@ -156,7 +212,13 @@ function Conversation({ mood, gameId }: { mood: MascotMood; gameId?: string }) {
   }
   const log = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLElement>(null);
-  const [frame, setFrame] = useState<{ left: number; top: number; width: number; height: number }>();
+  const textSize = useChatTextSize();
+  const [maximized, setMaximized] = useState(false);
+  const [frame, setFrame] = useState<{ left: number; top: number; width?: number; height?: number }>();
+  const width = maximized ? "46rem" : frame?.width ? frame.width + "px" : "23rem";
+  const height = maximized ? "40rem" : frame?.height ? frame.height + "px" : "34rem";
+  const sizeLabel = maximized ? "Restore chat size" : "Maximize chat";
+
   function adjust(event: ReactPointerEvent<HTMLElement>, resize = false) {
     if (!event.isPrimary || event.button !== 0 || (event.target as Element).closest("button")) return;
     const handle = event.currentTarget;
@@ -170,10 +232,12 @@ function Conversation({ mood, gameId }: { mood: MascotMood; gameId?: string }) {
       const maxHeight = document.documentElement.clientHeight - 24;
       const width = resize ? Math.min(maxWidth, Math.max(280, rect.width + dx)) : rect.width;
       const height = resize ? Math.min(maxHeight, Math.max(380, rect.height + dy)) : rect.height;
+      if (resize) setMaximized(false);
       setFrame({
         left: Math.max(12, Math.min(rect.left + (resize ? 0 : dx), maxWidth + 12 - width)),
         top: Math.max(12, Math.min(rect.top + (resize ? 0 : dy), maxHeight + 12 - height)),
-        width, height,
+        width: resize ? width : frame?.width,
+        height: resize ? height : frame?.height,
       });
     }
     handle.addEventListener("pointermove", move);
@@ -184,40 +248,34 @@ function Conversation({ mood, gameId }: { mood: MascotMood; gameId?: string }) {
     const choices = buddyNames.filter(buddy => availableBuddy(buddy, completed, preferences) === buddy);
     selectBuddy(choices[(choices.indexOf(name) + direction + choices.length) % choices.length]);
   }
-  const input = useRef<HTMLInputElement>(null);
-  const [modal, setModal] = useState<HTMLDialogElement | null>(null);
-  useEffect(() => {
-    // Native modal dialogs make every element outside them inert, even fixed buttons.
-    const sync = () => setModal(Array.from(document.querySelectorAll<HTMLDialogElement>("dialog:modal")).at(-1) ?? null);
-    const observer = new MutationObserver(records => {
-      if (records.some(record => record.type === "attributes" ||
-        [...record.addedNodes, ...record.removedNodes].some(node =>
-          node instanceof Element && (node.matches("dialog") || node.querySelector("dialog"))))) sync();
-    });
-    observer.observe(document.body, { subtree: true, childList: true, attributeFilter: ["open"] });
-    sync();
-    return () => observer.disconnect();
-  }, []);
+  const input = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
   }, [messages, busy, error]);
 
-  async function ask(text: string) {
+  useImperativeHandle(learnQuestion, () => (question, context) => {
+    panel.current?.showPopover();
+    if (!busy && !pending.current) void ask(question, context);
+  });
+
+  async function ask(text: string, context?: LearnQuestion, fen?: string) {
     const question = text.trim();
-    if (!question || busy) return;
+    if (!question || busy || pending.current) return;
     const controller = new AbortController();
     pending.current = controller;
     setBusy(true);
     setError("");
-    setDraft("");
-    setMessages([...messages, { role: "user", content: question }]);
+    if (!context) setDraft("");
+    if (fen) setAttached(undefined);
+    setMessages([...messages, { role: "user", content: question, fen }]);
     try {
-      const response = await fetch("/api/coach", {
+      const response = await apiFetch("/api/coach", {
         signal: controller.signal,
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          question, gameId, buddy: name,
+          question, gameId: fen ? undefined : gameId, buddy: name, fen,
+          ...(context && ("trainingFocus" in context ? context : { lessonComparison: context })),
           history: messages.slice(-6).map(m => ({ role: m.role, content: m.content.slice(0, 1600) })),
         }),
       });
@@ -227,7 +285,8 @@ function Conversation({ mood, gameId }: { mood: MascotMood; gameId?: string }) {
     } catch (err) {
       if (controller.signal.aborted) return;
       setMessages(messages);
-      setDraft(question);
+      if (!context) setDraft(question);
+      if (fen) setAttached(fen);
       setError(err instanceof Error && err.message === "401" ? "Sign in again to continue."
         : err instanceof Error && err.message === "503" ? "AI chat is temporarily unavailable. Please try again in a moment."
         : "I couldn't load your answer. Please try again.");
@@ -239,14 +298,19 @@ function Conversation({ mood, gameId }: { mood: MascotMood; gameId?: string }) {
     }
   }
 
+  const position = frame ? {
+    left: `min(${frame.left}px, 100% - min(${width}, 100% - 24px) - 12px)`,
+    top: `min(${frame.top}px, 100dvh - min(${height}, 100dvh - 24px) - 12px)`,
+  } : style;
   const rewardSlot = modal?.querySelector("[data-tot-reward]");
   const button = (
     <button type="button" hidden={open} aria-label={`Chat with ${name}, your AI chess coach`} popoverTarget="tot-chat"
       {...(rewardSlot ? {} : launcher)} style={rewardSlot ? undefined : style}
       title={rewardSlot ? `Chat with ${name}` : `Drag or use arrow keys to move ${name}. Press Home to reset.`}
-      className={rewardSlot ? "size-full cursor-pointer rounded-full" : `${styles.launcher} ${style ? styles.placed : ""} fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-2147483647 touch-none cursor-grab select-none rounded-full drop-shadow-[0_4px_6px_rgba(0,0,0,0.4)] active:cursor-grabbing sm:right-6`}>
+      className={rewardSlot ? `${styles.rewardBuddy} cursor-pointer rounded-full` : `${styles.launcher} ${style ? styles.placed : ""} fixed right-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-2147483647 touch-none cursor-grab select-none rounded-full drop-shadow-[0_4px_6px_rgba(0,0,0,0.4)] active:cursor-grabbing sm:right-6`}>
       <Buddy name={name} mood={busy ? "thinking" : mood} />
-      {mood === "checkmate" && !rewardSlot && <span role="status" className={styles.mate}>Checkmate!</span>}
+      {(!rewardSlot || rewardSlot.getAttribute("data-tot-reward") === "woodpecker") &&
+        <Callout name={name} mood={mood} praise={praise} />}
     </button>
   );
   const chat = (
@@ -260,11 +324,7 @@ function Conversation({ mood, gameId }: { mood: MascotMood; gameId?: string }) {
         input.current?.focus();
       }} />}
       <section popover="auto" id="tot-chat" ref={panel} aria-label={`${name} AI chat`}
-        style={frame ? {
-          width: frame.width, height: frame.height,
-          left: `min(${frame.left}px, 100% - min(${frame.width}px, 100% - 24px) - 12px)`,
-          top: `min(${frame.top}px, 100dvh - min(${frame.height}px, 100dvh - 24px) - 12px)`,
-        } : style}
+        style={{ ...position, width, height }}
         onToggle={e => {
           const visible = e.currentTarget.matches(":popover-open");
           setOpen(visible);
@@ -272,37 +332,61 @@ function Conversation({ mood, gameId }: { mood: MascotMood; gameId?: string }) {
         }}
         className={`${styles.journal} ${!frame && style ? styles.placed : ""}`}>
         <header className={styles.handle} onPointerDown={e => adjust(e)} onDoubleClick={e => {
-          if (!(e.target as Element).closest("button")) setFrame(undefined);
+          if ((e.target as Element).closest("button")) return;
+          setFrame(undefined);
+          setMaximized(false);
         }} title="Drag to move · Double-click to reset layout">
-          <GripHorizontal size={21} />
+          <div className={styles.textSize} role="group" aria-label="Chat text size">
+            <button type="button" disabled={textSize <= 90} aria-label="Decrease text size" title="Decrease text size"
+              onClick={() => setChatTextSize(textSize - 10)}>A−</button>
+            <button type="button" aria-label={`Text size ${textSize}%. Reset to 100%`} title="Reset text size"
+              onClick={() => setChatTextSize(100)}>{textSize}%</button>
+            <button type="button" disabled={textSize >= 150} aria-label="Increase text size" title="Increase text size"
+              onClick={() => setChatTextSize(textSize + 10)}>A+</button>
+          </div>
           <span className={styles.portrait}><Buddy name={name} mood={busy ? "thinking" : mood} /></span>
-          <div className="flex">
+          <div className={styles.actions}>
             {!!messages.length && <button type="button" disabled={busy} aria-label="Clear chat" title="Clear chat" onClick={clearChat}><RotateCcw size={16} /></button>}
+            <button type="button" aria-label={sizeLabel} title={sizeLabel} onClick={() => setMaximized(value => !value)}>
+              {maximized ? <Minimize2 size={16}/> : <Maximize2 size={16}/>}
+            </button>
             <button type="button" aria-label="Close chat" title="Close chat" onClick={() => panel.current?.hidePopover()}><X size={19} /></button>
           </div>
         </header>
         <div className={styles.person}>
-          <button disabled={busy} aria-label="Previous buddy" onClick={() => cycle(-1)}><ChevronLeft size={17} /></button>
+          <button disabled={limited || busy} aria-label="Previous buddy" onClick={() => cycle(-1)}><ChevronLeft size={17} /></button>
           <h2>{name}</h2>
-          <button disabled={busy} aria-label="Next buddy" onClick={() => cycle(1)}><ChevronRight size={17} /></button>
+          <button disabled={limited || busy} aria-label="Next buddy" onClick={() => cycle(1)}><ChevronRight size={17} /></button>
         </div>
-        <div role="log" ref={log} className={styles.log}>
+        <div role="log" ref={log} className={styles.log} style={{ fontSize: textSize + "%" }}>
           {!messages.length && <>
-            <div className={styles.reply}><small>{name}</small><p>{chatVoice(name, greetings[name])}</p></div>
-            {["What should I improve first?", "Which tactics do I miss?", "What's my puzzle rating?"].map(q =>
-              <button key={q} onClick={() => ask(q)}>{q}</button>)}
+            <Reply name={name} text={greetings[name]} />
+            {(attached ? ["What should I play here and why?", "What threats should I watch for?"]
+              : ["What should I improve first?", "Which tactics do I miss?", "What's my puzzle rating?"]).map(q =>
+              <button key={q} onClick={() => ask(q, undefined, attached)}>{q}</button>)}
           </>}
-          {messages.map((m, i) => <div key={i} className={m.role === "user" ? styles.question : styles.reply}>
-            <small>{m.role === "assistant" ? name : "You"}</small>
-            <p>{m.role === "assistant" ? chatVoice(name, m.content) : m.content}</p>
-          </div>)}
+          {messages.map((m, i) => m.role === "assistant"
+            ? <Reply key={i} name={name} text={m.content} />
+            : <div key={i} className={styles.question}><small>You{m.fen && " · " + positionLabel(m.fen)}</small><p>{m.content}</p></div>)}
           {busy && <p className="flex items-center gap-2 text-xs text-muted"><LoaderCircle size={15} className="motion-safe:animate-spin" /> Thinking…</p>}
           {error && <p role="alert" className="text-sm text-foreground">{error}</p>}
         </div>
-        <form className={styles.compose} onSubmit={e => { e.preventDefault(); void ask(draft); }}>
-          <input ref={input} aria-label={`Ask ${name}`} placeholder={`Ask ${name}…`} maxLength={800} readOnly={busy} value={draft} onChange={e => setDraft(e.target.value)} />
-          <button aria-label="Send" disabled={busy || !draft.trim()}><Send size={17} /></button>
-        </form>
+        <ChatPosition key={name} modal={modal} open={open} fen={attached} busy={busy} onChange={value => {
+          setAttached(value);
+          input.current?.focus();
+        }} onSend={fen => void ask(draft, undefined, fen)}>
+          <div className={styles.compose} style={{ fontSize: textSize + "%" }}>
+            <textarea ref={input} aria-label={`Ask ${name}`} placeholder={`Ask ${name}…`}
+              title="Enter to send · Shift+Enter for a new line" rows={Math.min(5, draft.split("\n").length)}
+              maxLength={800} readOnly={busy} value={draft} onChange={e => setDraft(e.target.value)}
+              onKeyDown={e => {
+                if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+                e.preventDefault();
+                if (!busy && draft.trim()) e.currentTarget.form?.requestSubmit();
+              }}/>
+            <button aria-label="Send" disabled={busy || !draft.trim()}><Send size={17} /></button>
+          </div>
+        </ChatPosition>
         <div className={styles.resize} title="Resize chat" onPointerDown={e => adjust(e, true)}><MoveDiagonal2 size={17} /></div>
       </section>
     </>

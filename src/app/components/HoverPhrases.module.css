@@ -1,0 +1,12 @@
+@media (hover: hover) {
+  .phrase:hover {
+    cursor: pointer;
+    color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 9%, transparent);
+    border-radius: 3px;
+    box-decoration-break: clone;
+  }
+  .phrase[data-tone]:hover { color: var(--foreground); }
+  .phrase[data-tone="lime"]:hover { background: rgb(163 230 53 / 40%); }
+  .phrase[data-tone="red"]:hover { background: rgb(239 68 68 / 40%); }
+}

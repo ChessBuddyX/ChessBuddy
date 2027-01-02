@@ -1,19 +1,41 @@
 "use client";
 
-import { playerStorage } from "@/app/playerStorage";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { guestSession, playerStorage } from "@/app/playerStorage";
+import { createContext, useContext, useEffect, useState, useSyncExternalStore, type RefObject } from "react";
+import { useGuest } from "./guest/GuestProvider";
+import { useAccess } from "../AccessSession";
 import { levels } from "./puzzles/village";
 import { buddyNames } from "../buddyChat";
 import { allowed, type Overlay } from "@/lib/developer";
 import { useTheme, loadRewardProgress } from "../useTheme";
+import type { Focus } from "@/lib/learnTraining";
 
-const key = "chessbuddy.buddy";
+import { buddyKey as key } from "../freePreferences";
 let temporary: string | undefined;
+
+export type LessonComparison = { exerciseId: string; played: string };
+export type LearnQuestion = LessonComparison | { trainingFocus: Focus };
+export type AskLearnQuestion = (question: string, context: LearnQuestion) => void;
+export const BuddyQuestionContext = createContext<RefObject<AskLearnQuestion | null> | null>(null);
+
+export function useAskLearnQuestion(): AskLearnQuestion {
+  const chat = useContext(BuddyQuestionContext);
+  const { guest, prompt } = useGuest();
+  return (question, context) => {
+    if (guest) prompt("coach");
+    else chat?.current?.(question, context);
+  };
+}
 
 export function availableBuddy(name: string, completed = 0, settings?: Overlay) {
   const available = (buddy: string) => allowed(settings, "buddy-" + buddyNames.findIndex(b => b === buddy),
     buddy !== "The Eternal Pawn" || completed >= levels.length);
   return available(name) ? name : buddyNames.find(available) ?? "";
+}
+
+export function chatBuddyName(saved: string, completed?: number, preferences?: Overlay) {
+  const active = availableBuddy(saved, completed, preferences);
+  return buddyNames.find(name => name === active) ?? "ToT";
 }
 
 function read() {
@@ -32,7 +54,12 @@ function subscribe(update: () => void) {
 }
 
 export function useBuddy() {
-  return useSyncExternalStore(subscribe, read, () => "ToT");
+  const saved = useSyncExternalStore(subscribe, read, () => "ToT");
+  const limited = useAccess()?.limited;
+  useEffect(() => {
+    if (limited && saved !== "ToT") selectBuddy("ToT");
+  }, [limited, saved]);
+  return guestSession || limited === false ? saved : "ToT";
 }
 
 export function selectBuddy(name: string) {
@@ -52,7 +79,7 @@ export function useBuddyProgress(enabled: boolean) {
   useEffect(() => {
     if (!enabled) return;
     let active = true;
-    loadRewardProgress()
+    loadRewardProgress("reuse")
       .then(levels => {
         if (!active) return;
         setCompleted(levels);

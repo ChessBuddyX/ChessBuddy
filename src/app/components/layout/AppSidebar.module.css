@@ -108,12 +108,27 @@
   gap: 12px;
   padding: 12px var(--gutter) max(12px, env(safe-area-inset-bottom));
 }
+.divider {
+  margin-inline: calc(-1 * var(--gutter));
+  border-top: 1px solid var(--border);
+}
 .content[data-compact=true] { --gutter: 7px; }
 .content[data-compact=true] .scroll { scrollbar-width: none; }
 
 @media (width < 64rem) {
   .shell { border-radius: 28px 0 0 28px; }
   .toggle { width: 44px; height: 44px; }
+  html:has(.puzzleHeader) {
+    --puzzle-header-height: 4rem;
+    scrollbar-gutter: stable;
+  }
+  .puzzleHeader { height: var(--puzzle-header-height); }
+  .puzzleHeader ~ main { padding-top: var(--puzzle-header-height); }
+}
+
+@media (width < 64rem) and (height >= 44rem) {
+  html:has(.puzzleHeader) { --puzzle-header-height: 4.5rem; }
+  .puzzleHeader { padding-top: .625rem; }
 }
 
 @media (height < 760px) {
@@ -121,4 +136,11 @@
   .item { min-height: 44px; }
   .scroll > nav + nav { margin-top: 8px; }
   .dock { gap: 8px; }
+}
+@media (width < 64rem) and (height <= 42rem) {
+  html:has(.puzzleHeader) { --puzzle-header-height: 3rem; }
+  .puzzleHeader { padding-inline: 12px; }
+}
+@media (height <= 28rem) and (30rem <= width < 64rem) {
+  .puzzleHeader .logo + div { display: none; }
 }

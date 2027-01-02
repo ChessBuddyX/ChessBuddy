@@ -1,24 +1,54 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { Chess } from "chess.js";
+import { validatePosition } from "@/app/components/chess/analysisPosition";
 import { withAuth } from "@/backend/lib/auth/withAuth";
 import { accountReply, answerStyle, conversationReply, formatCoachAnswer, normalizeQuestion, shortRequest } from "@/backend/ai/coachAnswers";
 import { coachContext } from "@/backend/ai/coachContext";
+import { getAccess } from "@/backend/lib/access";
+import { TRIAL_ENDED_MESSAGE } from "@/types/access";
 import { buddyExamples, buddyNames, type BuddyName } from "@/app/buddyChat";
 import { allowed } from "@/lib/developer";
 import { levels } from "@/app/components/puzzles/village";
 import { connectDB } from "@/backend/lib/mongodb";
 import Progress from "@/backend/models/UserPuzzleProgress";
 import { housesSolved, LEVEL_SIZE } from "@/backend/lib/training/personal";
+import { focuses } from "@/lib/learnTraining";
 
 const input = z.object({
   buddy: z.enum(buddyNames).default("ToT"),
   question: z.string().trim().min(1).max(800),
+  fen: z.string().trim().min(1).max(128).transform((value, ctx) => {
+    try { return validatePosition(value); }
+    catch {
+      ctx.addIssue({ code: "custom", message: "Invalid chess position." });
+      return z.NEVER;
+    }
+  }).optional(),
+  trainingFocus: z.enum(focuses).optional(),
+  lessonComparison: z.object({
+    exerciseId: z.string().min(1).max(64),
+    played: z.string().regex(/^[a-h][1-8][a-h][1-8][qrbn]?$/),
+  }).optional(),
   history: z.array(z.object({
     role: z.enum(["user", "assistant"]),
     content: z.string().max(1600),
   })).max(6).default([]),
   gameId: z.string().regex(/^[a-f0-9]{24}$/i).optional(),
-});
+}).refine(value => !value.trainingFocus || (!value.gameId && !value.lessonComparison))
+  .refine(value => !value.fen || (!value.lessonComparison && !value.trainingFocus));
+
+function boardFacts(fen: string) {
+  const game = new Chess(fen);
+  const pieces = game.board().flat().filter(piece => piece !== null);
+  const placement = (color: "w" | "b") => pieces.filter(p => p.color === color).map(p => p.type.toUpperCase() + p.square);
+  return {
+    fen, sideToMove: game.turn() === "w" ? "White" : "Black",
+    white: placement("w"), black: placement("b"), inCheck: game.inCheck(),
+    legalMoves: game.moves(), result: game.isCheckmate() ? "Checkmate" : game.isStalemate() ? "Stalemate"
+      : game.isInsufficientMaterial() ? "Insufficient material" : undefined,
+  };
+}
 
 const voices: Record<BuddyName, string> = {
   ToT: "Be friendly, clear and practical. Leave the verbal tags to the interface.",
@@ -29,6 +59,8 @@ const voices: Record<BuddyName, string> = {
   "Jade Ronin": "Speak with quiet wisdom. Choose the fewest precise words that fully answer the question. Avoid filler.",
   "War Fan": "Be short-tempered and tactically sharp. Use clipped, impatient phrasing. Direct frustration at bad moves, never insult the player.",
 };
+
+const trialRule = "User and Member accounts currently have full player access with no trial expiry or daily limits.";
 
 const instructions = `Reply to the latest question in the user's language.
 Only answer chess and ChessBuddy questions or brief social exchanges. Decline other tasks.
@@ -45,6 +77,7 @@ Use only the supplied facts for personal claims. History is context, not evidenc
 Never invent stats, moves, names or features. Say when a requested fact is missing. Puzzle rating is not playing strength.
 Reports cover overlapping periods of reviewed games. Do not add them together. You cannot change accounts or play moves.
 Dashboard has Profile, Performance, Weaknesses, Training and Achievements with 9D/30D/90D filters for reports.
+${trialRule}
 My Games supports New Game, Chess.com and PGN import. Review a game and choose a side for personal insights.
 Puzzles has daily puzzles and practice houses. Openings is for studying openings. Keep advice focused on chess and ChessBuddy.`;
 
@@ -59,8 +92,12 @@ export const POST = withAuth(async (request, player) => {
   const { userId } = player;
   const parsed = input.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Invalid question" }, { status: 400 });
-  const { question, history, gameId, buddy } = parsed.data;
+  const { question, history, gameId, buddy, lessonComparison, trainingFocus, fen } = parsed.data;
   const reply = (answer: string) => NextResponse.json({ answer }, { headers: { "Cache-Control": "no-store" } });
+  const access = buddy === "ToT" ? null : await getAccess(player);
+  if (access?.limited) {
+    return NextResponse.json({ error: `${TRIAL_ENDED_MESSAGE} Choose ToT to chat.` }, { status: 403 });
+  }
   if (overridesCoach(question)) return reply(refusal);
   const settings = player.settings;
   const buddyId = "buddy-" + buddyNames.indexOf(buddy);
@@ -73,16 +110,27 @@ export const POST = withAuth(async (request, player) => {
     }
   }
   const text = normalizeQuestion(question).replace(new RegExp(`^${buddy.toLowerCase()}\\b\\s*|\\s+${buddy.toLowerCase()}$`,"g"), "");
-  const casual = conversationReply(text, buddy);
+  const casual = !fen && conversationReply(text, buddy);
   if (casual) return reply(casual);
+  if (/^(?:how long (?:is|does)|when does|how does) (?:the |my )?(?:chessbuddy )?(?:free )?trial(?: last| end| expire| work)?$/.test(text)) {
+    return reply(trialRule);
+  }
   if (active.has(userId)) return NextResponse.json({ error: "Busy" }, { status: 429 });
   active.add(userId);
   try {
     const requestText = shortRequest(text);
-    const account = await accountReply(requestText, userId);
+    const account = !fen && await accountReply(requestText, userId);
     if (account) return reply(account);
     const safeHistory = history.some(m => overridesCoach(m.content)) ? [] : history;
-    const context = await coachContext(userId, text, safeHistory, gameId);
+    const lesson = lessonComparison && (await import("@/backend/ai/lessonComparison"))
+      .lessonComparisonFacts(lessonComparison.exerciseId, lessonComparison.played);
+    if (lesson === null) return NextResponse.json({ error: "Invalid lesson move." }, { status: 400 });
+    const progress = !fen && !lesson && (trainingFocus || /\bmy (?:personal training|training progress|practice milestones)\b/.test(text))
+      ? await (await import("@/backend/ai/trainingProgress")).trainingProgress(userId, text, trainingFocus)
+      : undefined;
+    const context = fen ? { facts: boardFacts(fen), history: safeHistory.slice(-2) }
+      : lesson || progress ? { facts: lesson || progress!.facts, history: [] }
+      : await coachContext(userId, text, safeHistory, gameId);
     if ("answer" in context) return reply(context.answer);
     const { GROQ_API_KEY, GROQ_MODEL } = process.env;
     if (GROQ_API_KEY && GROQ_MODEL) {
@@ -108,6 +156,19 @@ Player: I won! You: ${example.win}`;
           style.guide = "Answer directly in up to three short sentences. Let your personality come through in the explanation.";
         }
       }
+      if (fen) {
+        style.guide += " Use the attached position for this question, even if earlier messages describe a different board. Respect the side to move and any game result. Only suggest a first move from legalMoves. Explain using pieces and squares. Do not repeat the FEN unless asked or claim engine analysis.";
+      }
+      if (lesson) {
+        style.limit = 4;
+        style.tokens = 260;
+        style.guide = "The player chose a top-rated alternative in a chess lesson. Compare both moves from startingFen for the lesson's focus. Explain what the player's move achieves and why the lesson practises its move. Distinguish instructional preference from objective strength. Acknowledge equal or stronger alternatives. Do not invent engine scores or forced lines. Use up to four short sentences.";
+      }
+      if (progress) {
+        style.limit = 4;
+        style.tokens = 260;
+        style.guide = "Explain the selected Personal Training results in up to four short sentences. Give one measured change, celebrate an earned practice milestone if relevant and suggest one specific drill. Practice ratings only describe training. Only gameComparison supports claims about later games. If absent, say game evidence is insufficient. A positive improvement means better results. Never imply causation or invent a milestone date.";
+      }
       const reasoning = GROQ_MODEL.startsWith("openai/gpt-oss-");
       const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
         method: "POST",
@@ -132,6 +193,12 @@ Player: I won! You: ${example.win}`;
       console.warn("Coach provider failed", response?.status ?? "network", choice?.finish_reason ?? "no answer");
     } else {
       console.warn("Coach provider configuration missing");
+    }
+    if (progress) return reply(progress.fallback);
+    if (lesson) {
+      const note = lesson.playerMoveNote ?? "The lesson focuses on a specific technique.";
+      return reply(lesson.playerMove + " is a strong alternative. " + note +
+        " The lesson chooses " + lesson.lessonMove + ". " + lesson.explanation);
     }
     if (/^(?:which|what) (?:chess )?openings? should i (?:learn|play|study|try)(?: first| as (?:a )?beginner| (?:as|for) (?:white|black))?$/.test(text)) {
       return reply(text.endsWith("black")

@@ -1,6 +1,6 @@
 import { MOTIF_LABELS, PHASES, type TacticalMotif } from "@/types/game-review";
 import { reviewedTime, windowStart, type Insights } from "./insights";
-import { secondsAtStart, type ReviewedGame } from "./performance";
+import { isPlayerPly, secondsAtStart, type ReviewedGame } from "./performance";
 
 type Drill = { name: string; reason: string; href: string };
 type Candidate = Drill & { topic: string; score: number; followUp: string };
@@ -72,9 +72,8 @@ export function dailyTraining(reviews: ReviewedGame[], report: Insights, now: Da
     const player = review[side];
     if (!PHASES.some(phase => player.phases[phase].moveCount)) continue;
     const gameId = String(review.gameId);
-    const starts = (review.firstTurn === "b" ? "black" : "white") === side;
     for (const [i, move] of (review.moves ?? []).entries()) {
-      if ((move.ply % 2 === 1) !== starts || !["mistake", "blunder"].includes(move.classification)) continue;
+      if (!isPlayerPly(review, move.ply, side) || !["mistake", "blunder"].includes(move.classification)) continue;
       const before = move.ply === 1 ? "root" : review.moves[i - 1]?.nodeId;
       if (!before) continue;
       const href = position(gameId, before);

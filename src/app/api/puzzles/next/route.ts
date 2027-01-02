@@ -1,8 +1,11 @@
 
+import { practiceAllowed } from "@/types/access";
+import { getAccess } from "@/backend/lib/access";
+import type { Player } from "@/backend/lib/developer/scope";
 import { practiceBatch } from "@/backend/lib/developer/practice";
 import { NextResponse } from "next/server";
 import type { UserPuzzleProgress, PracticeBatchPuzzle } from "@/types/puzzle";
-import { LEVEL_SIZE as PRACTICE_BATCH_SIZE, levelFloor, planHouses } from "@/backend/lib/training/personal";
+import { housesSolved, LEVEL_SIZE as PRACTICE_BATCH_SIZE, levelFloor, planHouses } from "@/backend/lib/training/personal";
 import { DAYS, repetitionsOf } from "@/backend/lib/training/repetition";
 
 import { connectDB } from "@/backend/lib/mongodb";
@@ -12,7 +15,7 @@ import Game from "@/backend/models/Game";
 import GameReview from "@/backend/models/GameReview";
 
 import { Chess } from "chess.js";
-import catalog from "@/backend/lib/puzzles/village.json";
+import { practiceCatalog as catalog } from "@/backend/lib/puzzles/practiceCatalog";
 
 import { getPuzzleSideToMove } from "@/backend/lib/puzzles/puzzleApi";
 
@@ -183,6 +186,7 @@ async function dueReviews(progress: Progress): Promise<PracticeBatchPuzzle[]> {
 }
 
 async function createBatchResponse(
+  user: Player,
   progress: Progress,
   requestedLevel: number,
   newlyAssigned = false,
@@ -194,11 +198,15 @@ async function createBatchResponse(
   const entries = catalog.slice(start, start + PRACTICE_BATCH_SIZE);
   // Browsing never replaces the active queue. Future levels only expose ratings.
   const locked = level > currentLevel;
-  const [puzzles, unassigned, due] = await Promise.all([
+  const [puzzles, unassigned, due, access] = await Promise.all([
     locked ? [] : getSavedPracticeBatch(progress, level),
     level === currentLevel ? findUnassignedReview(progress.userId) : undefined,
     level === currentLevel ? dueReviews(progress) : [],
+    getAccess(user),
   ]);
+  const remaining = access.remaining?.practice;
+  const solved = housesSolved(queue);
+  const completed = puzzles.filter(puzzle => puzzle.completed).length;
 
   return NextResponse.json({
     success: true,
@@ -211,8 +219,11 @@ async function createBatchResponse(
     puzzleRating,
     lockedRatings: locked ? entries.map((entry) => entry.rating - 100) : [],
     assignedAt: level === currentLevel ? queue.assignedAt : null,
-    puzzles,
-    completedCount: puzzles.filter((puzzle) => puzzle.completed).length,
+    puzzles: puzzles.map((puzzle, i) => practiceAllowed(start + i, solved, remaining) ? puzzle : {
+      id: puzzle.id, databaseId: puzzle.databaseId, rating: puzzle.rating, completed: puzzle.completed,
+      themes: [], locked: true,
+    }),
+    completedCount: completed,
     totalCount: PRACTICE_BATCH_SIZE,
   });
 }
@@ -269,7 +280,7 @@ export const GET = withAuth(async (request, user) => {
     // If the current batch is unfinished, return it.
     if (queue.rated && (hasUnfinishedPuzzles(puzzleIds, completedIds) ||
         queue.batchNumber * PRACTICE_BATCH_SIZE >= catalog.length)) {
-      return await createBatchResponse(progress, requestedLevel);
+      return await createBatchResponse(user, progress, requestedLevel);
     }
 
     // Legacy random batches have no earned milestone.
@@ -360,7 +371,7 @@ export const GET = withAuth(async (request, user) => {
           },
         );
 
-        return await createBatchResponse(latestProgress, requestedLevel);
+        return await createBatchResponse(user, latestProgress, requestedLevel);
       }
 
       // The queue changed, but no unfinished batch is available.
@@ -383,7 +394,7 @@ export const GET = withAuth(async (request, user) => {
       puzzleCount: newPuzzleIds.length,
     });
 
-    return await createBatchResponse({ ...assignedProgress, puzzleRating: settings?.rating ?? assignedProgress.puzzleRating }, requestedLevel, true);
+    return await createBatchResponse(user, { ...assignedProgress, puzzleRating: settings?.rating ?? assignedProgress.puzzleRating }, requestedLevel, true);
   } catch (error) {
     console.error("Practice batch API error:", error);
 

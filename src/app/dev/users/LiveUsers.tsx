@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { apiFetch } from "@/app/clientRequests";
+import { useCallback, useEffect, useRef, useState } from "react";
 import DirectoryView from "@/app/test/dev/users/DirectoryView";
-import { defaults, pageSize, type Directory, type Filters } from "@/lib/userDirectory";
+import { defaults, pageSize, type Directory, type DirectoryAccount, type Filters } from "@/lib/userDirectory";
+import type { UserRole } from "@/types/user";
 import c from "@/app/test/dev/console.module.css";
 
 async function request(body: object, signal: AbortSignal) {
-  const response = await fetch("/api/dev/users", {
+  const response = await apiFetch("/api/dev/users", {
     method: "POST", headers: { "Content-Type": "application/json" },
     cache: "no-store", body: JSON.stringify(body), signal,
   });
@@ -23,12 +25,16 @@ export default function LiveUsers() {
   const [result, setResult] = useState<{ data: Directory; filters: Filters; version: number }>();
   const [error, setError] = useState("");
   const operation = useRef<AbortController | null>(null);
-  const refresh = () => setVersion(v => v + 1);
+  const refresh = useCallback(() => {
+    setError("");
+    setVersion(v => v + 1);
+  }, []);
   useEffect(() => () => operation.current?.abort(), []);
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
     let loading = false;
+    let checkedAt = 0;
     async function load() {
       if (loading || document.hidden) return;
       loading = true;
@@ -36,6 +42,7 @@ export default function LiveUsers() {
         const response = await request({ action: "list", filters }, signal);
         const data: Directory = await response.json();
         if (signal.aborted) return;
+        checkedAt = Date.now();
         const last = Math.max(0, Math.ceil(data.count / pageSize) - 1);
         if (filters.page > last) {
           setFilters({ ...filters, page: last });
@@ -51,19 +58,25 @@ export default function LiveUsers() {
       } finally { loading = false; }
     }
     const first = setTimeout(load, filters.query ? 250 : 0);
-    const poll = setInterval(load, 15000);
-    document.addEventListener("visibilitychange", load);
-    window.addEventListener("pageshow", load);
+    const resume = () => {
+      if (!document.hidden && Date.now() - checkedAt >= 5000) {
+        clearTimeout(first);
+        void load();
+      }
+    };
+    const poll = setInterval(resume, 15000);
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("pageshow", resume);
     return () => {
       controller.abort();
       clearTimeout(first);
       clearInterval(poll);
-      document.removeEventListener("visibilitychange", load);
-      window.removeEventListener("pageshow", load);
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("pageshow", resume);
     };
   }, [filters, version]);
 
-  async function submit(body: object) {
+  const submit = useCallback(async (body: object) => {
     const controller = new AbortController();
     operation.current = controller;
     try {
@@ -74,11 +87,22 @@ export default function LiveUsers() {
           setResult(undefined);
           setError(reason.message);
         }
-        if (reason.status === 409) refresh();
+        if (reason.status === 409 || reason.status === 503) refresh();
       }
       throw reason;
+    } finally {
+      if (operation.current === controller) operation.current = null;
     }
-  }
+  }, [refresh]);
+
+  const save = useCallback(async (account: DirectoryAccount, role: UserRole) => {
+    await submit({ action: "role", id: account.id, expected: account.role, role });
+    refresh();
+  }, [refresh, submit]);
+  const exportRows = useCallback(async () => {
+    const response = await submit({ action: "export", filters });
+    return response.blob();
+  }, [filters, submit]);
 
   if (!result) return <section className={c.box}>
     <h1>Users</h1>
@@ -90,12 +114,5 @@ export default function LiveUsers() {
   return <DirectoryView key={result.data.owner + result.data.viewer} data={result.data}
     filters={filters} setFilters={setFilters} refresh={refresh}
     pending={result.filters !== filters || version !== result.version}
-    save={async (account, role) => {
-      await submit({ action: "role", id: account.id, expected: account.role, role });
-      refresh();
-    }}
-    exportRows={async () => {
-      const response = await submit({ action: "export", filters });
-      return response.blob();
-    }} />;
+    save={save} exportRows={exportRows} />;
 }

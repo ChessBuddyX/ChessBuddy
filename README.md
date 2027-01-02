@@ -2,6 +2,44 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 
 ## Getting Started
 
+### ChessBuddy sign-in
+
+Keep server credentials in the ignored `.env.local` file for development and in the deployment environment for production.
+
+| Variable | Purpose |
+| --- | --- |
+| `MONGODB_URI`, `JWT_SECRET` | Existing ChessBuddy account database and session signing secret |
+| `RESEND_API_KEY`, `RESEND_FROM` | Resend sending key and permitted sender address |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Upstash REST endpoint and write token for signup codes |
+| `GOOGLE_ID`, `GOOGLE_SECRET` | Google OAuth web client ID and secret for sign-in and signup |
+| `APP_URL` | Origin for Google sign-in. Use the public HTTPS origin in production and `http://localhost:3000` locally. |
+
+Register `http://localhost:3000/api/auth/callback/google` on the Google web client for local development. For a deployment, register its exact HTTPS origin followed by `/api/auth/callback/google`. The Google flow uses the same MongoDB user and ChessBuddy session as password sign-in. The first sign-in links a matching account or creates a player with a unique username. Google accounts using an external mailbox outside Gmail or Google Workspace must confirm that address by email on the first sign-in. Run `node --test tests/googleAuth.cjs` with `mongod` installed to test this flow with local test identities.
+
+Email and password signup requires a six-digit code within two minutes. Each code allows five attempts, and resends have a one-minute cooldown. If Redis cannot store a new code, MongoDB stores its digest with the same limits. Existing users can sign in as before.
+
+New Google accounts use the verified email and a username derived from the Google profile, falling back to the email handle. They have no password until the player uses **Forgot password** to set one. Linking Google to an existing account preserves its username and password.
+
+**Forgot password** sends a six-digit code only to registered addresses. The same confirmation appears for any valid address. Codes expire after ten minutes, allow five attempts and can be resent after one minute. A successful reset ends previous sessions and keeps Google sign-in available. Run `node --test tests/accessMongo.cjs tests/googleAuth.cjs` with `mongod` on the path to test these flows using temporary data and mocked external services.
+
+New accounts default to User. User and Member both have full player access without a trial or daily limits, including accounts with previous trial activity. Dev and Admin retain their existing staff permissions.
+
+### Custom chess bots
+
+Open **Play Chess → Play with custom bots** at `/play/custom`. Any signed-in player can save multiple private opponents, edit their settings and play with any of the existing clocks or no timer. Guests can play a local two-player game. Both Play Computer and custom bots require sign-in.
+
+The custom rating slider runs from 500 to 3000. Both modes use estimated ratings. Lower-rated bots search fewer positions and consider a wider range of moves. Higher ratings give Stockfish more time and a tighter limit on how much evaluation a move may lose. Search stops at the first applicable limit on positions, time or depth. Style controls favor king attacks, piece safety, risk or trades within that range. Opening preferences choose the first move as White and a reply to 1.e4 or 1.d4 as Black.
+
+Choose Momi, Kiri, Suzu, Orin or Renga for the bot’s portrait and greeting. Both Play Computer and custom bots base their in-game commentary on the player’s move and the resulting position. Each browser rotates the wording for each bot and situation across rematches.
+
+Pair any character with one of ten voices or choose **Text only** to keep the expressions and dialogue without speech. Previews stream public ElevenLabs samples. For move commentary the speech endpoint replays the move from the supplied position and checks the text against the matching lines. Match dialogue uses the existing voice cache and requires `ELEVENLABS_API_KEY` for uncached lines.
+
+After a game against a custom or standard bot, choose **Save Game** to add it to My Games. Saving or dismissing a custom result returns to Custom bots. Saved custom games remain available after removing the bot. Only saved games against standard opponents count toward mastery medals.
+
+Run `node --test tests/customBots.cjs tests/bots.cjs tests/botVoices.cjs tests/botMastery.cjs` for the offline checks. The MongoDB suite above also tests access across roles and account isolation.
+
+### Development server
+
 First, run the development server:
 
 ```bash
@@ -97,8 +135,8 @@ In production the preview URL redirects to the verified directory.
 - In **Account Simulation**, select the simulation workspace, choose a role and
   start. All tabs in this browser switch to a separate player ID. Use **Simulation
   tools** to make more changes, then **Exit simulation** to return to the console.
-  Guest is a read-only preview. User and Member share the existing player
-  permissions. Dev previews use the same verified owner for console access.
+  Guest previews signed-out access. User and Member both have full player access.
+  Dev previews use the same verified owner for console access.
   The simulation never changes the owner's role. On grant expiry, exit the
   simulation before re-verifying. The simulated player's records persist between
   sessions. Local preferences are separate for each simulation session.

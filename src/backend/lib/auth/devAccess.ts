@@ -27,8 +27,12 @@ export function setDevCookie(response: NextResponse, value: string) {
 }
 
 // Tie each grant to one specific login, even if a second browser signs in as the same developer.
+export function consoleRPID() {
+  return new URL(process.env.DEV_CONSOLE_ORIGIN || "http://localhost").hostname;
+}
+
 export function grantHash(token: string, grant: string) {
-  return digest(token + ":" + grant);
+  return digest(consoleRPID() + ":" + token + ":" + grant);
 }
 
 export function developerIdentity(userId: string) {
@@ -41,13 +45,17 @@ export async function devStatus(userId: string) {
   const grant = jar.get(devCookie)?.value;
   await connectDB();
   const user = await User.findOne(developerIdentity(userId))
-    .select("username devAccess.credential.id devAccess.session").lean();
+    .select("username devAccess.credential.id devAccess.credential.rpID devAccess.credentials.rpID devAccess.session").lean();
   if (!user) return null;
   const session = user.devAccess?.session;
-  const registered = !!user.devAccess?.credential?.id;
+  const rpID = consoleRPID();
+  const legacy = user.devAccess?.credential;
+  const registered = !!user.devAccess?.credentials?.some(key => key.rpID === rpID)
+    || (!!legacy?.id && (legacy.rpID ?? "localhost") === rpID);
+  const unscoped = !!legacy?.id && !legacy.rpID;
   const active = registered && token && grant && session && session.expiresAt > new Date()
     && grantHash(token, grant) === session.hash;
-  return { username: user.username, registered, expiresAt: active ? session.expiresAt.getTime() : null };
+  return { username: user.username, registered, rpID, unscoped, expiresAt: active ? session.expiresAt.getTime() : null };
 }
 
 // Use this filter on the actual protected database operation, including writes.
@@ -58,7 +66,8 @@ export async function devFilter(userId: string) {
   if (!token || !grant) throw createAppError("Verify developer access again.", 403);
   await connectDB();
   return {
-    ...developerIdentity(userId), "devAccess.credential.id": { $exists: true },
+    ...developerIdentity(userId),
+    $or: [{ "devAccess.credential.rpID": consoleRPID() }, { "devAccess.credentials.rpID": consoleRPID() }],
     "devAccess.session.hash": grantHash(token, grant),
     "devAccess.session.expiresAt": { $gt: new Date() },
   };

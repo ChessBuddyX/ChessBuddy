@@ -5,7 +5,7 @@ import { bots } from "@/lib/bots";
 
 export async function loadMastery(userId: string, winningGame?: string, readOnly = false) {
   const [games, user] = await Promise.all([
-    Game.find({ userId, source: "bot" })
+    Game.find({ userId, source: "bot", "metadata.event": { $ne: "Custom Bot" } })
       .select("externalGameId playerColor timeClass metadata.white metadata.black metadata.result")
       .sort({ playedAt: 1, _id: 1 }).lean(),
     User.findById(userId).select("legendaryBots").lean(),

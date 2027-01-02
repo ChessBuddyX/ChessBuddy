@@ -2,8 +2,6 @@
   position: fixed;
   inset: auto 12px 12px auto;
   margin: 0;
-  width: 23rem;
-  height: 34rem;
   max-width: calc(100% - 24px);
   max-height: calc(100dvh - 24px);
   background: transparent;
@@ -12,7 +10,7 @@
   border: 0;
   overflow: visible;
   flex-direction: column;
-  font: 500 14px/1.5 var(--font-geist-sans), sans-serif;
+  font: 400 14px/1.5 var(--font-geist-sans, Inter), system-ui, sans-serif;
   isolation: isolate;
 }
 .journal:popover-open { display: flex; }
@@ -30,9 +28,13 @@
 .handle, .resize { display: flex; align-items: center; color: var(--muted); touch-action: none; user-select: none; }
 .handle { flex: none; height: 62px; justify-content: space-between; cursor: grab; }
 .handle:active { cursor: grabbing; }
-.handle button { width: 31px; height: 36px; }
-.handle button:hover { color: var(--foreground); }
-.portrait { position: absolute; top: 0; left: 50%; translate: -50%; width: 100px; height: 100px; }
+.textSize, .actions { display: flex; flex: 0 0 98px; align-items: center; }
+.actions { justify-content: flex-end; }
+.handle button { width: 32px; height: 36px; border-radius: 10px; }
+.handle button:enabled:hover { color: var(--primary); background: var(--surface-elevated); }
+.textSize button { width: 29px; font-size: 14px; font-weight: 600; }
+.textSize button:nth-child(2) { width: 40px; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--foreground); }
+.portrait { flex: 0 1 100px; min-width: 0; aspect-ratio: 1; align-self: flex-end; margin-bottom: 6px; }
 .person { display: flex; gap: 16px; align-items: center; justify-content: center; margin-bottom: 14px; }
 .person h2 { font-weight: 700; font-size: 17px; letter-spacing: -.035em; }
 .person button, .compose button {
@@ -46,20 +48,38 @@
 .log { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 12px 8px; }
 .question, .reply { border-left: 3px solid var(--border); padding-left: 14px; margin-bottom: 16px; }
 .reply { border-color: var(--primary); }
-.log small { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; font-weight: 650; }
+.log small { display: block; font-size: max(12px, .86em); color: var(--muted); margin-bottom: 5px; font-weight: 650; }
 .log p { white-space: pre-wrap; overflow-wrap: anywhere; }
-.reply p { font: 17px/1.45 Georgia, serif; }
-.log button { color: var(--primary); text-align: left; padding: 7px 0; font-size: 13px; }
+.log button { color: var(--primary); text-align: left; padding: 7px 0; font-size: .93em; }
 .log button:hover { text-decoration: underline; }
-.compose { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--border); padding: 10px 0; margin-top: 10px; }
-.compose input { flex: 1; min-width: 0; font-size: 16px; background: transparent; }
-.compose input:focus-visible { outline: none; }
-.compose input:focus::placeholder { color: var(--foreground); }
+.position { border-top: 1px solid var(--border); padding-top: 8px; margin-top: 6px; font-size: 12px; }
+.position > div { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.position button, .position .attached { color: var(--primary); font-weight: 600; }
+.position button { min-height: 30px; padding: 4px 8px; gap: 5px; border-radius: 9px; }
+.position button:enabled:hover { background: var(--surface-elevated); }
+.position .attached { border-radius: 10px; width: fit-content; padding-left: 9px; background: color-mix(in srgb, var(--primary) 10%, transparent); }
+.position input { flex: 1; min-width: 80px; padding: 5px 7px; background: var(--surface-elevated); border-radius: 7px; font-size: 16px; }
+.position p { color: var(--foreground); margin-top: 4px; }
+.compose { display: flex; align-items: center; gap: 8px; padding: 6px 0 10px; }
+.compose textarea {
+  flex: 1;
+  min-width: 0;
+  field-sizing: content;
+  min-height: 1lh;
+  max-height: min(5lh, 25dvh);
+  resize: none;
+  scrollbar-width: thin;
+  font: inherit;
+  font-size: max(16px, 1em);
+  background: transparent;
+}
+.compose textarea:focus-visible { outline: none; }
+.compose textarea:focus::placeholder { color: var(--foreground); }
 .compose button { padding: 10px; color: var(--primary-foreground); background: var(--primary); }
 .resize { position: absolute; right: 1px; bottom: 0; width: 28px; height: 28px; justify-content: center; cursor: nwse-resize; }
 @media (max-height: 450px) {
   .handle { height: 32px; }
-  .portrait { width: 70px; height: 70px; }
+  .portrait { flex-basis: 70px; }
   .person { margin-bottom: 3px; }
   .compose { padding: 4px 0; margin-top: 2px; }
 }
@@ -87,10 +107,15 @@
   pointer-events: none;
 }
 
+.rewardBuddy { position: relative; width: 100%; height: 100%; }
+.rewardBuddy .mate { right: 50%; translate: 50% 0; }
 .mate {
   position: absolute;
+  width: max-content;
+  max-width: min(14rem, 65vw);
   bottom: 100%;
-  right: 0;
+  right: calc(100% - 100% * var(--tot-x, 1));
+  translate: calc(100% - 100% * var(--tot-x, 1)) 0;
   border-radius: .6rem .6rem .15rem .6rem;
   background: #ffe08a;
   color: #281830;

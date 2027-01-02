@@ -3188,7 +3188,7 @@ body:has(.cb-work[data-focus="true"]) main {
   font-size: .875rem;
 }
 .dashboard h2:not(.metric-label) { font-size: 1rem; line-height: 1.4; }
-.dashboard :is(section,details) { scroll-margin-top: 9rem; }
+.dashboard :is(section,details) { scroll-margin-top: 1rem; }
 .dashboard :is(button,summary) { min-height: 40px; }
 .dashboard .calendar-day { min-height: 0; }
 .review-panel { overflow-wrap: anywhere; }
@@ -3208,12 +3208,9 @@ body:has(.cb-work[data-focus="true"]) main {
 }
 
 @media (width < 64rem) {
-  .dashboard :is(section,details) { scroll-margin-top: 15rem; }
+  .dashboard :is(section,details) { scroll-margin-top: 4.5rem; }
   .review-panel > .sticky { position: static; }
   .review-panel [data-section] { scroll-margin-top: 3rem; }
-}
-@media (height < 540px) {
-  .dashboard .dashboard-nav { position: static; }
 }
 .dashboard .metric-label { overflow-wrap: anywhere; }
 .dashboard .text-xs, .review-panel .text-xs { font-size: .8125rem; line-height: 1.45; }
