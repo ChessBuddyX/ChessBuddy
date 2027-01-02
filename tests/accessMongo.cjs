@@ -256,7 +256,7 @@ test("verified signup, password reset, session revocation, activity and usage li
   assert.ok((await visit()).puzzles.filter(p => p.solution).length > 3);
   assert.equal((await explainFrench()).status, 200);
   assert.equal((await chat("Ember Fox")).status, 200);
-  assert.equal((await chat("The Eternal Pawn")).status, 200);
+  assert.equal((await chat("The Eternal Pawn")).status, 403);
   await User.updateOne({ _id: userId }, { $set: { role: "member" } });
   assert.deepEqual((await getAccess(userId)).remaining, { reviews: 2, imports: 10, practice: 3 });
   assert.equal((await chat("The Eternal Pawn")).status, 403);
@@ -320,7 +320,7 @@ test("verified signup, password reset, session revocation, activity and usage li
   assert.equal(member.remaining, null);
   for (const feature of ["reviews", "imports", "practice"]) await withQuota(userId, feature, 100, save);
   assert.equal((await explainFrench()).status, 200);
-  assert.equal((await chat("The Eternal Pawn")).status, 200);
+  assert.equal((await chat("The Eternal Pawn")).status, 403);
 
   await t.test("signed-in players can create and play private bots regardless of role and prior usage", async () => {
     const { GET, POST } = require("../src/app/api/custom-bots/route.ts");

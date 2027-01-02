@@ -35,7 +35,6 @@ let preferred = defaults;
 let verified: Rewards | undefined;
 let verifiedAt = 0;
 let restricted = false;
-let fullAccess = false;
 const starterTheme = (theme: Theme) => themes.slice(0, FREE_CHOICES).includes(theme);
 const starterPieces = (pieces?: PieceTheme) => !pieces || (!("chapter" in pieces) && sets.slice(0, FREE_CHOICES - 1).includes(pieces));
 const listeners = new Set<() => void>();
@@ -47,7 +46,7 @@ function apply(waiting = false) {
   const rewards = verified;
   const earned = (kind: string, item?: ChapterTheme) =>
     !restricted && item && rewards && allowed(rewards.preferences, kind + "-" + item.chapter,
-      fullAccess || chapters.some(c => c.number === item.chapter && rewards.completed >= c.last)) ? item : undefined;
+      chapters.some(c => c.number === item.chapter && rewards.completed >= c.last)) ? item : undefined;
   const settings: Settings = {
     ...preferred,
     ...verified,
@@ -141,13 +140,11 @@ export function ThemeSession() {
   const authPage = guestSession || ["/login", "/signup", "/forgot-password", "/reset-password"].includes(path);
   const access = useAccess();
   const limited = access?.limited === true;
-  const hasFullAccess = access?.hasFullAccess === true;
   useLayoutEffect(() => {
     restricted = limited;
-    fullAccess = hasFullAccess;
     // Resolving access can change the saved choices, but not puzzle progress.
     if (current) restore(authPage);
-  }, [authPage, limited, hasFullAccess]);
+  }, [authPage, limited]);
   useLayoutEffect(() => {
     if (authPage) {
       pending?.controller.abort();
@@ -225,7 +222,7 @@ export function useTheme() {
     setBoardTheme: (boardTheme?: BoardTheme) => save({ boardTheme }),
     setChapterTheme: (chapterTheme?: ChapterTheme) => save({
       chapterTheme, boardTheme: chapterTheme && allowed(settings.preferences, "board-" + chapterTheme.chapter,
-        fullAccess || chapters.some(c => c.number === chapterTheme.chapter && (settings.completed ?? 0) >= c.last)) ? chapterTheme : undefined,
+        chapters.some(c => c.number === chapterTheme.chapter && (settings.completed ?? 0) >= c.last)) ? chapterTheme : undefined,
     }),
     setAdaptiveTint: (adaptiveTint: boolean) => save({ adaptiveTint }),
     setPieceTheme: (pieceTheme?: PieceTheme) => save({ pieceTheme }),

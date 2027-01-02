@@ -10,7 +10,6 @@ import { heroes } from "@/app/warriors/WarriorArt";
 import { Warrior } from "@/app/warriors/Warriors";
 import { allowed, type Overlay } from "@/lib/developer";
 import type { UserRole } from "@/types/user";
-import { playerPlans } from "@/types/access";
 import { Trend } from "./Charts";
 import ProfileFlip from "./ProfileFlip";
 import PeriodSwitch from "./PeriodSwitch";
@@ -42,8 +41,7 @@ function PlayerIdentity({ username, subtitle, role, preferences }: Pick<Player, 
 
 function PreviewCard({ player, streak }: { player: Player; streak: number }) {
   const { username, role, completedLevels, previewHandle } = player;
-  const full = role !== "guest" && playerPlans[role] === "full";
-  const options = heroes.filter(hero => availableBuddy(hero.name, completedLevels, full, player.preferences) === hero.name);
+  const options = heroes.filter(hero => availableBuddy(hero.name, completedLevels, player.preferences) === hero.name);
   const [avatar, choose] = useState("Ember Fox");
   const hero = options.find(item => item.name === avatar) ?? options[0];
   function cycle(step: number) {

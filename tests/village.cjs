@@ -152,16 +152,16 @@ test("the collection survives queue rollover and includes the completed final qu
 test("settings render standard choices while chapter access is pending", () => {
   const SettingsPage = require("../src/app/(main)/settings/page.tsx").default;
   const html = renderToStaticMarkup(createElement(SettingsPage));
-  assert.match(html, />Standard themes<\/div>/);
-  assert.match(html, />Piece sets<\/div>/);
-  for (const theme of chapterThemes) {
-    const options = html.match(new RegExp('role="menuitemradio" value="' + theme.name + '"[^>]*>', 'g'));
-    assert.equal(options.length, 2);
-    for (const option of options) assert.match(option, /disabled=""/);
+  assert.match(html, /aria-label="Appearance"/);
+  assert.match(html, />Appearance<\/button>/);
+  assert.match(html, />Buddies<\/button>/);
+  for (const name of ["Themes", "Chess pieces", "Chessboards"]) {
+    assert.ok(html.includes("<strong>" + name + "</strong>"));
   }
   assert.match(html, /Standard pieces/);
   assert.match(html, /Default board/);
-  assert.doesNotMatch(html, /<select|>Equip</);
+  assert.match(html, /Choose a collection to preview and equip your rewards/);
+  assert.doesNotMatch(html, /<select|role="menuitemradio"|>Equip</);
 });
 
 test("reward checks share a pending request and allow retries after errors or invalid data", async t => {

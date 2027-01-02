@@ -27,14 +27,14 @@ export function useAskLearnQuestion(): AskLearnQuestion {
   };
 }
 
-export function availableBuddy(name: string, completed = 0, hasFullAccess = false, settings?: Overlay) {
+export function availableBuddy(name: string, completed = 0, settings?: Overlay) {
   const available = (buddy: string) => allowed(settings, "buddy-" + buddyNames.findIndex(b => b === buddy),
-    buddy !== "The Eternal Pawn" || hasFullAccess || completed >= levels.length);
+    buddy !== "The Eternal Pawn" || completed >= levels.length);
   return available(name) ? name : buddyNames.find(available) ?? "";
 }
 
 export function chatBuddyName(saved: string, completed?: number, preferences?: Overlay) {
-  const active = availableBuddy(saved, completed, false, preferences);
+  const active = availableBuddy(saved, completed, preferences);
   return buddyNames.find(name => name === active) ?? "ToT";
 }
 
@@ -71,14 +71,13 @@ export function selectBuddy(name: string) {
 }
 
 export function useBuddyProgress(enabled: boolean) {
-  const hasFullAccess = useAccess()?.hasFullAccess ?? false;
   const theme = useTheme();
   const [completed, setCompleted] = useState<number>();
   const [failed, setFailed] = useState(false);
   const [retry, setRetry] = useState(0);
 
   useEffect(() => {
-    if (!enabled || hasFullAccess) return;
+    if (!enabled) return;
     let active = true;
     loadRewardProgress("reuse")
       .then(levels => {
@@ -92,7 +91,7 @@ export function useBuddyProgress(enabled: boolean) {
         setFailed(true);
       });
     return () => { active = false; };
-  }, [enabled, hasFullAccess, retry]);
+  }, [enabled, retry]);
 
-  return { hasFullAccess, completed: theme.completed ?? completed, preferences: theme.preferences, failed: !hasFullAccess && failed, retry: () => { setFailed(false); setRetry(value => value + 1); } };
+  return { completed: theme.completed ?? completed, preferences: theme.preferences, failed, retry: () => { setFailed(false); setRetry(value => value + 1); } };
 }

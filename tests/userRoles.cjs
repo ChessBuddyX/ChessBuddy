@@ -118,7 +118,7 @@ test("settings show the active-day count, final day and expiry only for trial ac
   }
 });
 
-test("User and Member unlock the entire catalog, appearance options and buddies", t => {
+test("User and Member share catalog access and trial limits", t => {
   const trial = trialFixture(t);
   require.extensions[".css"] = mod => { mod.exports = {}; };
   const { createElement } = require("react");
@@ -128,12 +128,6 @@ test("User and Member unlock the entire catalog, appearance options and buddies"
   const now = new Date("2026-03-01T00:00:00Z");
   let access = accountAccess("member", active, "UTC", undefined, now);
   t.mock.method(session, "useAccess", () => access);
-  const Settings = require("../src/app/(main)/settings/page.tsx").default;
-  const settings = render(Settings);
-  assert.match(settings, /free trial ended after 30 active days on the Activity Map/);
-  const choices = [...settings.matchAll(/role="menuitemradio" value="([^"]*)"([^>]*)>/g)]
-    .filter(match => !match[2].includes('disabled=""')).map(match => match[1]);
-  assert.deepEqual(choices, ["OG Purple", "Royal Gold", "Royal Red", "", "Regency", "Luna"]);
   // Omit the browser chessboard widget when checking links in the catalog.
   const board = require.resolve("../src/app/components/opening/OpeningMiniBoard.tsx");
   require.cache[board] = { exports: () => null, loaded: true };
@@ -158,19 +152,68 @@ test("User and Member unlock the entire catalog, appearance options and buddies"
   assert.doesNotMatch(catalog, /Opening locked|trial ended/);
   assert.deepEqual([...catalog.matchAll(/href="\/openings\/([^"]+)"/g)].map(match => match[1]),
     openings.map(opening => opening.slug));
-  const fullSettings = render(Settings);
-  assert.doesNotMatch(fullSettings, /Checking chapter rewards|Clear Level|Finish a chapter/);
-  assert.doesNotMatch(fullSettings, /role="menuitemradio"[^>]*disabled=""/);
-  for (const theme of require("../src/app/themes.ts").chapterThemes) {
-    assert.ok(fullSettings.includes('aria-label="Equip ' + theme.name + ' theme"'));
-    assert.ok(fullSettings.includes('aria-label="Equip ' + theme.name + ' pieces"'));
-  }
-  const { availableBuddy } = require("../src/app/components/useBuddy.ts");
-  assert.equal(availableBuddy("The Eternal Pawn", 0, access.hasFullAccess), "The Eternal Pawn");
   access = accountAccess("member", active, "UTC", undefined, now);
-  assert.equal(availableBuddy("The Eternal Pawn", 0, access.hasFullAccess), "The Eternal Pawn");
-  assert.equal(render(Settings), fullSettings);
   assert.equal(render(Catalog, { openings, recommendations: [] }), catalog);
+});
+
+test("Settings shows locked rewards in grayscale until each chapter is completed", t => {
+  require.extensions[".css"] = mod => { mod.exports = {}; };
+  const React = require("react");
+  const { renderToStaticMarkup } = require("react-dom/server");
+  const Settings = require("../src/app/(main)/settings/page.tsx").default;
+  const theme = require("../src/app/useTheme.ts");
+  const { chapterThemes } = require("../src/app/themes.ts");
+  const { chapters, levels } = require("../src/app/components/puzzles/village.ts");
+  const { useTheme } = theme;
+  const { useState } = React;
+  let access, completed, section;
+  t.mock.method(require("../src/app/AccessSession.tsx"), "useAccess", () => access);
+  t.mock.method(theme, "useTheme", () => ({ ...useTheme(), completed, ready: true }));
+  // Open the requested tab and collection for each server render.
+  t.mock.method(React, "useState", (...args) => {
+    if (args[0] === "Appearance" && section === "Buddies") return useState("Buddies");
+    if (args.length === 1 && args[0] === undefined) return useState(section);
+    return useState(args[0]);
+  });
+  function collection(name) {
+    section = name;
+    const html = renderToStaticMarkup(React.createElement(Settings));
+    assert.match(html, />Log out<\/button>/);
+    const options = new Map();
+    for (const [, props, body] of html.matchAll(/<button([^>]*)>(.*?)<\/button>/gs)) {
+      const title = body.match(/<strong[^>]*>([^<]+)<\/strong>/)?.[1];
+      if (!title || !props.includes("aria-pressed") || !body.includes("</span>")) continue;
+      if (!body.includes("Equip") && !body.includes("Locked") && !props.includes("aria-label=")) continue;
+      const locked = props.includes('disabled=""');
+      assert.equal(body.includes("grayscale"), locked, title);
+      options.set(title, locked);
+    }
+    return options;
+  }
+  const trial = trialFixture(t);
+  access = accountAccess("member", active, "UTC", undefined, new Date("2026-03-01T00:00:00Z"));
+  completed = levels.length;
+  const enabled = section => [...collection(section)].filter(([, locked]) => !locked).map(([name]) => name);
+  assert.deepEqual(enabled("Themes"), ["OG Purple", "Royal Gold", "Royal Red"]);
+  assert.deepEqual(enabled("Chess pieces"), ["Standard pieces", "Regency", "Luna"]);
+  assert.deepEqual(enabled("Chessboards"), ["Default board"]);
+  trial.mock.restore();
+
+  for (const role of ["user", "member"]) {
+    access = accountAccess(role, [], "UTC");
+    for (completed of [0, chapters[0].last, levels.length - 1, levels.length]) {
+      for (const name of ["Themes", "Chess pieces", "Chessboards"]) {
+        const options = collection(name);
+        for (const reward of chapterThemes) {
+          const chapter = chapters.find(item => item.number === reward.chapter);
+          assert.equal(options.get(reward.name), completed < chapter.last, name + " / " + reward.name);
+        }
+      }
+      const buddies = collection("Buddies");
+      assert.equal(buddies.get("The Eternal Pawn"), completed < levels.length);
+      assert.equal(buddies.get("Ember Fox"), false);
+    }
+  }
 });
 
 test("expired choices reset on app startup and available choices are preserved", () => {

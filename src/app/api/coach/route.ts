@@ -102,7 +102,7 @@ export const POST = withAuth(async (request, player) => {
   const settings = player.settings;
   const buddyId = "buddy-" + buddyNames.indexOf(buddy);
   if (settings?.overrides?.[buddyId] === "Lock") return NextResponse.json({ error: "Buddy locked." }, { status: 403 });
-  if (buddy === "The Eternal Pawn" && !access?.hasFullAccess) {
+  if (buddy === "The Eternal Pawn") {
     await connectDB();
     const progress = await Progress.findOne({ userId }).select("practiceQueue").lean();
     if (!allowed(settings, buddyId, (settings?.completed ?? housesSolved(progress?.practiceQueue) / LEVEL_SIZE) >= levels.length)) {

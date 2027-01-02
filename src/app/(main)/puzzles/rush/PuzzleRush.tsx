@@ -131,10 +131,10 @@ function RushSession({ guest }: { guest: boolean }) {
   const username = useAccess()?.username;
   const saved = useBuddy();
   const checkUnlock = !guest && saved === "The Eternal Pawn";
-  const { completed, hasFullAccess, preferences, failed } = useBuddyProgress(checkUnlock);
-  const equipped = availableBuddy(buddyNames.find(name => name === saved) ?? "ToT", completed, hasFullAccess, preferences);
+  const { completed, preferences, failed } = useBuddyProgress(checkUnlock);
+  const equipped = availableBuddy(buddyNames.find(name => name === saved) ?? "ToT", completed, preferences);
   const buddy = buddyNames.find(name => name === equipped);
-  const pending = (!guest && !username) || (checkUnlock && !hasFullAccess && completed === undefined && !failed);
+  const pending = (!guest && !username) || (checkUnlock && completed === undefined && !failed);
   const [minutes, select] = useState<Duration>(guest ? 1 : 3);
   const [run, setRun] = useState<Run | null>(null);
   const account = guest ? undefined : username;

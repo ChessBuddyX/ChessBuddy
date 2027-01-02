@@ -1,12 +1,9 @@
 "use client";
 
-import OriginMenu from "@/app/components/OriginMenu";
-import Link from "next/link";
 import { LogOut } from "lucide-react";
 import { useAccess } from "@/app/AccessSession";
 import { apiFetch } from "@/app/clientRequests";
 import { FREE_CHOICES, TRIAL_DAYS, TRIAL_ENDED_MESSAGE } from "@/types/access";
-import { ChapterReward } from "@/app/components/chess/ChapterReward";
 import { buddyNames } from "@/app/buddyChat";
 import { NewTag, NotificationBadge } from "@/app/components/NotificationBadge";
 import { BoardSettings, mobilePalettes, useBoardPreferences } from "@/app/components/chess/BoardSettings";
@@ -16,10 +13,10 @@ import { useCollectionVisit, useSettingsCount } from "@/app/components/Achieveme
 import { lazy, Suspense, useState, type ReactNode } from "react";
 import { allowed } from "@/lib/developer";
 import { palettes, themes, imageBoards, chapterThemes } from "@/app/themes";
-import { chapters } from "@/app/components/puzzles/village";
+import { chapters, levels } from "@/app/components/puzzles/village";
 import { usePathname } from "next/navigation";
 import { useTheme } from "@/app/useTheme";
-import { sets, kinds, Piece } from "@/app/components/chess/PieceArt";
+import { sets } from "@/app/components/chess/PieceArt";
 import { availableBuddy, selectBuddy, useBuddy, useBuddyProgress } from "@/app/components/useBuddy";
 import { heroes } from "@/app/warriors/WarriorArt";
 import { Buddy } from "@/app/components/ToTChat";
@@ -30,13 +27,11 @@ const PiecePreview = lazy(() => import("./PiecePreview"));
 const panel = "min-w-0 rounded-xl bg-surface p-4 sm:p-5 xl:p-6";
 
 export default function SettingsPage() {
-  const [tab, setTab] = useState("Themes");
+  const [tab, setTab] = useState("Appearance");
   const [logout, setLogout] = useState<"idle" | "pending" | "failed">("idle");
   const progress = useBuddyProgress(true);
   const access = useAccess();
   const { guest, prompt } = useGuest();
-  const path = usePathname();
-  const gallery = guest || (path === "/settings/appearance" && access?.limited === false);
 
   async function logOut() {
     setLogout("pending");
@@ -50,8 +45,8 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5 px-4 pt-3 pb-6 text-sm sm:px-8">
-      <div className="flex items-center justify-between gap-3 border-t border-border pt-3">
+    <div className="mx-auto max-w-6xl space-y-5 px-4 py-6 text-sm sm:px-8">
+      <div className="flex items-center justify-between gap-3">
         <h1 className="text-xl font-bold sm:text-2xl">Settings</h1>
         {!guest && <button type="button" onClick={logOut} disabled={logout === "pending"}
           className="relative inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-surface px-2.5 text-xs font-semibold text-foreground shadow-(--neo-small) transition-colors max-sm:after:absolute max-sm:after:-inset-y-1 max-sm:after:inset-x-0 hover:text-primary active:shadow-(--neo-inset) disabled:cursor-wait disabled:opacity-60 sm:min-h-11 sm:gap-2 sm:rounded-xl sm:px-4 sm:text-sm">
@@ -63,10 +58,10 @@ export default function SettingsPage() {
       {guest && <p className="rounded-xl bg-surface p-4 text-muted">Guest settings reset when you reload the page. <button className="font-semibold text-primary" onClick={() => prompt("account")}>Log in or sign up</button></p>}
       {guest && <GuestBoardSettings />}
       <div className="flex max-w-sm rounded-2xl p-1.5 shadow-(--neo-inset)" role="group" aria-label="Settings sections">
-        {(["Themes", "Buddies"] as const).map(name => (
+        {(["Appearance", "Buddies"] as const).map(name => (
           <button key={name} aria-pressed={tab === name} onClick={() => setTab(name)}
             className="relative min-h-11 flex-1 cursor-pointer rounded-xl font-semibold text-muted aria-pressed:bg-(--neo-base) aria-pressed:text-primary aria-pressed:shadow-(--neo-small)">
-            {name}<Marker name={name === "Themes" ? "Appearance" : name} />
+            {name}<Marker name={name} />
           </button>
         ))}
       </div>
@@ -79,11 +74,9 @@ export default function SettingsPage() {
       {access?.limited && <p className="text-sm text-muted">
         {TRIAL_ENDED_MESSAGE} You can use ToT and the first three themes and piece options.
       </p>}
-      {tab === "Buddies" ? <BuddySettings {...progress} /> : gallery ? (
-        <Suspense fallback={<p role="status">Loading appearance...</p>}>
-          <AppearanceGallery {...progress} />
-        </Suspense>
-      ) : <ThemeSettings {...progress} />}
+      {tab === "Buddies" ? <BuddySettings {...progress} /> : (
+        <AppearanceGallery {...progress} limited={!guest && access?.limited !== false} />
+      )}
     </div>
   );
 }
@@ -117,12 +110,12 @@ const buddies = [
   ...heroes,
 ];
 
-function BuddySettings({ hasFullAccess, completed, failed, retry, preferences }: ReturnType<typeof useBuddyProgress>) {
+function BuddySettings({ completed, failed, retry, preferences }: ReturnType<typeof useBuddyProgress>) {
   const fresh = useCollectionVisit(completed !== undefined ? "Buddies" : undefined);
   const saved = useBuddy();
   const { guest } = useGuest();
   const limited = useAccess()?.limited !== false && !guest;
-  const active = availableBuddy(buddies.find(b => b.name === saved)?.name ?? "ToT", completed, hasFullAccess, preferences);
+  const active = availableBuddy(buddies.find(b => b.name === saved)?.name ?? "ToT", completed, preferences);
   const size = useToTSize();
   return (
     <>
@@ -147,9 +140,9 @@ function BuddySettings({ hasFullAccess, completed, failed, retry, preferences }:
     {failed && <p role="alert">Couldn’t check achievements. <button className="text-gold underline" onClick={retry}>Try again</button></p>}
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {buddies.map(({ name, story }) => {
-        const locked = (limited && name !== "ToT") || availableBuddy(name, completed, hasFullAccess, preferences) !== name;
+        const locked = (limited && name !== "ToT") || availableBuddy(name, completed, preferences) !== name;
         if (guest && locked) return <Locked key={name} feature="achievements" title={name}>
-          <div className="mx-auto grid size-52 place-items-center p-6"><Buddy name={name} mood="idle" /></div>
+          <div className="mx-auto grid size-52 place-items-center p-6 grayscale"><Buddy name={name} mood="idle" /></div>
         </Locked>;
         return <button key={name} disabled={locked} aria-label={name} aria-pressed={active === name}
           aria-describedby={name.replaceAll(" ", "-")} onClick={() => selectBuddy(name)}
@@ -160,8 +153,8 @@ function BuddySettings({ hasFullAccess, completed, failed, retry, preferences }:
           <span id={name.replaceAll(" ", "-")} className="flex flex-1 flex-col gap-3">
             <span className="text-muted">{story}</span>
             <span className="mt-auto font-semibold text-primary">{locked
-              ? preferences?.overrides ? "Locked" : limited ? "🔒 Locked" : completed === undefined && !failed ? "Checking achievement…" : "Locked · Earn The Eternal Pawn achievement"
-              : active === name ? "Selected" : "Select"}</span>
+              ? limited || preferences?.overrides ? "Locked" : completed === undefined && !failed ? "Checking achievement…" : `Locked · Level ${levels.length}`
+              : active === name ? "Equipped" : "Select"}</span>
           </span>
         </button>;
       })}
@@ -178,20 +171,21 @@ function Marker({ name }: { name: Section | "Appearance" | "Buddies" }) {
 }
 
 function Tile({ name, active, choose, locked, fresh, children }: {
-  name: string; active: boolean; choose: () => void; locked?: number; fresh?: boolean; children: ReactNode;
+  name: string; active: boolean; choose: () => void; locked?: number | "limited"; fresh?: boolean; children: ReactNode;
 }) {
   const { guest } = useGuest();
-  if (guest && locked) return <Locked feature="achievements" title={name + " · Level " + locked}>
-    <div className="grid h-full items-center p-3">{children}</div>
+  const preview = <Suspense fallback={<span className="aspect-[4/1]" aria-hidden />}>{children}</Suspense>;
+  if (guest && typeof locked === "number") return <Locked feature="achievements" title={name + " · Level " + locked}>
+    <div className="grid h-full items-center p-3 grayscale">{preview}</div>
   </Locked>;
-  return <button type="button" disabled={!!locked} onClick={choose} aria-pressed={active}
+  return <button type="button" disabled={!!locked} onClick={choose} aria-pressed={!locked && active}
     className="relative flex min-w-0 cursor-pointer flex-col gap-3 rounded-xl border border-border bg-surface p-3 text-left hover:border-primary aria-pressed:ring-2 aria-pressed:ring-primary disabled:cursor-not-allowed">
     {fresh && !locked && <NewTag />}
-    <span className="grid w-full flex-1 items-center overflow-hidden rounded-lg">{children}</span>
+    <span className={`grid w-full flex-1 items-center overflow-hidden rounded-lg ${locked ? "grayscale" : ""}`}>{preview}</span>
     <span className="flex w-full flex-wrap items-center justify-between gap-1">
       <strong>{name}</strong>
       <span className={locked ? "text-xs text-muted" : "text-xs font-semibold text-primary"}>
-        {locked ? "Locked · Level " + locked : active ? "Equipped" : "Equip"}
+        {locked === "limited" ? "Locked" : locked ? "Locked · Level " + locked : active ? "Equipped" : "Equip"}
       </span>
     </span>
   </button>;
@@ -230,7 +224,7 @@ function PieceOptions() {
   </button>;
 }
 
-function AppearanceGallery({ hasFullAccess, completed, failed, retry, preferences }: ReturnType<typeof useBuddyProgress>) {
+function AppearanceGallery({ completed, failed, retry, preferences, limited }: ReturnType<typeof useBuddyProgress> & { limited: boolean }) {
   const { ready, themePending, boardPending, matchBoard, boardColors, theme, pieceTheme, standardTheme, boardTheme, setBoardTheme, setTheme, setChapterTheme, setPieceTheme } = useTheme();
   const path = usePathname();
   const [section, open] = useState<Section | undefined>(path === "/settings/appearance" ? "Chess pieces" : undefined);
@@ -262,15 +256,15 @@ function AppearanceGallery({ hasFullAccess, completed, failed, retry, preference
         {chapterThemes.map(option => {
           const last = chapters.find(c => c.number === option.chapter)!.last;
           const id = kind + "-" + option.chapter;
-          const unlocked = allowed(preferences, id, hasFullAccess || (completed ?? 0) >= last);
+          const unlocked = allowed(preferences, id, (completed ?? 0) >= last);
           return <Tile key={id} name={option.name} active={equipped === option} fresh={fresh.ids.has(id)}
-            locked={unlocked ? undefined : last}
+            locked={limited ? "limited" : unlocked ? undefined : last}
             choose={() => board ? setBoardTheme(option) : pieces ? setPieceTheme(option) : setChapterTheme(option)}>
             {pieces ? <PiecePreview set={option} {...previewBoard} /> : <Swatch option={option} board={board} />}
           </Tile>;
         })}
         {board && imageBoards.map(option => <Tile key={option.name} name={option.name}
-          active={boardTheme === option} choose={() => setBoardTheme(option)}>
+          active={boardTheme === option} locked={limited ? "limited" : undefined} choose={() => setBoardTheme(option)}>
           <span aria-hidden className="block aspect-[2/1] w-full overflow-hidden">
             {/* Show the first six files and three ranks of the full board. */}
             <span className="block aspect-square w-[133.333333%]" style={option.surface} />
@@ -278,11 +272,13 @@ function AppearanceGallery({ hasFullAccess, completed, failed, retry, preference
         </Tile>)}
         {board ? <Tile name="Default board" active={!boardTheme} choose={() => setBoardTheme()}>
           <Swatch option={standardTheme} board />
-        </Tile> : pieces ? [undefined, ...sets].map(set =>
-          <Tile key={set?.name ?? "default"} name={set?.name ?? "Standard pieces"} active={pieceTheme === set} choose={() => setPieceTheme(set)}>
+        </Tile> : pieces ? [undefined, ...sets].map((set, index) =>
+          <Tile key={set?.name ?? "default"} name={set?.name ?? "Standard pieces"} active={pieceTheme === set}
+            locked={limited && index >= FREE_CHOICES ? "limited" : undefined} choose={() => setPieceTheme(set)}>
             <PiecePreview set={set} {...previewBoard} />
-          </Tile>) : themes.map(option =>
-          <Tile key={option.name} name={option.name} active={theme === option} choose={() => setTheme(option)}>
+          </Tile>) : themes.map((option, index) =>
+          <Tile key={option.name} name={option.name} active={theme === option}
+            locked={limited && index >= FREE_CHOICES ? "limited" : undefined} choose={() => setTheme(option)}>
             <Swatch option={option} board={false} />
           </Tile>)}
       </div>
@@ -301,81 +297,4 @@ function AppearanceGallery({ hasFullAccess, completed, failed, retry, preference
         </div>
       </section>}
   </>;
-}
-
-function ThemeSettings({ completed, hasFullAccess, failed, retry, preferences }: ReturnType<typeof useBuddyProgress>) {
-  const { ready, theme, boardTheme, pieceTheme, setTheme, setChapterTheme, setPieceTheme } = useTheme();
-  const limited = useAccess()?.limited !== false;
-  const rewards = chapterThemes.map(option => {
-    const chapter = chapters.find(c => c.number === option.chapter)!;
-    const earned = hasFullAccess || (completed ?? 0) >= chapter.last;
-    return {
-      option, chapter, locked: limited || !earned,
-      themeLocked: limited || !allowed(preferences, "theme-" + option.chapter, earned),
-      pieceLocked: limited || !allowed(preferences, "piece-" + option.chapter, earned),
-    };
-  });
-  const chapterNames = rewards.map(r => r.option.name);
-  const reward = (name: string) => rewards.find(r => r.option.name === name);
-  const describe = (name: string) => {
-    const item = reward(name);
-    return item?.locked && !limited ? `${name} · Level ${item.chapter.last}` : name;
-  };
-  return (
-    <>
-      <section className={panel + " grid gap-4 sm:grid-cols-2"} aria-label="Appearance">
-        <div className="grid min-w-0 gap-2 font-semibold">
-          Theme
-          <OriginMenu label="Theme" disabled={!ready} value={theme.name}
-            options={[...themes.map(item => item.name), ...chapterNames]}
-            format={describe} group={name => reward(name) ? "Chapter themes" : "Standard themes"}
-            isLocked={name => reward(name)?.themeLocked ?? (limited && themes.findIndex(item => item.name === name) >= FREE_CHOICES)}
-            onSelect={name => {
-              const standard = themes.find(option => option.name === name);
-              if (standard) setTheme(standard);
-              else setChapterTheme(reward(name)?.option);
-            }} />
-        </div>
-        <div className="grid min-w-0 gap-2 font-semibold">
-          Chess pieces
-          <OriginMenu label="Chess pieces" disabled={!ready} value={pieceTheme?.name ?? ""}
-            options={["", ...sets.map(set => set.name), ...chapterNames]}
-            format={name => name ? describe(name) : "Standard pieces"}
-            group={name => !name ? "" : reward(name) ? "Chapter pieces" : "Piece sets"}
-            isLocked={name => reward(name)?.pieceLocked ?? (limited && sets.findIndex(set => set.name === name) + 1 >= FREE_CHOICES)}
-            onSelect={name => setPieceTheme(sets.find(set => set.name === name) ?? reward(name)?.option)} />
-        </div>
-        {pieceTheme && "Art" in pieceTheme && (
-          <div className="grid grid-cols-6 overflow-hidden rounded-xl sm:col-span-2 sm:mx-auto sm:w-96" role="img" aria-label={pieceTheme.name + " pieces"}>
-            {[...kinds, ...kinds.map(kind => kind.toLowerCase())].map((code, i) => (
-              <span key={code} className="aspect-square" style={{ backgroundColor: theme.board[(i + Math.floor(i / kinds.length)) % 2] }}>
-                <Piece set={pieceTheme} code={code} />
-              </span>
-            ))}
-          </div>
-        )}
-        <div className="flex flex-wrap justify-between gap-2 sm:col-span-2">
-          <span className="text-muted">{boardTheme?.name ?? "Default board"}</span>
-          {!limited && <Link href="/settings/appearance" className="font-semibold text-primary">Browse themes, pieces and chessboards</Link>}
-        </div>
-      </section>
-      <section className={panel} aria-labelledby="chapter-themes">
-        <h2 id="chapter-themes" className="font-semibold">Chapter themes &amp; pieces</h2>
-        {!limited && <p className="mt-1 text-sm text-muted">
-          {hasFullAccess ? "Your account includes all chapter themes and pieces." : "Finish a chapter to unlock its board theme and pieces."}{" "}
-          Mix any two sets or select a checked option to restore your defaults on this device.
-        </p>}
-        {failed ? (
-          <p role="alert" className="mt-4">Couldn’t check chapter rewards. <button className="text-gold underline"
-            onClick={retry}>Try again</button></p>
-        ) : !hasFullAccess && completed === undefined ? (
-          <p role="status" className="mt-4 text-muted">Checking chapter rewards…</p>
-        ) : (
-          <div className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(min(100%,16rem),1fr))] gap-4">
-            {rewards.map(({ chapter, locked }) => <ChapterReward key={chapter.number} chapter={chapter} locked={locked} />)}
-          </div>
-        )}
-      </section>
-    </>
-  );
 }

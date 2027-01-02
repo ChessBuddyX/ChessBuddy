@@ -66,11 +66,11 @@ test("hover phrases follow punctuation and keep chess notation and numeric score
 
 test("coach identifies each equipped buddy and verifies the pawn reward", async t => {
   const identify = buddy => POST({ json: async () => ({ buddy, question: "Who are you?" }) }, { userId: "owner" });
-  assert.equal((await identify("The Eternal Pawn")).status, 200);
+  assert.equal((await identify("The Eternal Pawn")).status, 403);
   const User = require("../src/backend/models/User.ts").default;
   let role = "member";
   t.mock.method(User, "findById", () => query({ username: "rook", role, trialDays: [] }));
-  assert.equal((await identify("The Eternal Pawn")).status, 200);
+  assert.equal((await identify("The Eternal Pawn")).status, 403);
   role = "dev";
   assert.equal((await identify("The Eternal Pawn")).status, 403);
   assert.equal((await identify("unknown")).status, 400);

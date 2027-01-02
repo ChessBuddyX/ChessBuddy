@@ -41,7 +41,7 @@ export function ChapterReward({ chapter, locked = false, compact = false }: {
     { label: "Pieces", active: pieceTheme === theme, select: setPieceTheme },
   ].filter(choice => !compact || choice.label !== "Board").map(choice => ({ ...choice, enabled: allowed(preferences,
     (choice.label === "Pieces" ? "piece" : choice.label.toLowerCase()) + "-" + theme.chapter,
-    access?.hasFullAccess || (completed === undefined ? !locked : completed >= chapter.last)) }));
+    completed === undefined ? !locked : completed >= chapter.last) }));
   return (
     <div className={`rounded-xl border border-border bg-surface-elevated text-left ${compact ? "flex items-center gap-3 p-2" : "space-y-3 p-3"}`}>
       <ChapterPreview theme={theme} compact={compact} />

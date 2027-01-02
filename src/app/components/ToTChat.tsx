@@ -184,8 +184,8 @@ function Conversation({ mood, praise, gameId, modal }: BuddyReaction & { gameId?
   const saved = useBuddy();
   const limited = useAccess()?.limited !== false;
   const [open, setOpen] = useState(false);
-  const { completed, hasFullAccess, preferences } = useBuddyProgress(open || saved === "The Eternal Pawn");
-  const name = buddyNames.find(b => b === availableBuddy(saved, completed, hasFullAccess, preferences)) ?? "ToT";
+  const { completed, preferences } = useBuddyProgress(open || saved === "The Eternal Pawn");
+  const name = chatBuddyName(saved, completed, preferences);
   const { launcher, style } = useToTPlacement();
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
@@ -245,7 +245,7 @@ function Conversation({ mood, praise, gameId, modal }: BuddyReaction & { gameId?
   }
 
   function cycle(direction: number) {
-    const choices = buddyNames.filter(buddy => availableBuddy(buddy, completed, hasFullAccess, preferences) === buddy);
+    const choices = buddyNames.filter(buddy => availableBuddy(buddy, completed, preferences) === buddy);
     selectBuddy(choices[(choices.indexOf(name) + direction + choices.length) % choices.length]);
   }
   const input = useRef<HTMLTextAreaElement>(null);
@@ -391,6 +391,6 @@ function Conversation({ mood, praise, gameId, modal }: BuddyReaction & { gameId?
       </section>
     </>
   );
-  if (!availableBuddy(name, completed, hasFullAccess, preferences)) return null;
+  if (!availableBuddy(name, completed, preferences)) return null;
   return modal ? createPortal(chat, modal) : chat;
 }
